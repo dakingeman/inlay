@@ -26,6 +26,11 @@ import java.time.Duration
  * How it came across: same (same tab, same name), moved (same name, another tab), renamed (new name),
  * merged (a Button guide single-button row that became part of a job row on the Buttons tab).
  * Only Button guide rows may be merged, and the list is fixed below ([MERGED]).
+ *
+ * Nothing is hidden because of another setting (1.4): a row that waits for one (See-through, Remember each app's
+ * language, the stick rows of a handheld without sticks, Next language) is still there, quiet, so the flags below say
+ * every device that has it. What stays away is only what the device can't do (a remote's sticks; "Collection" is the
+ * Konami Code's secret, shown only once found). LockedRowsTest checks the quiet rows themselves.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "w827dp-h412dp-land-xhdpi")
@@ -116,8 +121,8 @@ Device|Enter button|CHPV|renamed|Buttons|Enter
 Device|Keyboard size button|CHPV|renamed|Buttons|Keyboard size
 Device|Take suggestion button|CHPV|renamed|Buttons|Take suggestion
 Device|Reset button mapping|CHPV|renamed|Buttons|Reset this controller
-Device|Stick speed|CHP|same|Controller|Stick speed
-Device|Right stick moves the text cursor|CHP|same|Controller|Right stick moves the text cursor
+Device|Stick speed|CHPV|same|Controller|Stick speed
+Device|Right stick moves the text cursor|CHPV|same|Controller|Right stick moves the text cursor
 Device|D-pad speed|CHPV|same|Controller|D-pad speed
 Device|TV mode|CHPRV|moved|Look|TV mode
 Device|Hints on keys|CHPV|same|Controller|Hints on keys
@@ -138,7 +143,7 @@ Look|Letter weight|CHPRV|same|Look|Letter weight
 Typing|Language|CHPRV|same|Typing|Language
 Typing|Second language|CHPRV|same|Typing|Second language
 Typing|Third language|CHPRV|same|Typing|Third language
-Typing|Remember each app's language|CHRV|same|Typing|Remember each app's language
+Typing|Remember each app's language|CHPRV|same|Typing|Remember each app's language
 Typing|Language on the space bar|CHPRV|same|Typing|Language on the space bar
 Typing|Voice typing|CHPRV|same|Typing|Voice typing
 Typing|Microphone in the top row|CHPRV|same|Typing|Microphone in the top row
@@ -173,10 +178,10 @@ Button guide|Capital letter|CHPV|same|Buttons|Capital letter
 Button guide|Accents|CHPV|merged|Buttons|Type
 Button guide|Next accent|CHPV|same|Buttons|Next accent
 Button guide|Symbols|CHPV|merged|Buttons|Symbols
-Button guide|Next language|CHV|same|Buttons|Next language
+Button guide|Next language|CHPV|same|Buttons|Next language
 Button guide|Take suggestion|CHPV|merged|Buttons|Take suggestion
 Button guide|Cursor left and right|CHPV|merged|Buttons|Cursor left;Cursor right
-Button guide|Move the text cursor with the stick|CHP|renamed|Buttons|Move the cursor with the stick
+Button guide|Move the text cursor with the stick|CHPV|renamed|Buttons|Move the cursor with the stick
 Button guide|Jump word left and right|CHPV|same|Buttons|Jump word left and right
 Button guide|Jump a whole word with the stick|CHP|renamed|Buttons|Jump a word with the stick
 Button guide|Go to the start or end|CHP|same|Buttons|Go to the start or end
@@ -197,8 +202,8 @@ About|Licence and credits|CHPRV|same|Help|Licence and credits
 About|Source code|CHPRV|same|Help|Source code
 About|Get updates automatically|CHPRV|same|Help|Get updates automatically
 Look|Collection|C|same|Look|Collection
-Look|See-through|C|same|Look|See-through
-Device|My handheld has sticks|V|same|Controller|My handheld has sticks
+Look|See-through|CHPRV|same|Look|See-through
+Device|My handheld has sticks|CHPRV|same|Controller|My handheld has sticks
 Device|Arrow speed|R|same|Controller|Arrow speed
 Button guide|Move the highlight|R|same|Buttons|Move the highlight
 Button guide|Type the highlighted key|R|same|Buttons|Type the highlighted key
