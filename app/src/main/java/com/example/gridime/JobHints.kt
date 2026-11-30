@@ -36,9 +36,10 @@ object JobHints {
     /** The icons the player picked (names follow them). */
     val style: ButtonStyle get() = settings.shownButtonStyle
 
-    private val listeners = java.util.concurrent.CopyOnWriteArrayList<() -> Unit>()
-    fun listen(l: () -> Unit) { listeners.addIfAbsent(l) }
-    fun unlisten(l: () -> Unit) { listeners.remove(l) }
+    // Held weakly: a screen keeps its own listener in a field, so it is heard for as long as the screen lives and never keeps it alive.
+    private val listeners = java.util.concurrent.CopyOnWriteArrayList<java.lang.ref.WeakReference<() -> Unit>>()
+    fun listen(l: () -> Unit) { if (listeners.none { it.get() === l }) listeners.add(java.lang.ref.WeakReference(l)) }
+    fun unlisten(l: () -> Unit) { listeners.removeAll { it.get() == null || it.get() === l } }
 
     /** Settings changed (a button was mapped, reset, restored): redraw if the map in hand is a different one. */
     fun apply(s: KeyboardSettings) {
@@ -56,7 +57,7 @@ object JobHints {
     }
 
     /** A screen that is gone must never stop the others from redrawing. */
-    private fun tell() = listeners.forEach { runCatching(it) }
+    private fun tell() = listeners.forEach { ref -> ref.get()?.let { runCatching(it) } }
 
     /** For a check: forget the controller in hand and what was applied. */
     internal fun resetForCheck() { controller = null; settings = KeyboardSettings(); cachedFor = null; listeners.clear() }
