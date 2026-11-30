@@ -1172,6 +1172,8 @@ class BadgeLineView(
 
     /** How many lines it was drawn on (for checks). */
     val lineCount get() = lines.size
+    /** What it draws (for checks): the words and the buttons, as parsed when it was built. */
+    internal val partsForCheck get() = parts
     /**
      * False if a line doesn't fit the room it got. A line is drawn 1 dp in and needs 1 dp after it, so it needs its own
      * width plus 2 dp: with just its width (rounded down) the badges' right edges were cut off in the tour on the Odin

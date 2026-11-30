@@ -751,13 +751,13 @@ class KeyGridView(context: Context) : View(context) {
 
     private fun accentChips(a: AccentState): List<List<HintPart>> = when {
         a.sticky -> listOf(
-            listOf(HintPart.Badge(ControllerButton.A), HintPart.Text("Type")),
-            listOf(HintPart.Badge(ControllerButton.B), HintPart.Text("Cancel"))
+            chip(Job.TYPE, "Type"),
+            chip(Job.CLOSE, "Cancel")
         )
-        a.moved -> listOf(listOf(HintPart.Badge(ControllerButton.A), HintPart.Text("Let go to type")))
+        a.moved -> listOf(chip(Job.TYPE, "Let go to type"))
         else -> listOf(
             listOf(HintPart.Text("D-pad to choose")),
-            listOf(HintPart.Badge(ControllerButton.A), HintPart.Text("Let go to keep it open"))
+            chip(Job.TYPE, "Let go to keep it open")
         )
     }
 
@@ -1969,20 +1969,20 @@ class KeyGridView(context: Context) : View(context) {
         if (layer == Layer.CLIPS && settings.showHints) {
             val top = lastSlotTop()
             val guide: List<List<HintPart>> = if (clips.isEmpty() && removedClip == null) listOf(
-                    listOf(HintPart.Badge(ControllerButton.B), HintPart.Text("Back"))
+                    chip(Job.CLOSE, "Back")
                 ) else if (removedClip != null && focusedClipIndex() == removedClip) listOf(
-                    listOf(HintPart.Badge(ControllerButton.X), HintPart.Text("Undo")),
-                    listOf(HintPart.Badge(ControllerButton.B), HintPart.Text("Back"))
+                    chip(Job.DELETE, "Undo"),
+                    chip(Job.CLOSE, "Back")
                 ) else listOfNotNull(
-                    listOf(HintPart.Badge(ControllerButton.A), HintPart.Text("Paste")),
+                    chip(Job.TYPE, "Paste"),
                     // Y pins (or unpins) the clip you're on; with the pins full, only a pinned clip offers it
                     focusedClipIndex()?.let { i -> when {
-                        i < pinnedClips -> listOf(HintPart.Badge(ControllerButton.Y), HintPart.Text("Unpin"))
-                        pinnedClips < ClipboardHistory.MAX_PINS -> listOf(HintPart.Badge(ControllerButton.Y), HintPart.Text("Pin"))
+                        i < pinnedClips -> chip(Job.SPACE, "Unpin")
+                        pinnedClips < ClipboardHistory.MAX_PINS -> chip(Job.SPACE, "Pin")
                         else -> null
                     } },
-                    listOf(HintPart.Badge(ControllerButton.X), HintPart.Text("Remove")),
-                    listOf(HintPart.Badge(ControllerButton.B), HintPart.Text("Back"))
+                    chip(Job.DELETE, "Remove"),
+                    chip(Job.CLOSE, "Back")
                 )
             clipGuideForCheck = drawChipsIn(canvas, if (splitOn) stripParts().map { RectF(it.left, top, it.right, top + slotHeight) }
                 else listOf(RectF(contentLeft(), top, contentLeft() + contentWidth(), top + slotHeight)), guide) to guide.size
@@ -2469,33 +2469,44 @@ class KeyGridView(context: Context) : View(context) {
     var accentReady = true
         set(v) { if (field != v) { field = v; if (comboFade > 0f) invalidate() } }
 
+    /**
+     * The tips while Shift is held: each is a combination from the Combo table (Jobs.kt), the job pressed and a short word.
+     * The badge is the job's own and the painter shows the button that does it now (JobMap.buttonsFor gives the same pair),
+     * so a mapped keyboard tips the mapped buttons.
+     */
     private fun comboChips(): List<List<HintPart>> {
-        val accent = if (accentReady) listOf(HintPart.Badge(ControllerButton.Y), HintPart.Text("Accent")) else null
-        val undo = if (settings.undoCombo) listOf(HintPart.Badge(ControllerButton.X), HintPart.Text("Undo")) else null
+        val accent = if (accentReady) chip(Combo.NEXT_ACCENT, "Accent") else null
+        val undo = if (settings.undoCombo) chip(Combo.UNDO, "Undo") else null
         // Languages with accented letters need the accent tip more than undo, so it comes first.
         // Chips that don't fit are dropped from the end.
         val accentsMatter = settings.language != Language.ENGLISH
-        val switchLanguage = if (settings.languages.size > 1)
-            listOf(HintPart.Badge(ControllerButton.L2), HintPart.Text("Language")) else null
+        val switchLanguage = if (settings.languages.size > 1) chip(Combo.NEXT_LANGUAGE, "Language") else null
         return listOfNotNull(
-            listOf(HintPart.Badge(ControllerButton.L1), HintPart.Badge(ControllerButton.R1), HintPart.Text("Jump word")),
-            listOf(HintPart.Badge(ControllerButton.A), HintPart.Text("Capital")),
+            listOf(badge(Combo.JUMP_WORD_LEFT.then), badge(Combo.JUMP_WORD_RIGHT.then), HintPart.Text("Jump word")),
+            chip(Combo.CAPITAL, "Capital"),
             if (accentsMatter) accent else undo,
             switchLanguage,
             if (accentsMatter) undo else accent
         )
     }
 
+    /** A tip for the job pressed in [combo], in a short word. */
+    private fun chip(combo: Combo, word: String) = listOf(badge(combo.then), HintPart.Text(word))
+    /** A tip for [job] on its own. */
+    private fun chip(job: Job, word: String, presses: Int = 1) = listOf(badge(job, presses), HintPart.Text(word))
+    /** The job's own badge (what the keyboard draws on a key): [BadgePainter.shownAs] swaps in the button the map gave it. */
+    private fun badge(job: Job, presses: Int = 1) = HintPart.Badge(ButtonRemap.BUTTON_OF.getValue(job.defaultButton!!), presses)
+
+    /** For checks: the buttons the tips show, one list per chip (as drawn: the mapped buttons). */
+    internal fun shownChipsForCheck(): List<List<ControllerButton>> =
+        (comboChips() + selectChips()).map { chip -> chip.filterIsInstance<HintPart.Badge>().map { badges.shownAs(it.button) } }
+
     /** Shown on the space bar in select mode, most useful first. */
     private fun selectChips(): List<List<HintPart>> = listOfNotNull(
-        listOf(HintPart.Badge(ControllerButton.L1), HintPart.Badge(ControllerButton.R1), HintPart.Text("Extend")),
-        if (!settings.selectAllButton) {
-            listOf(HintPart.Badge(ControllerButton.SELECT, presses = 2), HintPart.Text("All"))
-        } else {
-            null
-        },
-        listOf(HintPart.Badge(ControllerButton.B), HintPart.Text("Done")),
-        listOf(HintPart.Badge(ControllerButton.R2), HintPart.Text("Word"))
+        listOf(badge(Job.CURSOR_LEFT), badge(Job.CURSOR_RIGHT), HintPart.Text("Extend")),
+        if (!settings.selectAllButton) chip(Job.SELECT_TEXT, "All", presses = 2) else null,
+        chip(Job.CLOSE, "Done"),
+        chip(Job.SHIFT, "Word")
     )
 
     private fun drawChips(canvas: Canvas, area: RectF, background: Int, chips: List<List<HintPart>>) {
