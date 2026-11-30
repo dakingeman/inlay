@@ -246,6 +246,9 @@ object Layouts {
     const val LEAN_GAP = "lean"
     private fun leanGap(weight: Float) = Key(KeyType.GAP, LEAN_GAP, weight)
 
+    /** Three rows: a key moved into an end of row 3 fills that end (true), or keeps one column and leaves a gap at the edge (false; for comparing). */
+    @JvmField var fillEnds = true
+
     /** The frame the keyboard keeps on every page while Lean keys is on: how many rows its letters have, and their height in full keys. */
     fun leanFrame(variant: LeanVariant): Pair<Int, Float> = when (variant) {
         LeanVariant.SLIM_BOTTOM -> 4 to (3f + SLIM_ROW)
@@ -287,6 +290,9 @@ object Layouts {
         val restWidth = rest.sumOf { it.weight.toDouble() }.toFloat()
         if (first.weight > lead.weight + SPLIT_EPS || restWidth > trail.weight + SPLIT_EPS) return null
         val before = lead.weight - first.weight; val after = trail.weight - restWidth
+        // A key takes the whole free end (the end Shift or Delete had) unless fillEnds is off, so the row has no odd gap at its edge
+        if (fillEnds) return listOf(first.copy(weight = lead.weight)) + third.subList(1, third.size - 1) +
+            (if (rest.isEmpty()) listOf(leanGap(trail.weight)) else rest.dropLast(1) + rest.last().copy(weight = rest.last().weight + after))
         return listOfNotNull(leanGap(before).takeIf { before > SPLIT_EPS }, first) + third.subList(1, third.size - 1) +
             rest + listOfNotNull(leanGap(after).takeIf { after > SPLIT_EPS })
     }

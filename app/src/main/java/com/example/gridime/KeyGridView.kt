@@ -2466,7 +2466,9 @@ class KeyGridView(context: Context) : View(context) {
 
         when (key.type) {
             // The number pad's digits are bigger: its keys are a compact block, not a stretched row
-            KeyType.CHAR -> drawLetter(canvas, displayLabel(key), cx, cy, ink, if (layer == Layer.NUMPAD) Design.TYPE_KEY_DIGIT else Design.TYPE_KEY, rect.width())
+            // (a slim row, Lean keys: the comma and full stop sit low in their box, so they are lifted to stay inside the shorter key)
+            KeyType.CHAR -> drawLetter(canvas, displayLabel(key), cx, if (rect.height() < slotHeight * 0.9f) cy - rect.height() * 0.24f else cy, ink,
+                if (layer == Layer.NUMPAD) Design.TYPE_KEY_DIGIT else Design.TYPE_KEY, rect.width())
             // The number row: smaller and a touch quieter than letters
             // (on Clear only as quiet as 4.5 : 1 allows: over a white app the fixed step fell to 4.1, 30 Oct 2026)
             KeyType.DIGIT -> drawLabel(canvas, key.label, cx, cy, if (focused) ink else if (clear) quietInk(ink, bg, Design.ALPHA_INK_STRONG) else Contrast.withAlpha(ink, Design.ALPHA_INK_STRONG), Design.TYPE_KEY_ACCENT, 500)

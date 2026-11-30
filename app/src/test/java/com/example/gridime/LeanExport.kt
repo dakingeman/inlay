@@ -103,6 +103,9 @@ class LeanExport {
         assumeTrue(out.exists())
         appShot("01-odin-normal", base)
         for (v in LeanVariant.values()) appShot("02-odin-${v.short}-${v.name.lowercase()}", lean(v))
+        // L2 with the key kept one column wide and a gap at the edge of row 3 instead (for comparing)
+        Layouts.fillEnds = false
+        try { appShot("02-odin-L2-alt-three_rows-with-edge-gap", lean(LeanVariant.THREE_ROWS)) } finally { Layouts.fillEnds = true }
         appShot("03-odin-split-normal", base.copy(split = true))
         for (v in LeanVariant.values()) appShot("04-odin-split-${v.short}-${v.name.lowercase()}", lean(v, split = true))
         for (v in LeanVariant.values()) appShot("05-odin-${v.short}-numberrow", lean(v) { it.copy(numberRow = true) })
