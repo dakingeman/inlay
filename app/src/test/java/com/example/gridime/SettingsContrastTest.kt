@@ -24,6 +24,11 @@ class SettingsContrastTest {
             check("title on $surfaceName", Design.TEXT_PRIMARY, surface)
             check("subtitle on $surfaceName", Design.TEXT_SECONDARY, surface)
         }
+        // A quiet (locked) row: its name and its note are both the hint's grey, on the card and on the focused row
+        for ((surfaceName, surface) in listOf("card" to Design.SURFACE_CARD, "focused row" to Design.SURFACE_RAISED)) {
+            check("quiet row name on $surfaceName", SettingsStyle.textSecondary, surface)
+            check("quiet row note on $surfaceName", SettingsStyle.textSecondary, surface)
+        }
         check("option picker word on its track", Design.TEXT_PRIMARY, Design.TRACK)
         // A finished set-up step: grey title, grey subtitle (never faded)
         check("finished step title", Design.TEXT_SECONDARY, Design.SURFACE_CARD)

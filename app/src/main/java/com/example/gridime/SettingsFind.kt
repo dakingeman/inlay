@@ -21,7 +21,7 @@ import kotlin.math.roundToInt
  */
 object SettingsFind {
     /** One row Settings can go to. [page] and [row] say where: the tab, and the row's place among its focusable rows. */
-    data class Entry(val page: Int, val row: Int, val title: String, val where: String, val text: String)
+    data class Entry(val page: Int, val row: Int, val title: String, val where: String, val text: String, val guide: Boolean = false)
 
     /**
      * The everyday words for a row, by its name as written (before any " · " detail). Keep them few and real: words someone would type when
@@ -29,20 +29,20 @@ object SettingsFind {
      */
     private val EVERYDAY: Map<String, String> = mapOf(
         "What you're holding" to "device picture handheld controller gamepad remote vertical",
-        "Button icons" to "xbox playstation nintendo switch symbols badges labels",
-        "Your buttons" to "swap a b x y nintendo layout swapped wrong button retroid thor reversed opposite confirm select close back which button types right bottom typing button set up setup",
+        "Button icons" to "xbox playstation switch symbols badges labels nintendo",
+        "Your buttons" to "nintendo swap remap a b x y layout swapped wrong button retroid thor reversed opposite confirm select close back which button types right bottom typing button set up setup",
         "Try your buttons" to "test controller gamepad check buttons full screen what does button guide",
         "Stick speed" to "joystick fast slow move speed",
-        "Right stick moves the text cursor" to "cursor caret joystick right stick",
-        "TV mode" to "television tv floating docked couch big screen",
+        "Right stick moves the text cursor" to "cursor caret joystick right stick fix typo mistake correct",
+        "TV mode" to "floating television tv docked couch big screen small box",
         "Hints on keys" to "badges hints labels corners combo tips rt chips shortcuts",
         "Theme" to "colours dark light black oled clear transparent see through background",
         "Collection" to "retro secret themes",
-        "See-through" to "transparent clear opacity see through",
+        "See-through" to "transparent clear opacity see through keyboard background app behind",
         "Highlight colour" to "accent colour color cursor selection",
         "Keyboard size" to "bigger larger smaller big small zoom scale size",
         "Key layout" to "grid classic stagger qwerty",
-        "Number row" to "numbers digits 1234",
+        "Number row" to "numbers digits 1234 above letters top",
         "Split" to "split halves two windows thumbs",
         "Key shape" to "round square corners",
         "Highlight style" to "cursor outline solid glow lift",
@@ -62,17 +62,21 @@ object SettingsFind {
         "Remember copied text" to "clipboard history paste copy",
         "Vibration" to "haptics haptic buzz rumble vibrate",
         "Sound pack" to "sounds clicks audio noise",
-        "Volume" to "loud quiet sound",
+        "Volume" to "mute off sound sounds loud quiet clicking clicks click audio silent",
         "Navigation ticks" to "move sound ticks",
         "Play in silent mode" to "mute silent",
-        "Turn on Inlay" to "enable activate default keyboard set up setup",
-        "Switch keyboard" to "change keyboard gboard",
+        "Turn on Inlay" to "enable activate install set up setup",
+        "Make Inlay your keyboard" to "default keyboard switch keyboard change picker gboard every app set up setup",
+        "Search settings" to "find search look up lookup where is",
         "Replay the tour" to "tutorial help how to onboarding",
         "Get updates automatically" to "obtainium update updates",
         // The Buttons tab's rows are named by their job (Jobs.kt, one name each); the old everyday words still find them
         Job.TAKE_SUGGESTION.label to "r3 word suggestion pick stick first suggested word ${Job.TAKE_SUGGESTION.alsoCalled}".trim(),
-        Job.CURSOR_LEFT.label to "move text cursor caret arrows lb cursor left and right",
-        Job.CURSOR_RIGHT.label to "move text cursor caret arrows rb cursor left and right",
+        Job.CURSOR_LEFT.label to "move text cursor caret arrows lb fix typo mistake correct cursor left and right",
+        Job.CURSOR_RIGHT.label to "move text cursor caret arrows rb fix typo mistake correct cursor left and right",
+        Job.SHIFT.label to "caps lock capital capitals uppercase",
+        Job.SYMBOLS.label to "symbols numbers punctuation 123 special characters",
+        Job.SELECT_TEXT.label to "copy paste cut select all highlight text",
         Job.CLOSE.label to "hide dismiss close the keyboard",
         Job.DELETE.label to "backspace erase ${Job.DELETE.alsoCalled}".trim(),
         "Quick symbol" to "symbols hold press a key one symbol",
@@ -147,10 +151,15 @@ object SettingsFind {
             val name = e.title.substringBefore(" · ")
             val title = words(name); val extra = words(WORDS[name] ?: "")
             val rest = words(e.title.removePrefix(name) + " " + e.text + " " + e.where + " " + e.where.split(" › ").joinToString(" ") { OLD_PLACES[it] ?: "" })
+            // "backup" is "back up" written as one word (and "numberrow", "seethrough"): two neighbouring name words joined
+            val joined = title.zipWithNext { a, b -> a + b }
             var score = 0
             for (w in q) {
                 score += when {
+                    title.size > 1 && joined.any { it.startsWith(w) } && title.none { it.startsWith(w) } -> 7
                     title.any { it.startsWith(w) } -> 6 + (if (title.firstOrNull()?.startsWith(w) == true) 2 else 0)
+                    extra.firstOrNull()?.startsWith(w) == true -> 6                        // a row's first everyday word counts most
+                    extra.indexOfFirst { it.startsWith(w) }.let { it in 1..2 } -> 5       //   then the next two
                     extra.any { it.startsWith(w) } -> 4
                     title.any { starts(it, w) } -> 4
                     extra.any { starts(it, w) } -> 3
@@ -162,6 +171,7 @@ object SettingsFind {
             e to score
         }.sortedWith(compareByDescending<Pair<Entry, Int>> { it.second }
             .thenBy { (e, _) -> if (e.where.startsWith("Buttons") && e.title.substringBefore(" · ") in shared) 1 else 0 }
+            .thenBy { (e, _) -> if (e.guide) 1 else 0 }               // a setting before a read-only line about it (Undo shortcut, then Undo)
             .thenBy { it.first.page }.thenBy { it.first.row })
             .map { it.first }.distinctBy { it.title + it.where }.take(max)
     }

@@ -137,6 +137,8 @@ abstract class SettingRow(
     val rowTitle: String = title
     /** The row's hint as written, for Find. */
     val rowHint: String = subtitle ?: ""
+    /** More words Find may match (a locked row shows how to unlock it as its hint, and keeps what it does here). */
+    var findText: String = ""
 
     private var flashLook: RowFlash? = null
     /** Find went here: a short flash of your colour, so the eye lands on the row. */
@@ -642,6 +644,30 @@ class ActionRow(
         if (!enabled) return
         sounds?.confirm()
         onPress()
+    }
+}
+
+/**
+ * A setting that waits for another one (1.4: nothing is hidden because of a setting). It stays in its place, quiet
+ * (the name in the hint's grey, no control) with one line saying how to unlock it, and it still takes the focus.
+ * A goes to the setting that unlocks it ([onUnlock]); null when nothing can (the screen is too narrow).
+ * [hint] is what the row does once unlocked: Find still matches it.
+ */
+class LockedRow(
+    context: Context,
+    title: String,
+    note: String,
+    hint: String,
+    private val onUnlock: (() -> Unit)?
+) : SettingRow(context, title, note) {
+    init { quietTitle(); findText = hint }
+
+    override val interactive get() = onUnlock != null
+
+    override fun activate() {
+        val go = onUnlock ?: return
+        sounds?.confirm()
+        go()
     }
 }
 

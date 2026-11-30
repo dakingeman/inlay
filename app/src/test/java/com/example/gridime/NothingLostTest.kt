@@ -185,7 +185,7 @@ Button guide|Select text|CHPV|merged|Buttons|Select text
 Button guide|Select everything|CHPV|merged|Buttons|Select text
 Button guide|Keyboard size|CHP|merged|Buttons|Keyboard size
 About|Turn on Inlay|CHPRV|same|Help|Turn on Inlay
-About|Switch keyboard|CHPRV|same|Help|Switch keyboard
+About|Switch keyboard|CHPRV|renamed|Help|Make Inlay your keyboard
 About|Keyboard doesn't show up?|CHPRV|same|Help|Keyboard doesn't show up?
 About|Replay the tour|CHPRV|same|Help|Replay the tour
 About|What's new in 1.3.0|CHPRV|same|Help|What's new in 1.3.0

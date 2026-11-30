@@ -75,16 +75,16 @@ class ButtonsTabTest {
     @Test fun theTwelveJobsAreInFourShortGroupsEachOnce() {
         val a = open(base.copy(picture = PictureChoice.HANDHELD))
         val g = groups(a)
-        assertEquals(listOf("Setup", "Writing", "Capitals and symbols", "Moving and selecting", "Keyboard"), g.take(5).map { it.first })
-        assertEquals(listOf("Type", "Space", "Delete", "Enter", "Take suggestion"), g[1].second)
-        assertEquals(listOf("Shift", "Symbols"), g[2].second)
-        assertEquals(listOf("Cursor left", "Cursor right", "Select text"), g[3].second)
-        assertEquals(listOf("Close", "Keyboard size"), g[4].second)
-        for (grp in g.subList(1, 5)) assertTrue("${grp.first} is short", grp.second.size <= 5)
+        assertEquals("the jobs come first, then the combinations, then the setup", listOf("Writing", "Capitals and symbols", "Moving and selecting", "Keyboard", "Combinations"), g.take(5).map { it.first })
+        assertEquals(listOf("Type", "Space", "Delete", "Enter", "Take suggestion"), g[0].second)
+        assertEquals(listOf("Shift", "Symbols"), g[1].second)
+        assertEquals(listOf("Cursor left", "Cursor right", "Select text"), g[2].second)
+        assertEquals(listOf("Close", "Keyboard size"), g[3].second)
+        for (grp in g.subList(0, 4)) assertTrue("${grp.first} is short", grp.second.size <= 5)
         val rows = views(content(a), ButtonMapRow::class.java)
         assertEquals("every job once", Job.MAPPABLE.map { it.defaultButton!! }.sorted(), rows.map { it.job }.sorted())
-        assertEquals("setup, then the jobs: Your buttons and Try your buttons come first", listOf("Your buttons", "Try your buttons"), g[0].second)
-        assertEquals("the last row is Reset this controller, with no label", "" to listOf(ButtonRemap.RESET_ROW), g.last())
+        assertEquals("the last section is Setup: Your buttons, Try your buttons, then Reset this controller",
+            "Setup" to listOf("Your buttons", "Try your buttons", ButtonRemap.RESET_ROW), g.last())
         a.finish(); idle(200)
     }
 
@@ -92,6 +92,10 @@ class ButtonsTabTest {
         val a = open(base.copy(picture = PictureChoice.HANDHELD))
         fun header() = views(content(a), PageHeader::class.java).single().title
         assertEquals("Buttons for your controller", header())
+        val words = views(content(a), TextView::class.java).map { it.text.toString() }
+        assertTrue("no explaining line under the header: $words", words.none { it.startsWith("Pick a job") || it.contains("lights up the row") })
+        val picture = SettingsActivity::class.java.getDeclaredField("pictureCaption").apply { isAccessible = true }.get(a) as TextView
+        assertTrue("and none under the picture", picture.visibility != View.VISIBLE || picture.text.isEmpty())
         ButtonRoles.setupFor(11); press(a, KeyEvent.KEYCODE_DPAD_DOWN)
         assertEquals("Buttons for Test Pad One", header())
         press(a, KeyEvent.KEYCODE_DPAD_DOWN, device = 12)
@@ -146,7 +150,9 @@ class ButtonsTabTest {
         assertEquals(listOf("Capital letter", "Next accent", "Quick symbol", "Next language", "Jump word left and right", "Undo"), combos(full))
         full.finish(); idle(200)
         val few = open(base.copy(picture = PictureChoice.HANDHELD, language2 = null, undoCombo = false))
-        assertEquals("one language, no undo shortcut: those rows go", listOf("Capital letter", "Next accent", "Quick symbol", "Jump word left and right"), combos(few))
+        assertEquals("one language, no undo shortcut: those two have nothing to say yet", listOf("Capital letter", "Next accent", "Quick symbol", "Jump word left and right"), combos(few))
+        val quiet = views(content(few), LockedRow::class.java).map { it.rowTitle }
+        assertEquals("but they stay on the page as quiet rows, in their place", listOf("Next language", "Undo"), quiet.filter { it in listOf("Next language", "Undo") })
         assertTrue("and none of the single buttons is shown twice",
             views(content(few), GuideRow::class.java).none { it.title.startsWith("Delete") || it.title.startsWith("Shift") || it.title.startsWith("Symbols") || it.title.startsWith("Type") })
         few.finish(); idle(200)
@@ -157,7 +163,9 @@ class ButtonsTabTest {
         assertTrue("Right stick group is there", groups(on).any { it.first == "Right stick" })
         on.finish(); idle(200)
         val off = open(base.copy(picture = PictureChoice.HANDHELD, rightStick = false))
-        assertFalse("and gone when the right stick isn't moving the cursor", groups(off).any { it.first == "Right stick" })
+        assertEquals("and one quiet row (not three live ones) when the right stick isn't moving the cursor",
+            listOf("Move the cursor with the stick"), groups(off).first { it.first == "Right stick" }.second)
+        assertTrue(views(content(off), LockedRow::class.java).any { it.rowTitle == "Move the cursor with the stick" })
         off.finish(); idle(200)
     }
 

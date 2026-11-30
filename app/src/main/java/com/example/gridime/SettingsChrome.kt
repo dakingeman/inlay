@@ -99,7 +99,7 @@ class SectionHeader(context: Context, title: String) : TextView(context) {
  * A page's own title, for a page that is about one thing in hand ("Buttons for AYN Odin 2"), with one quiet line of
  * gist under it. Starts where the row titles start, like the section labels.
  */
-class PageHeader(context: Context, title: String, note: String) : LinearLayout(context) {
+class PageHeader(context: Context, title: String, note: String = "") : LinearLayout(context) {
     private val name = TextView(context)
     private val line = TextView(context)
 
@@ -110,7 +110,7 @@ class PageHeader(context: Context, title: String, note: String) : LinearLayout(c
         name.apply { text = title; textSize = Design.TYPE_TITLE; typeface = SettingsStyle.medium; setTextColor(SettingsStyle.textPrimary) }
         line.apply { text = note; textSize = Design.TYPE_CAPTION; setTextColor(SettingsStyle.textSecondary); setLineSpacing(0f, Design.LINE_CAPTION) }
         addView(name, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
-        addView(line, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { topMargin = (Design.SPACE_XS * dp).roundToInt() })
+        if (note.isNotEmpty()) addView(line, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { topMargin = (Design.SPACE_XS * dp).roundToInt() })
     }
 
     /** The title as drawn (checks read it). */

@@ -18,7 +18,7 @@ class NoScreenNamesAButtonTest {
     /** file -> (text of the line that may hold a token, why). Navigation only. */
     private val allowed: Map<String, List<Pair<String, String>>> = mapOf(
         "SettingsActivity.kt" to listOf(
-            "Press {A} to set up again" to "Settings' own A: selects the row",
+            "Press {START} on any tab" to "Settings' own Start opens Find: the Help tab's Search settings row says so",
             "Hold {B} · Stop" to "Settings' own B ends Try your buttons",
             "Hold {B} to stop" to "the same, in the caption",
             "{A} Go there" to "Find, browsing: Settings' own buttons",
