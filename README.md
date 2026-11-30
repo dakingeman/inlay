@@ -21,7 +21,7 @@
 </p>
 
 <p align="center">
-  <a href="#install">Install</a> · <a href="#features">Features</a> · <a href="#controls">Controls</a> · <a href="#questions">Questions</a> · <a href="#tested-on">Tested on</a> · <a href="CHANGELOG.md">Changelog</a> · <a href="../../issues/new/choose">Report a problem</a>
+  <a href="#install">Install</a> · <a href="#features">Features</a> · <a href="#controls">Controls</a> · <a href="#questions">Questions</a> · <a href="#tested-on">Tested on</a> · <a href="CHANGELOG.md">Changelog</a> · <a href="https://github.com/dakingeman/inlay/issues/new/choose">Report a problem</a>
 </p>
 
 <br>
@@ -218,7 +218,7 @@ Yes. No ads, no in-app purchases, no account. The code is open source under GPL-
 | Anbernic RG Slide | – | Works (reported by a user) |
 | Nvidia Shield TV | – | Works with the remote (reported by a user) |
 
-Tried it on something else? Please [tell me how it went](../../issues/new/choose), even if it worked perfectly. That's how this list grows.
+Tried it on something else? Please [tell me how it went](https://github.com/dakingeman/inlay/issues/new/choose), even if it worked perfectly. That's how this list grows.
 
 ## Who made this
 

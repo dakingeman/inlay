@@ -43,19 +43,13 @@ class GridKeyboardService : InputMethodService(), KeyGridView.Listener {
 
     /**
      * TV mode is on when set to On, or on Automatic when this is an Android TV device or a
-     * TV / monitor is connected (a docked handheld shows its screen there).
+     * TV / monitor is connected (a docked handheld shows its screen there). A built-in second
+     * screen (AYN Thor) doesn't count: see [TvDetect].
      */
     private fun tvModeActive(): Boolean = when (settings.tvMode) {
         TvMode.ON -> true
         TvMode.OFF -> false
-        TvMode.AUTO -> {
-            val isTv = (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_TYPE_MASK) ==
-                android.content.res.Configuration.UI_MODE_TYPE_TELEVISION
-            val external = runCatching {
-                displays?.getDisplays(android.hardware.display.DisplayManager.DISPLAY_CATEGORY_PRESENTATION)?.isNotEmpty() == true
-            }.getOrDefault(false)
-            isTv || external
-        }
+        TvMode.AUTO -> TvDetect.automatic(this)
     }
 
     private fun refreshTvMode() {

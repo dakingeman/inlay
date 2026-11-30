@@ -39,6 +39,17 @@ class FullHeightTest {
         assertTrue(KeyboardSettings.load(context).fullHeight)
     }
 
+    @Test fun thorGetsAPinNoteAndNobodyElseDoes() {
+        assertTrue(FullHeight.isThor("AYN", "AYN", "Thor"))
+        assertTrue(FullHeight.isThor("ayn", "ayn", "AYN Thor"))
+        assertFalse(FullHeight.isThor("AYN", "AYN", "Odin2 Portal"))
+        assertFalse("another maker's Thor is not an AYN Thor", FullHeight.isThor("Acme", "Acme", "Thor"))
+        assertEquals("plain hint elsewhere", "Hint", FullHeight.hint("Hint", isThor = false))
+        assertEquals("Hint. On the Thor: turn off to keep the pin button", FullHeight.hint("Hint", isThor = true))
+        assertTrue(FullHeight.THOR_NOTE.split(" ").size <= 10)
+        assertFalse("this test device is not a Thor", FullHeight.isThor())
+    }
+
     private fun window(withBand: Boolean): Triple<FrameLayout, View, View?> {
         val decor = FrameLayout(context).apply { setPadding(0, 0, 0, 48) }
         val frame = FrameLayout(context).apply { setPadding(0, 0, 0, 30) }

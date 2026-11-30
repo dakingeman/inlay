@@ -19,6 +19,18 @@ object FullHeight {
     /** The band's own view, by its class name (the only way to recognise it). */
     private const val BAND = "NavigationBarFrame"
 
+    /** Shown on the setting's hint on an AYN Thor only (issue #5): the band is where that device keeps its pin-to-bottom-screen button. */
+    const val THOR_NOTE = "On the Thor: turn off to keep the pin button"
+
+    /** An AYN Thor, by maker and model. Everything else gets no note. */
+    fun isThor(manufacturer: String? = Build.MANUFACTURER, brand: String? = Build.BRAND, model: String? = Build.MODEL): Boolean {
+        val maker = "${manufacturer.orEmpty()} ${brand.orEmpty()}".lowercase()
+        return "ayn" in maker && "thor" in model.orEmpty().lowercase()
+    }
+
+    /** The setting's hint, with the Thor note added on a Thor. */
+    fun hint(base: String, isThor: Boolean = isThor()) = if (isThor) "$base. $THOR_NOTE" else base
+
     fun wanted(settings: KeyboardSettings) = Build.VERSION.SDK_INT >= FROM_SDK && settings.fullHeight
 
     /** Hides the system's band inside [decor]. Null when there is none; otherwise whether anything had to change. */
