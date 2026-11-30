@@ -89,7 +89,7 @@ class ButtonRemapTest {
         assertEquals(ButtonRemap.BUTTONS.size, ButtonRemap.NAMES.size)
         assertEquals(ButtonRemap.BUTTONS.size, ButtonRemap.DETAILS.size)
         assertEquals(ButtonRemap.BUTTONS.size, ButtonRemap.BUTTONS.mapNotNull { ButtonRemap.BUTTON_OF[it] }.toSet().size)
-        assertEquals("Backspace button", ButtonRemap.rowTitle(X))
+        assertEquals("1.4 one name per job: Delete, not Backspace", "Delete button", ButtonRemap.rowTitle(X))
     }
 
     @Test fun savedAndReadBack() {
@@ -118,7 +118,7 @@ class ButtonRemapTest {
         assertTrue(ButtonRemap.RESET_ROW in SettingsFind.WORDS)
     }
 
-    // ---- In Settings: pick Backspace, press L1 ------------------------------------------------------------------
+    // ---- In Settings: pick Delete, press L1 ------------------------------------------------------------------
 
     private fun idle(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
     private fun rows(v: View): List<ButtonMapRow> = when (v) {
