@@ -49,7 +49,7 @@ class ServiceMappedKeyTest {
 
     private inner class Recorder(view: View) : BaseInputConnection(view, false) {
         override fun sendKeyEvent(event: KeyEvent): Boolean {
-            if (event.action == KeyEvent.ACTION_DOWN) sent += "key " + KeyEvent.keyCodeToString(event.keyCode).removePrefix("KEYCODE_"); return true
+            if (event.action == KeyEvent.ACTION_DOWN) sent += "key " + (NAMES[event.keyCode] ?: event.keyCode); return true
         }
         override fun commitText(text: CharSequence?, newCursorPosition: Int): Boolean { sent += "text $text"; return true }
         override fun getTextBeforeCursor(n: Int, flags: Int): CharSequence = "hello".takeLast(n)
@@ -57,6 +57,9 @@ class ServiceMappedKeyTest {
         override fun getSelectedText(flags: Int): CharSequence? = null
         override fun performEditorAction(actionCode: Int): Boolean { sent += "action $actionCode"; return true }
     }
+
+    private val NAMES = mapOf(KeyEvent.KEYCODE_DEL to "DEL", KeyEvent.KEYCODE_DPAD_LEFT to "DPAD_LEFT",
+        KeyEvent.KEYCODE_DPAD_RIGHT to "DPAD_RIGHT", KeyEvent.KEYCODE_ENTER to "ENTER")
 
     private fun idle(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
 
