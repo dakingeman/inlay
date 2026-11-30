@@ -322,7 +322,6 @@ data class KeyboardSettings(
     val holdAccents: Boolean = true,     // hold A on a letter for its accents
     val numberRow: Boolean = false,      // a slim row of 1 to 0 above the letters
     val leanKeys: Boolean = false,       // 1.4 Lean keys: keys whose job a button already does are left off the screen (never on by default)
-    val leanVariant: LeanVariant = LeanVariant.SLIM_BOTTOM,   // prototype only: which of the three lean layouts (no Settings row; a check or preview sets it)
     val split: Boolean = false,          // Split: two windows, one at each side of the screen (wide screens only, never in TV mode)
     val picture: PictureChoice = PictureChoice.AUTO,   // which device the tour, What's new and Button guide show
     val verticalSticks: Boolean = false,  // a vertical handheld that does have sticks
@@ -461,7 +460,6 @@ data class KeyboardSettings(
             .put(K_NUMBER_ROW, numberRow)
             .put(K_SPLIT, split)
             .put(K_LEAN_KEYS, leanKeys)
-            .put(K_LEAN_VARIANT, leanVariant.name)
             .put(K_PICTURE, picture.name)
             .put(K_VERTICAL_STICKS, verticalSticks)
             .put(K_SWAP_FACE, swapFaceButtons)
@@ -550,7 +548,6 @@ data class KeyboardSettings(
         private const val K_NUMBER_ROW = "number_row"
         private const val K_SPLIT = "split"
         private const val K_LEAN_KEYS = "lean_keys"
-        private const val K_LEAN_VARIANT = "lean_variant"
         private const val K_PICTURE = "device_picture"
         private const val K_VERTICAL_STICKS = "vertical_sticks"
         private const val K_SWAP_FACE = "swap_face_buttons"
@@ -709,7 +706,6 @@ data class KeyboardSettings(
                 numberRow = p.bool(K_NUMBER_ROW, d.numberRow),
                 split = p.bool(K_SPLIT, d.split),
                 leanKeys = p.bool(K_LEAN_KEYS, d.leanKeys),
-                leanVariant = enumOr(p.str(K_LEAN_VARIANT), d.leanVariant),
                 picture = enumOr(p.str(K_PICTURE), d.picture),
                 verticalSticks = p.bool(K_VERTICAL_STICKS, d.verticalSticks),
                 swapFaceButtons = p.bool(K_SWAP_FACE, d.swapFaceButtons),

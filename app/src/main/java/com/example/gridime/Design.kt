@@ -19,6 +19,10 @@ object Design {
     const val SPACE_XL = 24f
     const val SPACE_XXL = 32f
 
+    // ---- Keys -------------------------------------------------------------
+    /** A letter key's height at the normal size, in dp. No key on the keyboard is ever shorter (Lean keys folds rows; it never squeezes them). */
+    const val KEY_DP = 31f
+
     // ---- Corners: nested shapes share a centre -----------------------------
     // Inner radius = outer radius - the gap between them, so curves stay parallel.
     const val RADIUS_CARD = 22f

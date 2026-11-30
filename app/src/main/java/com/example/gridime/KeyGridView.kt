@@ -91,16 +91,16 @@ class KeyGridView(context: Context) : View(context) {
     /** Pixels per design unit at this size (the tour draws its loop line along the TV panel with it). */
     internal fun unitForCheck() = u(1f)
 
-    /** The keyboard's height at scale 1 in dp: [DESIGN_HEIGHT_DP], less what Lean keys takes off the key rows. */
+    /** The keyboard's height at scale 1 in dp: [DESIGN_HEIGHT_DP], less the key row Lean keys takes off when it has only three. */
     private fun designHeightDp(): Float {
-        val frame = leanFrame ?: return DESIGN_HEIGHT_DP
-        return DESIGN_HEIGHT_DP - (4 * 31f + 3 * Design.SPACE_XS) + (frame.second * 31f + (frame.first - 1) * Design.SPACE_XS)
+        val rows = leanRows ?: return DESIGN_HEIGHT_DP
+        return DESIGN_HEIGHT_DP - (4 * Design.KEY_DP + 3 * Design.SPACE_XS) + (rows * Design.KEY_DP + (rows - 1) * Design.SPACE_XS)
     }
     /** For the checks: the keyboard's height at scale 1 in dp. */
     internal fun designHeightDpForCheck() = designHeightDp()
 
     private val toolHeight get() = u(26f)
-    private val keyHeight get() = u(31f)
+    private val keyHeight get() = u(Design.KEY_DP)
     private val gap get() = u(Design.SPACE_XS)
     private val edge get() = u(EDGE_DP)
     /** Corner badges share the key corner's centre (nested corners), never closer than 3 units to the edge. */
@@ -160,35 +160,39 @@ class KeyGridView(context: Context) : View(context) {
     private val toolRow: List<Key> get() = Layouts.toolRow(settings.selectAllButton, if (showWords) words else emptyList(), splitOn, voiceAvailable)
     private var letterRows = Layouts.letterRows(KeyLayout.GRID)
     private var symbolRows = Layouts.symbolRows(KeyLayout.GRID)
-    // Lean keys: the height of each row of those pages as a part of a full key, and the frame every page keeps (null: not lean)
-    private var letterHeights: List<Float> = FULL_PAGE
-    private var symbolHeights: List<Float> = FULL_PAGE
-    private var leanFrame: Pair<Int, Float>? = null
+    // Lean keys: how many rows of full keys this box's pages have (3 when every page folds, else 4; null: not lean).
+    // Every page of the box keeps it, so the keyboard never jumps; a key is never shorter than a normal one.
+    private var leanRows: Int? = null
 
     /** The keys Lean keys leaves off now: those whose job a button of the controller in hand does right now. */
     private fun leanHidden(): Set<KeyType> {
         if (!settings.leanKeys) return emptySet()
         val modes = Modes(leanKeys = true, tvMode = tv)
-        return hiddenKeys(settings.jobMapFor(JobHints.controller).forMode(modes), modes, settings.leanVariant)
+        return hiddenKeys(settings.jobMapFor(JobHints.controller).forMode(modes), modes)
     }
 
-    /** Builds the letters and symbols pages for the settings, field and map now. True when the keyboard's height changed. */
+    /**
+     * Builds the letters and symbols pages for the settings, field and map now. True when the keyboard's height changed.
+     * Lean keys: when the keys left over fit the free ends of row 3 on every page of this box, the box has three rows;
+     * a box that can't fold (a web address or email box with its "/" or "@" and ".com", the number pad, a layout or
+     * a remap that keeps Shift or Delete) keeps four rows of normal keys instead of squeezing the keys.
+     */
     private fun buildPages(): Boolean {
-        val before = leanFrame
+        val before = leanRows
         val kind = if (settings.smartKeys) field else FieldKind.TEXT
         val letters = Layouts.letterRows(settings.layout, settings.language, kind)
         val symbols = Layouts.symbolRows(settings.layout, settings.language, settings.numberRow)
         val hidden = leanHidden()
         if (hidden.isEmpty()) {
-            letterRows = letters; symbolRows = symbols
-            letterHeights = FULL_PAGE; symbolHeights = FULL_PAGE; leanFrame = null
+            letterRows = letters; symbolRows = symbols; leanRows = null
         } else {
             val column = Layouts.UNITS / settings.language.columns
-            Layouts.lean(letters, hidden, settings.leanVariant, column).let { letterRows = it.rows; letterHeights = it.heights }
-            Layouts.lean(symbols, hidden, settings.leanVariant).let { symbolRows = it.rows; symbolHeights = it.heights }
-            leanFrame = Layouts.leanFrame(settings.leanVariant)
+            val three = !numeric && Layouts.lean(letters, hidden, column).folded && Layouts.lean(symbols, hidden, symbols = true).folded
+            Layouts.lean(letters, hidden, column, fold = three).let { letterRows = it.rows }
+            Layouts.lean(symbols, hidden, fold = three, symbols = true).let { symbolRows = it.rows }
+            leanRows = if (three) 3 else 4
         }
-        return before != leanFrame
+        return before != leanRows
     }
 
     fun applySettings(s: KeyboardSettings) {
@@ -197,7 +201,7 @@ class KeyGridView(context: Context) : View(context) {
         toolStyle = s.toolStyle
         val layoutChanged = s.layout != settings.layout || s.language != settings.language || s.smartKeys != settings.smartKeys ||
             s.selectAllButton != settings.selectAllButton || s.numberRow != settings.numberRow || s.split != settings.split ||
-            s.leanKeys != settings.leanKeys || s.leanVariant != settings.leanVariant
+            s.leanKeys != settings.leanKeys
         val heightChanged = s.numberRow != settings.numberRow || s.split != settings.split
         resetAccents()
         settings = s
@@ -360,7 +364,7 @@ class KeyGridView(context: Context) : View(context) {
         val body = (if (hasNumberRow) listOf(Layouts.numberRow()) else emptyList()) + when (layer) {
             Layer.LETTERS -> letterRows
             Layer.SYMBOLS -> symbolRows
-            Layer.CLIPS -> Layouts.clipRows(clips)
+            Layer.CLIPS -> Layouts.clipRows(clips, if (leanRows == 3) (if (splitOn) 4 else 3) else 2)
             Layer.NUMPAD -> Layouts.numpadRows(field)
         }
         // Split: a space bar across the middle becomes two (the tool strip comes ready-made for two windows)
@@ -516,7 +520,9 @@ class KeyGridView(context: Context) : View(context) {
         val list = when {
             wide -> Accents.domains(settings.language)
             layer == Layer.LETTERS -> Accents.variants(typed[0], settings.language) ?: Accents.punctuation(typed[0])   // . → , ? ! …
-            layer == Layer.SYMBOLS -> Accents.symbolVariants(typed[0], settings.language)      // € → $ £ ¥, - → – —, …
+            // € → $ £ ¥, - → – —, …; and, when Lean keys has no room for the comma on this page, the full stop offers it
+            layer == Layer.SYMBOLS -> Accents.symbolVariants(typed[0], settings.language)
+                ?: if (symbolRows.none { row -> row.any { it.label == "," } }) Accents.punctuation(typed[0]) else null
             else -> null
         } ?: return
         accents = AccentState(list, keyRect(selRow, rows[selRow], selCol), wide)
@@ -1108,7 +1114,6 @@ class KeyGridView(context: Context) : View(context) {
         const val BADGE_RADIUS_DP = 6.5f
         /** Height of the keyboard at size 1, in dp (edges, tool strip, four key rows, gaps). */
         const val DESIGN_HEIGHT_DP = 178f
-        private val FULL_PAGE = listOf(1f, 1f, 1f, 1f)
         /** The keyboard never takes more than this share of the screen height. */
         const val MAX_SCREEN_SHARE = 0.6f
         const val PREVIEW_MIN_FIT = 0.75f
@@ -1767,31 +1772,24 @@ class KeyGridView(context: Context) : View(context) {
     /** A little more air under the number row than between key rows, so it reads as its own shelf. */
     private val numRowGap get() = u(NUM_ROW_GAP_DP)
     private val bodyTop get() = keysTop + toolHeight + gap
-    /** The keys' frame: four full rows, or what Lean keys leaves (fewer, or a slim one). Every page keeps it, so the keyboard never jumps. */
-    private val frameRows get() = leanFrame?.first ?: 4
-    private val frameKeys get() = leanFrame?.second ?: 4f
-    private val bodyHeight get() = (if (settings.numberRow) numRowHeight + numRowGap else 0f) + frameKeys * keyHeight + (frameRows - 1) * gap
+    /** The keys' frame: four full rows, or the three Lean keys leaves. Every page keeps it, so the keyboard never jumps. */
+    private val frameRows get() = leanRows ?: 4
+    private val bodyHeight get() = (if (settings.numberRow) numRowHeight + numRowGap else 0f) + frameRows * keyHeight + (frameRows - 1) * gap
     private val numberRowSpace get() = if (hasNumberRow) numRowHeight + numRowGap else 0f
-    /** The rows of the page showing, as a part of a full key each. Pages Lean keys doesn't touch (number pad, clipboard) have four. */
-    private val pageHeights: List<Float> get() = when (layer) {
-        Layer.LETTERS -> letterHeights
-        Layer.SYMBOLS -> symbolHeights
-        else -> FULL_PAGE
-    }
-    /** A full key's height on this page: the frame shared out between its rows. */
-    private val slotHeight get() = (bodyHeight - numberRowSpace - (pageHeights.size - 1) * gap) / pageHeights.sum()
+    /** A full key's height: the frame shared out between its rows (the same on every page). */
+    private val slotHeight get() = (bodyHeight - numberRowSpace - (frameRows - 1) * gap) / frameRows
 
     private fun bodyIndex(r: Int) = r - if (hasNumberRow) 2 else 1
     private fun rowTop(r: Int): Float = when {
         r == 0 -> keysTop
         hasNumberRow && r == 1 -> bodyTop
-        else -> bodyTop + numberRowSpace + (0 until bodyIndex(r)).sumOf { ((pageHeights.getOrNull(it) ?: 1f) * slotHeight + gap).toDouble() }.toFloat()
+        else -> bodyTop + numberRowSpace + bodyIndex(r) * (slotHeight + gap)
     }
 
     private fun rowHeight(r: Int) = when {
         r == 0 -> toolHeight
         hasNumberRow && r == 1 -> numRowHeight
-        else -> (pageHeights.getOrNull(bodyIndex(r)) ?: 1f) * slotHeight
+        else -> slotHeight
     }
 
     /** The bottom slot, wherever the rows above end (the clipboard's button guide sits there). */
@@ -2466,9 +2464,7 @@ class KeyGridView(context: Context) : View(context) {
 
         when (key.type) {
             // The number pad's digits are bigger: its keys are a compact block, not a stretched row
-            // (a slim row, Lean keys: the comma and full stop sit low in their box, so they are lifted to stay inside the shorter key)
-            KeyType.CHAR -> drawLetter(canvas, displayLabel(key), cx, if (rect.height() < slotHeight * 0.9f) cy - rect.height() * 0.24f else cy, ink,
-                if (layer == Layer.NUMPAD) Design.TYPE_KEY_DIGIT else Design.TYPE_KEY, rect.width())
+            KeyType.CHAR -> drawLetter(canvas, displayLabel(key), cx, cy, ink, if (layer == Layer.NUMPAD) Design.TYPE_KEY_DIGIT else Design.TYPE_KEY, rect.width())
             // The number row: smaller and a touch quieter than letters
             // (on Clear only as quiet as 4.5 : 1 allows: over a white app the fixed step fell to 4.1, 30 Oct 2026)
             KeyType.DIGIT -> drawLabel(canvas, key.label, cx, cy, if (focused) ink else if (clear) quietInk(ink, bg, Design.ALPHA_INK_STRONG) else Contrast.withAlpha(ink, Design.ALPHA_INK_STRONG), Design.TYPE_KEY_ACCENT, 500)

@@ -67,9 +67,7 @@ class JobReachabilityTest {
             for ((mapName, base) in maps) {
                 val where = "${style.name} / $m / $mapName"
                 val map = base.forMode(m)
-                // Lean keys has three layouts (the prototype): every one of them must keep every job reachable
-                for (variant in if (m.leanKeys) LeanVariant.values().toList() else listOf(LeanVariant.SLIM_BOTTOM)) {
-                val hidden = hiddenKeys(map, m, variant)
+                val hidden = hiddenKeys(map, m)
                 // A press as the keyboard reads it: the controller's setup first (FaceSetup.job), then the map.
                 val done = style.presses.mapNotNull { map.jobFor(style.setup.job(it)) }.toSet()
 
@@ -90,8 +88,6 @@ class JobReachabilityTest {
                         assertTrue("$where: $key hidden but ${job.label} has no button", map.buttonFor(job) != null)
                         assertTrue("$where: $key hidden but this controller can't press ${job.label}", job in done)
                     }
-                }
-                if (variant == LeanVariant.KEEP_SPACE && m.leanKeys) assertTrue("$where: the space bar stays", KeyType.SPACE !in hidden)
                 }
                 if (style.kind != InputKind.PAD) assertTrue("$where: Lean keys never off a pad", !m.leanKeys)
 

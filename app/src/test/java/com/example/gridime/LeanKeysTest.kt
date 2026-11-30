@@ -18,13 +18,16 @@ import org.robolectric.annotation.GraphicsMode
 import java.time.Duration
 
 /**
- * Lean keys (1.4 step D, prototype with three layouts). The rules, then the keyboard itself.
+ * Lean keys (1.4 step D, "Three rows"). The rules, then the keyboard itself. (How tall the keys are on every screen
+ * is LeanKeySizeTest's job.)
  * - Which keys go: only a key whose job has a button right now, on a controller that has that button; a job that
- *   loses its button brings its key back. Every variant, every mapping: every job stays reachable.
- * - The pages: every letter keeps its exact grid column, nothing is lost but the hidden keys, every row still fills the
- *   grid (no stretching), L2 has exactly three letter rows, and the page heights add up.
- * - The drawn keyboard on the Odin, normal and Split: keys inside the view and never overlapping, the highlight never
- *   rests on a gap, every letter can be reached, hint badges only on keys that are there, and the height saved.
+ *   loses its button brings its key back.
+ * - The pages: every letter keeps its exact grid column, nothing is lost but the hidden keys, every row still fills
+ *   the grid (no stretching); a plain box folds to three rows with the comma and full stop in the free ends of row 3;
+ *   a web address or email box keeps a fourth row, full height, with "/" or "@", ".com" and "."; nothing Smart keys
+ *   adds is ever left off.
+ * - The drawn keyboard on the Odin, whole and Split: keys inside the view and never overlapping, the highlight never
+ *   rests on a gap, every letter can be reached, and the endings tray still opens on ".com".
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -34,112 +37,137 @@ class LeanKeysTest {
     private fun idle(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
 
     private val gone = setOf(KeyType.SHIFT, KeyType.DELETE, KeyType.LAYER, KeyType.SPACE, KeyType.ENTER)
-    private fun hiddenFor(v: LeanVariant) = if (v == LeanVariant.KEEP_SPACE) gone - KeyType.SPACE else gone
     private val lean = Modes(leanKeys = true)
 
     // ---- which keys go -------------------------------------------------------------------------------------------
 
-    @Test fun variantsHideTheRightKeys() {
-        for (v in LeanVariant.values()) assertEquals(v.name, hiddenFor(v), hiddenKeys(JobMap.DEFAULT, lean, v))
-        assertEquals("off: nothing", emptySet<KeyType>(), hiddenKeys(JobMap.DEFAULT, Modes(), LeanVariant.THREE_ROWS))
+    @Test fun theKeysWithAButtonGo() {
+        assertEquals(gone, hiddenKeys(JobMap.DEFAULT, lean))
+        assertEquals("off: nothing", emptySet<KeyType>(), hiddenKeys(JobMap.DEFAULT, Modes()))
     }
 
     @Test fun aJobThatLosesItsButtonBringsItsKeyBack() {
         val y = KeyEvent.KEYCODE_BUTTON_Y; val l2 = KeyEvent.KEYCODE_BUTTON_L2; val x = KeyEvent.KEYCODE_BUTTON_X
-        for (v in LeanVariant.values()) {
-            // this controller has no Y: Space has no button here, so the space bar stays; the others still go
-            val noY = hiddenKeys(JobMap.DEFAULT, lean, v) { it != y }
-            assertFalse("$v: space bar must stay without Y", KeyType.SPACE in noY)
-            assertEquals("$v: nothing else changes", hiddenFor(v) - KeyType.SPACE, noY)
-            // no L2: ?123 stays. no X: Delete stays
-            assertFalse(KeyType.LAYER in hiddenKeys(JobMap.DEFAULT, lean, v) { it != l2 })
-            assertFalse(KeyType.DELETE in hiddenKeys(JobMap.DEFAULT, lean, v) { it != x })
-            // no buttons at all: every key stays
-            assertEquals(emptySet<KeyType>(), hiddenKeys(JobMap.DEFAULT, lean, v) { false })
-        }
-        // moved, not lost: Space moved to RB still hides the space bar (its job has a button), and the old Y button is free
+        // this controller has no Y: Space has no button here, so the space bar stays; the others still go
+        val noY = hiddenKeys(JobMap.DEFAULT, lean) { it != y }
+        assertFalse("space bar must stay without Y", KeyType.SPACE in noY)
+        assertEquals("nothing else changes", gone - KeyType.SPACE, noY)
+        // no L2: ?123 stays. no X: Delete stays
+        assertFalse(KeyType.LAYER in hiddenKeys(JobMap.DEFAULT, lean) { it != l2 })
+        assertFalse(KeyType.DELETE in hiddenKeys(JobMap.DEFAULT, lean) { it != x })
+        // no buttons at all: every key stays
+        assertEquals(emptySet<KeyType>(), hiddenKeys(JobMap.DEFAULT, lean) { false })
+        // moved, not lost: Space moved to RB still hides the space bar, and on a controller without RB the key comes back
         val moved = JobMap.DEFAULT.with(Job.SPACE, KeyEvent.KEYCODE_BUTTON_R1)
-        assertTrue(KeyType.SPACE in hiddenKeys(moved, lean, LeanVariant.SLIM_BOTTOM))
-        // ...but on a controller without RB, the same mapping gives the key back
-        assertFalse(KeyType.SPACE in hiddenKeys(moved, lean, LeanVariant.SLIM_BOTTOM) { it != KeyEvent.KEYCODE_BUTTON_R1 })
+        assertTrue(KeyType.SPACE in hiddenKeys(moved, lean))
+        assertFalse(KeyType.SPACE in hiddenKeys(moved, lean) { it != KeyEvent.KEYCODE_BUTTON_R1 })
     }
 
     // ---- the pages -----------------------------------------------------------------------------------------------
 
     private fun left(row: List<Key>, i: Int) = row.take(i).sumOf { it.weight.toDouble() }.toFloat()
     private fun near(a: Float, b: Float) = kotlin.math.abs(a - b) < 0.002f
-
-    /** Where each letter starts, in units, by label. */
-    private fun letterX(rows: List<List<Key>>): Map<String, Float> =
-        rows.flatMap { row -> row.mapIndexedNotNull { i, k -> if (k.type == KeyType.CHAR && k.label.length == 1) k.label to left(row, i) else null } }.toMap()
+    private fun width(row: List<Key>) = row.sumOf { it.weight.toDouble() }.toFloat()
+    private fun shown(row: List<Key>) = row.filter { it.type != KeyType.GAP }.map { it.label }
 
     @Test fun everyPageKeepsEveryKeyThatStaysInItsPlace() {
         var pages = 0
-        for (lang in Language.values()) for (layout in KeyLayout.values()) for (field in FieldKind.values()) for (numberRow in listOf(false, true))
-            for (variant in LeanVariant.values()) {
-                val column = Layouts.UNITS / lang.columns
-                val hidden = hiddenFor(variant)
-                for ((name, normal) in listOf("letters" to Layouts.letterRows(layout, lang, field), "symbols" to Layouts.symbolRows(layout, lang, numberRow))) {
-                    val page = Layouts.lean(normal, hidden, variant, column)
-                    val tag = "$name ${lang.name} $layout $field $variant"
-                    pages++
-                    assertEquals("$tag: one height per row", page.rows.size, page.heights.size)
-                    // every row is as wide as it was (Classic's middle row is a little narrower and centred, as before): nothing stretched,
-                    // nothing short; the bottom row of a slim page fills the grid with gaps, so it stays centred
-                    for ((r, row) in page.rows.withIndex()) {
-                        val was = if (r < 3) normal[r].sumOf { it.weight.toDouble() }.toFloat() else normal[3].sumOf { it.weight.toDouble() }.toFloat()
-                        assertTrue("$tag: row $r is ${row.sumOf { it.weight.toDouble() }} wide, was $was", near(row.sumOf { it.weight.toDouble() }.toFloat(), was))
-                    }
-                    // the keys that stay (all but the hidden types and the bottom row's own keys, which may fold) are all still there
-                    val keysBefore = normal.flatten().filter { it.type !in hidden && it.type != KeyType.GAP }
-                    val keysAfter = page.rows.flatten().filter { it.type != KeyType.GAP }
-                    assertEquals("$tag: keys kept", keysBefore.map { it.type to it.label }.sortedBy { it.second }, keysAfter.map { it.type to it.label }.sortedBy { it.second })
-                    assertTrue("$tag: a hidden key is drawn", keysAfter.none { it.type in hidden })
-                    // rows 0-2 keep every key at its exact column
-                    for (r in 0 until 3) for ((i, k) in normal[r].withIndex()) if (k.type !in hidden)
-                        assertTrue("$tag: ${k.label} moved in row $r", page.rows[r].any { it.type == k.type && it.label == k.label && near(left(page.rows[r], page.rows[r].indexOf(it)), left(normal[r], i)) })
-                    // no hint badge on a gap; the keys that stay keep theirs
-                    assertTrue("$tag: a gap has a badge", page.rows.flatten().none { it.type == KeyType.GAP && it.hint != null })
-                    val hintsBefore = normal.flatten().filter { it.type !in hidden && it.hint != null }.map { it.hint }
-                    assertEquals("$tag: hints", hintsBefore, page.rows.flatten().filter { it.hint != null }.map { it.hint })
-                    // the page's shape
-                    when (variant) {
-                        LeanVariant.KEEP_SPACE -> assertEquals("$tag", listOf(1f, 1f, 1f, 1f), page.heights)
-                        LeanVariant.SLIM_BOTTOM -> assertEquals("$tag", listOf(1f, 1f, 1f, Layouts.SLIM_ROW), page.heights)
-                        LeanVariant.THREE_ROWS -> if (name == "letters" && field == FieldKind.TEXT) {
-                            assertEquals("$tag: exactly three letter rows", 3, page.rows.size)
-                            // , and . sit right beside the letters on row 3
-                            val third = page.rows[2].filter { it.type != KeyType.GAP }
-                            assertEquals("$tag", ",", third.first().label); assertEquals("$tag", ".", third.last().label)
-                        }
-                    }
-                    if (variant == LeanVariant.KEEP_SPACE && name == "letters" && field == FieldKind.TEXT)
-                        assertEquals("$tag: space bar stays between , and .", listOf(",", "", "."), page.rows[3].filter { it.type != KeyType.GAP }.map { it.label })
-                    if (variant == LeanVariant.SLIM_BOTTOM && field == FieldKind.TEXT)
-                        assertEquals("$tag", listOf(",", "."), page.rows[3].filter { it.type != KeyType.GAP }.map { it.label })
+        for (lang in Language.values()) for (layout in KeyLayout.values()) for (field in FieldKind.values()) for (numberRow in listOf(false, true)) for (fold in listOf(true, false)) {
+            val column = Layouts.UNITS / lang.columns
+            for ((name, normal) in listOf("letters" to Layouts.letterRows(layout, lang, field), "symbols" to Layouts.symbolRows(layout, lang, numberRow))) {
+                val symbols = name == "symbols"
+                val page = Layouts.lean(normal, gone, column.takeIf { !symbols } ?: 1f, fold, symbols)
+                val tag = "$name ${lang.name} $layout $field fold=$fold"
+                pages++
+                assertEquals("$tag: a folded page has three rows, any other four", if (page.folded) 3 else 4, page.rows.size)
+                if (!fold) assertFalse("$tag: asked not to fold", page.folded)
+                // every row is as wide as it was: nothing stretched, nothing short
+                for ((r, row) in page.rows.withIndex())
+                    assertTrue("$tag: row $r is ${width(row)} wide, was ${width(normal[r])}", near(width(row), width(normal[r])))
+                // the keys that stay are all still there; hidden ones are not drawn; a gap has no badge
+                val before = normal.flatten().filter { it.type !in gone && it.type != KeyType.GAP }
+                val after = page.rows.flatten().filter { it.type != KeyType.GAP }
+                assertTrue("$tag: a hidden key is drawn", after.none { it.type in gone })
+                // rows 0-2 keep every key at its exact column (row 3, folded or not, is where the leftovers go)
+                for (r in 0 until 3) for ((i, k) in normal[r].withIndex()) if (k.type !in gone)
+                    assertTrue("$tag: ${k.label} moved in row $r", page.rows[r].any { it.type == k.type && it.label == k.label && near(left(page.rows[r], page.rows[r].indexOf(it)), left(normal[r], i)) })
+                assertTrue("$tag: a gap has a badge", page.rows.flatten().none { it.type == KeyType.GAP && it.hint != null })
+                // nothing but the bottom row's own keys is ever lost
+                val bottomLabels = normal[3].filter { it.type == KeyType.CHAR }.map { it.label }
+                val lost = before.map { it.label } - after.map { it.label }.toSet()
+                assertTrue("$tag: lost $lost", lost.all { it in bottomLabels && it == "," && symbols && page.folded })
+
+                val kept = shown(page.rows.last()).filter { it.isNotEmpty() }
+                if (name == "letters" && (field == FieldKind.URL || field == FieldKind.EMAIL)) {
+                    // a web or email box can't fold: a fourth, full row with its special key, .com and the full stop
+                    assertFalse("$tag: web rows fold", page.folded)
+                    assertEquals("$tag", listOf(if (field == FieldKind.URL) "/" else "@", ".com", "."), shown(page.rows[3]))
+                    assertTrue("$tag: .com is two columns", page.rows[3].first { it.label == ".com" }.weight > 1.9f * column)
+                }
+                if (name == "letters" && (field == FieldKind.TEXT || field == FieldKind.NUMBER || field == FieldKind.PHONE)) {
+                    if (fold) {
+                        assertTrue("$tag: folds", page.folded)
+                        // , and . sit right beside the letters on row 3, each filling the end Shift or Delete had
+                        val third = page.rows[2].filter { it.type != KeyType.GAP }
+                        assertEquals("$tag", ",", third.first().label); assertEquals("$tag", ".", third.last().label)
+                        assertTrue("$tag: , fills Shift's end", near(page.rows[2].first().weight, normal[2].first().weight))
+                        assertTrue("$tag: . fills Delete's end", near(page.rows[2].last().weight, normal[2].last().weight))
+                    } else assertEquals("$tag", listOf(",", "."), kept)
+                }
+                if (symbols) {
+                    if (fold) {
+                        assertTrue("$tag: symbols fold", page.folded)
+                        assertEquals("$tag: the full stop fills Delete's end", ".", page.rows[2].last().label)
+                        assertTrue("$tag", near(page.rows[2].last().weight, 1f))
+                    } else assertEquals("$tag", listOf(",", "."), kept)
                 }
             }
+        }
         println("LeanKeysTest: $pages pages checked")
         assertTrue(pages > 500)
     }
 
-    @Test fun nothingHiddenIsTheNormalPageAndFullHeight() {
+    @Test fun nothingHiddenIsTheNormalPage() {
         val normal = Layouts.letterRows(KeyLayout.GRID, Language.ENGLISH)
-        val page = Layouts.lean(normal, emptySet(), LeanVariant.THREE_ROWS)
-        assertEquals(normal, page.rows); assertEquals(listOf(1f, 1f, 1f, 1f), page.heights)
+        val page = Layouts.lean(normal, emptySet())
+        assertEquals(normal, page.rows); assertFalse(page.folded)
+    }
+
+    @Test fun aKeyThatStaysKeepsItsPlaceAndTheBoxKeepsFourRows() {
+        // Shift has no button (a remap, a controller without R2): its key stays, so row 3 has no free end on the left
+        val withShift = gone - KeyType.SHIFT
+        val letters = Layouts.letterRows(KeyLayout.GRID)
+        assertFalse(Layouts.lean(letters, withShift, 0.1f * 10f).folded)
+        // the space bar has no button: the bottom row keeps its place, with gaps where ?123 and Enter were
+        val noSpace = Layouts.lean(letters, gone - KeyType.SPACE)
+        assertEquals(4, noSpace.rows.size); assertTrue(noSpace.rows[3].any { it.type == KeyType.SPACE })
+        assertEquals(listOf(",", "", "."), shown(noSpace.rows[3]))
+    }
+
+    @Test fun clipboardCardsMakeRoomForTheGuide() {
+        val clips = (1..6).map { "clip $it" }
+        val two = Layouts.clipRows(clips); val three = Layouts.clipRows(clips, 3)
+        assertEquals(3, two.size); assertEquals(2, three.size)
+        assertEquals((0..5).toList(), three.flatten().map { it.index })
+        assertTrue(three.all { row -> near(width(row), Layouts.UNITS) })
     }
 
     // ---- the drawn keyboard --------------------------------------------------------------------------------------
 
     private val host by lazy { Robolectric.buildActivity(android.app.Activity::class.java).setup().get() }
     private val frame by lazy { android.widget.FrameLayout(host).also { host.setContentView(it) } }
+    private var text = ""
 
     private fun make(s: KeyboardSettings, field: FieldKind = FieldKind.TEXT): KeyGridView {
         val v = KeyGridView(host); v.applySettings(s); v.setField(field)
+        text = ""
         v.listener = object : KeyGridView.Listener {
-            override fun onText(text: String) {}; override fun onDelete() {}; override fun onEnter() {}
+            override fun onText(t: String) { text += t }; override fun onDelete() {}; override fun onEnter() {}
             override fun onTool(tool: Tool) {}; override fun onClip(index: Int) {}
-            override fun onReplaceLast(expected: String, replacement: String) = true
+            override fun onReplaceLast(expected: String, replacement: String): Boolean {
+                if (!text.endsWith(expected)) return false
+                text = text.dropLast(expected.length) + replacement; return true
+            }
         }
         frame.removeAllViews()
         frame.addView(v, android.widget.FrameLayout.LayoutParams(context.resources.displayMetrics.widthPixels, -2))
@@ -153,8 +181,8 @@ class LeanKeysTest {
     }
 
     private val base = KeyboardSettings(tutorialDone = true, whatsNewSeen = WhatsNew.VERSION)
-
     private fun heightDp(v: KeyGridView) = v.height / context.resources.displayMetrics.density
+    private fun types(v: KeyGridView) = v.keysForTest().map { it.first }
 
     private fun checkBoard(tag: String, v: KeyGridView, problems: MutableList<String>) {
         val keys = v.keysForTest()
@@ -170,32 +198,23 @@ class LeanKeysTest {
     }
 
     @Test @Config(sdk = [34], qualifiers = "w835dp-h469dp-land-368dpi")
-    fun theOdinKeyboardEveryVariantNormalAndSplit() {
+    fun theOdinKeyboardNormalAndSplit() {
         val problems = mutableListOf<String>()
-        val normalH = heightDp(make(base))
-        val dp = context.resources.displayMetrics.density
-        for (split in listOf(false, true)) for (numberRow in listOf(false, true)) for (lang in listOf(Language.ENGLISH, Language.GERMAN, Language.RUSSIAN)) {
-            val plain = make(base.copy(split = split, numberRow = numberRow, language1 = lang))
-            val plainH = heightDp(plain)
-            val plainKeys = plain.keysForTest().toMap()
-            for (variant in LeanVariant.values()) {
-                val v = make(base.copy(split = split, numberRow = numberRow, language1 = lang, leanKeys = true, leanVariant = variant))
-                val tag = "${lang.name}/${if (split) "split" else "whole"}${if (numberRow) "/numrow" else ""}/$variant"
-                if (v.splitOnForCheck() != split) problems += "$tag: split ${v.splitOnForCheck()}"
-                // height saved: the rows it takes off
-                val saved = plainH - heightDp(v)
-                val expect = when (variant) { LeanVariant.THREE_ROWS -> 31f + 4f; LeanVariant.SLIM_BOTTOM -> 31f * (1f - Layouts.SLIM_ROW); LeanVariant.KEEP_SPACE -> 0f }
-                if (kotlin.math.abs(saved - expect) > 1.5f) problems += "$tag: saved $saved dp, expected $expect"
-                // letters keep their exact place: same left and right edge as on the normal keyboard (Split too)
-                val keys = v.keysForTest()
-                // (the comma and the full stop are the keys that are moved on purpose, except in L3 where they stay)
-                for ((k, r) in keys) if (k.startsWith("CHAR:") && k.length == 6 && (variant == LeanVariant.KEEP_SPACE || k[5] != ',' && k[5] != '.')) {
+        for (split in listOf(false, true)) for (numberRow in listOf(false, true)) for (lang in listOf(Language.ENGLISH, Language.GERMAN, Language.RUSSIAN)) for (field in FieldKind.values()) {
+            val s = base.copy(split = split, numberRow = numberRow, language1 = lang)
+            val plain = make(s, field); val plainKeys = plain.keysForTest().toMap()
+            val v = make(s.copy(leanKeys = true), field)
+            val tag = "${lang.name}/${if (split) "split" else "whole"}${if (numberRow) "/numrow" else ""}/$field"
+            if (v.splitOnForCheck() != split) problems += "$tag: split ${v.splitOnForCheck()}"
+            val numeric = field == FieldKind.NUMBER || field == FieldKind.PHONE
+            if (!numeric) {
+                // letters keep their exact place: same left and right edge as on the normal keyboard (Split too); the bottom row's characters are moved on purpose
+                for ((k, r) in v.keysForTest()) if (k.startsWith("CHAR:") && k.length == 6 && k[5] !in ",./@") {
                     val was = plainKeys[k] ?: continue
                     if (kotlin.math.abs(was.left - r.left) > 1f || kotlin.math.abs(was.right - r.right) > 1f) problems += "$tag: $k moved sideways ($was -> $r)"
                 }
-                val types = keys.map { it.first.substringBefore(":") }.toSet()
-                for (t in hiddenFor(variant)) if (t.name in types) problems += "$tag: $t is still drawn"
-                if (variant == LeanVariant.KEEP_SPACE && "SPACE" !in types) problems += "$tag: the space bar is gone"
+                val shownTypes = types(v).map { it.substringBefore(":") }.toSet()
+                for (t in gone) if (t.name in shownTypes) problems += "$tag: $t is still drawn"
                 // every letter can be reached, and the highlight stays on keys
                 for (letter in lang.rows.joinToString("").map { it.toString() }.distinct()) {
                     v.focusForTest(2, 0); v.resetLayer()
@@ -204,56 +223,99 @@ class LeanKeysTest {
                     if (v.stepTowards(letter) != true) problems += "$tag: can't reach \"$letter\""
                     checkBoard("$tag/$letter", v, problems)
                 }
-                // a walk over every row, in every direction
+            }
+            // a walk over every row, in every direction, on every page
+            for (page in 0..2) {
                 for (dir in listOf(1 to 0, -1 to 0, 0 to 1, 0 to -1)) {
-                    v.focusForTest(2, 4)
-                    repeat(14) { v.moveFocus(dir.first, dir.second); checkBoard("$tag/walk ${dir}", v, problems) }
+                    v.focusForTest(2, 1)
+                    repeat(14) { v.moveFocus(dir.first, dir.second); checkBoard("$tag/page$page walk $dir", v, problems) }
                 }
-                // the symbols page, with its own rows
-                v.toggleLayer(); idle(300); measure(v)
-                if (kotlin.math.abs(heightDp(v) - heightDp(make(base.copy(split = split, numberRow = numberRow, language1 = lang, leanKeys = true, leanVariant = variant)))) > 1f)
-                    problems += "$tag: the symbols page is a different height"
-                checkBoard("$tag/symbols", v, problems)
-                val symTypes = v.keysForTest().map { it.first.substringBefore(":") }.toSet()
-                for (t in hiddenFor(variant)) if (t.name in symTypes) problems += "$tag: $t drawn on symbols"
-                for (dir in listOf(1 to 0, 0 to 1, 0 to -1)) { repeat(12) { v.moveFocus(dir.first, dir.second); checkBoard("$tag/symbols walk $dir", v, problems) } }
-                v.resetLayer()
+                if (page < 2) { v.toggleLayer(); idle(200); measure(v) }
             }
         }
-        println("Lean keys on the Odin: normal ${normalH} dp; ${problems.size} problems")
-        problems.take(40).forEach { println("PROBLEM $it") }
+        println("Lean keys on the Odin, whole and Split: ${problems.size} problems")
+        problems.take(30).forEach { println("PROBLEM $it") }
         assertTrue(problems.take(30).joinToString("\n"), problems.isEmpty())
     }
 
+    /** What each box type shows with Lean keys on, and what it costs in height on the Odin (printed for the report). */
     @Test @Config(sdk = [34], qualifiers = "w835dp-h469dp-land-368dpi")
-    fun theHeightSavedOnTheOdin() {
-        val normal = make(base)
-        val h = heightDp(normal)
-        for (variant in LeanVariant.values()) {
-            val v = make(base.copy(leanKeys = true, leanVariant = variant))
-            println("LEAN HEIGHT ${variant.name}: ${heightDp(v)} dp (normal $h, saved ${h - heightDp(v)})")
+    fun everyBoxTypeKeepsItsSpecialKeys() {
+        val normalH = heightDp(make(base))
+        val sb = StringBuilder()
+        for ((name, field) in listOf("plain text" to FieldKind.TEXT, "web address" to FieldKind.URL, "email" to FieldKind.EMAIL, "number" to FieldKind.NUMBER, "phone" to FieldKind.PHONE)) {
+            val v = make(base.copy(leanKeys = true), field)
+            val letters = if (field == FieldKind.NUMBER || field == FieldKind.PHONE) { v.toggleLayer(); idle(100); measure(v); types(v) } else types(v)
+            val first = if (field == FieldKind.NUMBER || field == FieldKind.PHONE) { v.toggleLayer(); v.toggleLayer(); idle(100); measure(v); types(v) } else letters
+            sb.append("$name: ${"%.0f".format(heightDp(v))} dp (normal ${"%.0f".format(normalH)}), keys ${first.filter { !it.startsWith("TOOL") && !it.startsWith("CHAR:") || it.length > 6 || it == "CHAR:/" || it == "CHAR:@" || it == "CHAR:," || it == "CHAR:." }.joinToString(" ")}\n")
+            when (field) {
+                FieldKind.URL -> assertTrue("web box: /, .com, .", listOf("CHAR:/", "CHAR:.com", "CHAR:.").all { it in letters })
+                FieldKind.EMAIL -> assertTrue("email box: @, .com, .", listOf("CHAR:@", "CHAR:.com", "CHAR:.").all { it in letters })
+                FieldKind.TEXT -> assertTrue("plain box: , and .", listOf("CHAR:,", "CHAR:.").all { it in letters })
+                else -> for (d in "0123456789") assertTrue("pad: $d", "CHAR:$d" in first)
+            }
+            if (field == FieldKind.NUMBER) assertTrue("number pad: - , .", listOf("CHAR:-", "CHAR:,", "CHAR:.").all { it in first })
+            if (field == FieldKind.PHONE) assertTrue("phone pad: + * #", listOf("CHAR:+", "CHAR:*", "CHAR:#").all { it in first })
         }
+        println("LEAN BOXES on the Odin:\n$sb")
+    }
+
+    /** The web endings (.com, .co.uk, .net ...) still open from ".com" in a web or email box, in every language. */
+    @Test @Config(sdk = [34], qualifiers = "w835dp-h469dp-land-368dpi")
+    fun theEndingsTrayStillOpens() {
+        for (lang in Language.values()) for (field in listOf(FieldKind.URL, FieldKind.EMAIL)) for (split in listOf(false, true)) {
+            val v = make(base.copy(leanKeys = true, split = split, language1 = lang), field)
+            var n = 0
+            while (v.stepTowards(".com") == false && n++ < 40) {}
+            assertTrue("${lang.name}/$field: reach .com", v.stepTowards(".com") == true)
+            v.pressA(); idle(900)
+            assertTrue("${lang.name}/$field/split=$split: the endings open", v.isAccentsOpen())
+            val cells = v.accentCellsForCheck()
+            assertEquals("${lang.name}: ${Accents.domains(lang).size} endings", Accents.domains(lang).size, cells.size)
+            val view = RectF(0f, 0f, v.width.toFloat(), v.height.toFloat())
+            assertTrue("${lang.name}: the tray stays inside the keyboard", cells.all { view.contains(it) })
+            v.releaseA(); idle(300)
+        }
+    }
+
+    /** On the symbols page the comma has no free end: it is one hold of A away on the full stop. */
+    @Test @Config(sdk = [34], qualifiers = "w835dp-h469dp-land-368dpi")
+    fun theCommaIsOneHoldAwayOnTheSymbolsPage() {
+        val v = make(base.copy(leanKeys = true)); v.toggleLayer(); idle(100); measure(v)
+        assertTrue("." in types(v).map { it.removePrefix("CHAR:") } && "CHAR:," !in types(v))
+        var n = 0
+        while (v.stepTowards(".") == false && n++ < 40) {}
+        assertTrue(v.stepTowards(".") == true)
+        v.pressA(); idle(900)
+        assertTrue("the punctuation tray opens", v.isAccentsOpen())
+        v.releaseA(); idle(300)
     }
 
     @Test @Config(sdk = [34], qualifiers = "w835dp-h469dp-land-368dpi")
     fun switchingOnShrinksAtOnceAndOffBringsItBack() {
         val v = make(base)
         val before = v.height
-        v.applySettings(base.copy(leanKeys = true, leanVariant = LeanVariant.THREE_ROWS)); idle(100); measure(v)
+        v.applySettings(base.copy(leanKeys = true)); idle(100); measure(v)
         assertTrue("shrunk", v.height < before)
         assertEquals(3 + 1, v.rowCountForTest())
         v.applySettings(base); idle(100); measure(v)
         assertEquals("back to the normal height", before, v.height)
         assertEquals(5, v.rowCountForTest())
+        // a web box grows back for itself
+        v.applySettings(base.copy(leanKeys = true)); idle(100); measure(v)
+        v.setField(FieldKind.URL); idle(100); measure(v)
+        assertEquals("a web box keeps its four rows", before, v.height)
+        v.setField(FieldKind.TEXT); idle(100); measure(v)
+        assertTrue("the next plain box is lean again", v.height < before)
     }
 
     @Test @Config(sdk = [34], qualifiers = "w835dp-h469dp-land-368dpi")
     fun theHighlightMovesOffAKeyThatWentAway() {
-        for (variant in LeanVariant.values()) for (spot in listOf(3 to 0, 3 to 8, 4 to 0, 4 to 2, 4 to 9)) {
+        for (spot in listOf(3 to 0, 3 to 8, 4 to 0, 4 to 2, 4 to 9)) {
             val v = make(base)
             v.focusForTest(spot.first, spot.second) ?: continue
-            v.applySettings(base.copy(leanKeys = true, leanVariant = variant)); idle(100); measure(v)
-            val problems = mutableListOf<String>(); checkBoard("$variant from $spot", v, problems)
+            v.applySettings(base.copy(leanKeys = true)); idle(100); measure(v)
+            val problems = mutableListOf<String>(); checkBoard("from $spot", v, problems)
             assertTrue(problems.joinToString(), problems.isEmpty())
         }
     }
@@ -263,19 +325,6 @@ class LeanKeysTest {
         val s = base.copy(leanKeys = true).forControls(Controls(DeviceKind.REMOTE, false))
         assertFalse(s.leanKeys)
         assertTrue(base.copy(leanKeys = true).forControls(Controls(DeviceKind.WIDE, true)).leanKeys)
-        val v = make(s)
-        assertEquals("a normal keyboard", make(base).height, v.height)
-    }
-
-    @Test @Config(sdk = [34], qualifiers = "w835dp-h469dp-land-368dpi")
-    fun web_andEmailBoxesKeepWorkingKeys() {
-        for (kind in listOf(FieldKind.URL, FieldKind.EMAIL)) for (variant in LeanVariant.values()) {
-            val v = make(base.copy(leanKeys = true, leanVariant = variant), kind)
-            val types = v.keysForTest().map { it.first }
-            assertTrue("$kind $variant: slash or at", types.any { it == "CHAR:/" || it == "CHAR:@" })
-            assertTrue("$kind $variant: .com", "CHAR:.com" in types)
-            val problems = mutableListOf<String>(); checkBoard("$kind $variant", v, problems)
-            assertTrue(problems.joinToString(), problems.isEmpty())
-        }
+        assertEquals("a normal keyboard", make(base).height, make(s).height)
     }
 }

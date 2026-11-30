@@ -68,27 +68,13 @@ object ModeTable {
 }
 
 /**
- * Lean keys (prototype, three ways to lay it out so the owner can compare): the keys that can be left off the screen
- * because their job has a button right now (Symbols, Space, Shift, Delete, Enter, the layout-switch key).
- * Never a key whose job has no button: the key stays so the job can still be done.
+ * The keys Lean keys leaves off the screen: those whose job has a button right now (Symbols, Space, Shift, Delete,
+ * Enter, the layout-switch key). Empty unless Lean keys is on. [map] should be the one for the mode ([JobMap.forMode]).
+ * A key goes only when its job has a button right now ([JobMap.buttonFor]) and [has] says the controller really has
+ * that button (the keyboard doesn't know yet, so everything is assumed to be there until it does). Never a key whose
+ * job has no button: the key stays so the job can still be done.
  */
-enum class LeanVariant(val short: String, val label: String, val about: String) {
-    /** Shift, Delete, ?123, Space and Enter go. Row 3 is the letters only; the bottom row is a slim one with , and . */
-    SLIM_BOTTOM("L1", "Slim bottom row", "Row 3 is letters only, a slim row keeps , and ."),
-    /** The same keys go and , and . move into the ends of row 3: exactly three letter rows. */
-    THREE_ROWS("L2", "Three rows", "Exactly three letter rows, , and . at the ends of row 3"),
-    /** Shift, Delete, ?123 and Enter go; the space bar stays with , and . beside it. */
-    KEEP_SPACE("L3", "Keep the space bar", "Space bar stays, with , and . beside it");
-}
-
-/**
- * The keys Lean keys leaves off the screen. Empty unless Lean keys is on. [map] should be the one for the mode
- * ([JobMap.forMode]). A key goes only when its job has a button right now ([JobMap.buttonFor]) and [has] says the
- * controller really has that button (the keyboard doesn't know yet, so everything is assumed to be there until it does).
- * [variant] only decides whether the space bar stays.
- */
-fun hiddenKeys(map: JobMap, modes: Modes, variant: LeanVariant = LeanVariant.SLIM_BOTTOM, has: (Int) -> Boolean = { true }): Set<KeyType> =
+fun hiddenKeys(map: JobMap, modes: Modes, has: (Int) -> Boolean = { true }): Set<KeyType> =
     if (!modes.leanKeys) emptySet()
     else Job.values().filter { job -> job.screenKey != null && map.buttonFor(job)?.let(has) == true }
         .mapNotNull { it.screenKey }.toSet()
-        .let { keys -> if (variant == LeanVariant.KEEP_SPACE) keys - KeyType.SPACE else keys }
