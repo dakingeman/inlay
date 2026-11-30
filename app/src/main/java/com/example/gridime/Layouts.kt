@@ -30,6 +30,9 @@ data class Key(
     val best: Boolean = false
 )
 
+/** A gap left by a key Lean keys hid (the highlight never lands on it, and Up and Down step over it). */
+val Key.isLeanGap: Boolean get() = type == KeyType.GAP && label == Layouts.LEAN_GAP
+
 /**
  * All keyboard layouts. Change a row here to change the keyboard.
  *
@@ -228,6 +231,64 @@ object Layouts {
         return clips.take(MAX_CLIP_CARDS).chunked(2).mapIndexed { r, pair ->
             pair.mapIndexed { c, text -> Key(KeyType.CLIP, text, UNITS / 2, index = r * 2 + c) }
         }
+    }
+
+    // =====================================================================
+    // LEAN KEYS (prototype): a page with the keys that have a button left off
+    // =====================================================================
+    /** A lean page: its rows and each row's height as a part of a full key (the tool strip and number row aren't in it). */
+    class LeanPage(val rows: List<List<Key>>, val heights: List<Float>)
+
+    /** The bottom row of Slim bottom row is this part of a full key tall. */
+    const val SLIM_ROW = 0.6f
+
+    /** What a gap left by a hidden key is called: a GAP key that the highlight never lands on, unlike an empty word slot. */
+    const val LEAN_GAP = "lean"
+    private fun leanGap(weight: Float) = Key(KeyType.GAP, LEAN_GAP, weight)
+
+    /** The frame the keyboard keeps on every page while Lean keys is on: how many rows its letters have, and their height in full keys. */
+    fun leanFrame(variant: LeanVariant): Pair<Int, Float> = when (variant) {
+        LeanVariant.SLIM_BOTTOM -> 4 to (3f + SLIM_ROW)
+        LeanVariant.THREE_ROWS -> 3 to 3f
+        LeanVariant.KEEP_SPACE -> 4 to 4f
+    }
+
+    /**
+     * [rows] (a letters or symbols page, four rows) with the keys in [hidden] left off. Every key that stays keeps its
+     * exact place in the grid: a hidden key becomes a gap of the same width, so the rows are never stretched.
+     * - SLIM_BOTTOM: the bottom row keeps only what is left (, and .), centred, as a slim row.
+     * - THREE_ROWS: what is left of the bottom row moves into the free ends of row 3, next to the letters (the first
+     *   key on the left, the rest on the right), so the page has three rows. Where it doesn't fit (a page whose third
+     *   row has no free ends, or a web-address row with .com) it stays a slim row, as in SLIM_BOTTOM.
+     * - KEEP_SPACE: the bottom row stays where it is, with gaps where ?123 and Enter were.
+     * [column] is one grid column in units (a language with 11 columns has narrower keys than 10).
+     */
+    fun lean(rows: List<List<Key>>, hidden: Set<KeyType>, variant: LeanVariant, column: Float = 1f): LeanPage {
+        if (hidden.isEmpty() || rows.size != 4) return LeanPage(rows, rows.map { 1f })
+        fun strip(row: List<Key>) = row.map { if (it.type in hidden) leanGap(it.weight) else it }
+        val top = rows.take(3).map(::strip)
+        val bottom = rows[3]
+        if (variant == LeanVariant.KEEP_SPACE || bottom.none { it.type in hidden }) return LeanPage(top + listOf(strip(bottom)), rows.map { 1f })
+
+        // What is left of the bottom row, at one column per key (a key of 1 is a column wide, .com is two)
+        val left = bottom.filter { it.type !in hidden }.map { it.copy(weight = it.weight * column) }
+        if (left.isEmpty()) return LeanPage(top, listOf(1f, 1f, 1f))
+        if (variant == LeanVariant.THREE_ROWS) folded(top[2], left)?.let { third -> return LeanPage(top.take(2) + listOf(third), listOf(1f, 1f, 1f)) }
+        val width = left.sumOf { it.weight.toDouble() }.toFloat()
+        val pad = (UNITS - width) / 2f
+        return LeanPage(top + listOf(listOf(leanGap(pad)) + left + leanGap(pad)), listOf(1f, 1f, 1f, SLIM_ROW))
+    }
+
+    /** [third] with [left] in its free ends: the first key beside the letters on the left, the rest beside them on the right. Null if they don't fit. */
+    private fun folded(third: List<Key>, left: List<Key>): List<Key>? {
+        val lead = third.first().takeIf { it.isLeanGap } ?: return null
+        val trail = third.last().takeIf { it.isLeanGap && third.size > 1 } ?: return null
+        val first = left.first(); val rest = left.drop(1)
+        val restWidth = rest.sumOf { it.weight.toDouble() }.toFloat()
+        if (first.weight > lead.weight + SPLIT_EPS || restWidth > trail.weight + SPLIT_EPS) return null
+        val before = lead.weight - first.weight; val after = trail.weight - restWidth
+        return listOfNotNull(leanGap(before).takeIf { before > SPLIT_EPS }, first) + third.subList(1, third.size - 1) +
+            rest + listOfNotNull(leanGap(after).takeIf { after > SPLIT_EPS })
     }
 
     private fun shift(weight: Float) = Key(KeyType.SHIFT, weight = weight, hint = ControllerButton.R2)

@@ -65,7 +65,9 @@ fun KeyboardSettings.forControls(c: Controls) = copy(
     showHints = showHints && !c.remote,
     comboHints = comboHints && !c.remote,
     rightStick = rightStick && c.sticks,
-    hasSticks = c.sticks)
+    hasSticks = c.sticks,
+    // Lean keys needs buttons (ModeTable): never on a TV remote
+    leanKeys = leanKeys && ModeTable.allowed(Modes(leanKeys = true), if (c.remote) InputKind.REMOTE else InputKind.PAD))
 
 /**
  * Controller buttons a screen doesn't use. Android re-sends some of these as a "confirm" press

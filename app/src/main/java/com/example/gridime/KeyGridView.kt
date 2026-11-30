@@ -79,7 +79,7 @@ class KeyGridView(context: Context) : View(context) {
     var previewFit = 0f
         set(v) { if (field != v) { field = v; requestLayout() } }
     /** The keyboard's height at scale 1 (the number row adds its own). */
-    fun previewUnitHeightPx(level: Int = sizeLevel) = (DESIGN_HEIGHT_DP + (if (settings.numberRow) NUM_ROW_DP + NUM_ROW_GAP_DP else 0f)) * dp * sizeScales[level]
+    fun previewUnitHeightPx(level: Int = sizeLevel) = (designHeightDp() + (if (settings.numberRow) NUM_ROW_DP + NUM_ROW_GAP_DP else 0f)) * dp * sizeScales[level]
     /** The keyboard's width at scale 1 in the tour: always [PREVIEW_ASPECT] times the letters' height, so keys keep one pleasant shape. */
     fun previewUnitWidthPx(level: Int = sizeLevel) = PREVIEW_ASPECT * DESIGN_HEIGHT_DP * dp * sizeScales[level]
 
@@ -90,6 +90,14 @@ class KeyGridView(context: Context) : View(context) {
     private fun u(v: Float) = v * dp * scale          // design units -> pixels at this size
     /** Pixels per design unit at this size (the tour draws its loop line along the TV panel with it). */
     internal fun unitForCheck() = u(1f)
+
+    /** The keyboard's height at scale 1 in dp: [DESIGN_HEIGHT_DP], less what Lean keys takes off the key rows. */
+    private fun designHeightDp(): Float {
+        val frame = leanFrame ?: return DESIGN_HEIGHT_DP
+        return DESIGN_HEIGHT_DP - (4 * 31f + 3 * Design.SPACE_XS) + (frame.second * 31f + (frame.first - 1) * Design.SPACE_XS)
+    }
+    /** For the checks: the keyboard's height at scale 1 in dp. */
+    internal fun designHeightDpForCheck() = designHeightDp()
 
     private val toolHeight get() = u(26f)
     private val keyHeight get() = u(31f)
@@ -128,7 +136,12 @@ class KeyGridView(context: Context) : View(context) {
      */
     var followsRemap = false
         set(v) { field = v; followJobMap(settings) }
-    private val mapChanged: () -> Unit = { followJobMap(settings); invalidate() }
+    private val mapChanged: () -> Unit = {
+        followJobMap(settings)
+        if (settings.leanKeys && buildPages()) requestLayout()       // Lean keys follows the buttons in hand
+        else if (settings.leanKeys) { clampFocus(); skipGap(0) }
+        invalidate()
+    }
 
     private fun followJobMap(s: KeyboardSettings) {
         val map = s.jobMapFor(JobHints.controller)
@@ -147,13 +160,44 @@ class KeyGridView(context: Context) : View(context) {
     private val toolRow: List<Key> get() = Layouts.toolRow(settings.selectAllButton, if (showWords) words else emptyList(), splitOn, voiceAvailable)
     private var letterRows = Layouts.letterRows(KeyLayout.GRID)
     private var symbolRows = Layouts.symbolRows(KeyLayout.GRID)
+    // Lean keys: the height of each row of those pages as a part of a full key, and the frame every page keeps (null: not lean)
+    private var letterHeights: List<Float> = FULL_PAGE
+    private var symbolHeights: List<Float> = FULL_PAGE
+    private var leanFrame: Pair<Int, Float>? = null
+
+    /** The keys Lean keys leaves off now: those whose job a button of the controller in hand does right now. */
+    private fun leanHidden(): Set<KeyType> {
+        if (!settings.leanKeys) return emptySet()
+        val modes = Modes(leanKeys = true, tvMode = tv)
+        return hiddenKeys(settings.jobMapFor(JobHints.controller).forMode(modes), modes, settings.leanVariant)
+    }
+
+    /** Builds the letters and symbols pages for the settings, field and map now. True when the keyboard's height changed. */
+    private fun buildPages(): Boolean {
+        val before = leanFrame
+        val kind = if (settings.smartKeys) field else FieldKind.TEXT
+        val letters = Layouts.letterRows(settings.layout, settings.language, kind)
+        val symbols = Layouts.symbolRows(settings.layout, settings.language, settings.numberRow)
+        val hidden = leanHidden()
+        if (hidden.isEmpty()) {
+            letterRows = letters; symbolRows = symbols
+            letterHeights = FULL_PAGE; symbolHeights = FULL_PAGE; leanFrame = null
+        } else {
+            val column = Layouts.UNITS / settings.language.columns
+            Layouts.lean(letters, hidden, settings.leanVariant, column).let { letterRows = it.rows; letterHeights = it.heights }
+            Layouts.lean(symbols, hidden, settings.leanVariant).let { symbolRows = it.rows; symbolHeights = it.heights }
+            leanFrame = Layouts.leanFrame(settings.leanVariant)
+        }
+        return before != leanFrame
+    }
 
     fun applySettings(s: KeyboardSettings) {
         ButtonRoles.apply(s)
         followJobMap(s)
         toolStyle = s.toolStyle
         val layoutChanged = s.layout != settings.layout || s.language != settings.language || s.smartKeys != settings.smartKeys ||
-            s.selectAllButton != settings.selectAllButton || s.numberRow != settings.numberRow || s.split != settings.split
+            s.selectAllButton != settings.selectAllButton || s.numberRow != settings.numberRow || s.split != settings.split ||
+            s.leanKeys != settings.leanKeys || s.leanVariant != settings.leanVariant
         val heightChanged = s.numberRow != settings.numberRow || s.split != settings.split
         resetAccents()
         settings = s
@@ -188,18 +232,18 @@ class KeyGridView(context: Context) : View(context) {
         colGlow = Contrast.withAlpha(colAccent, Design.ALPHA_TINT_GLOW)
         // A retro theme's button shapes only when you ask for them: the icons you picked say which real button to press
         badges.style = s.shownButtonStyle
-        letterRows = Layouts.letterRows(s.layout, s.language, if (s.smartKeys) field else FieldKind.TEXT)
-        symbolRows = Layouts.symbolRows(s.layout, s.language, s.numberRow)
+        val leanHeight = buildPages()
         if (!s.wordSuggestions) words = emptyList()
         if (layer == Layer.NUMPAD && !numeric) layer = Layer.LETTERS     // smart keys just turned off
         val level = s.sizeLevel.coerceIn(0, sizeScales.lastIndex)
         val sizeChanged = level != sizeLevel
         if (sizeChanged) sizeLevel = level
-        if (sizeChanged || heightChanged) requestLayout()
+        if (sizeChanged || heightChanged || leanHeight) requestLayout()
         badges.scale = scale
         if (layoutChanged || sizeChanged) preferredCentre = null
         focusReady = false
         clampFocus()
+        skipGap(0)                       // the highlight was on a key Lean keys just took off: it moves to the nearest one
         invalidate()
     }
 
@@ -898,7 +942,7 @@ class KeyGridView(context: Context) : View(context) {
         field = kind
         resetAccents()
         words = emptyList()
-        letterRows = Layouts.letterRows(settings.layout, settings.language, if (settings.smartKeys) field else FieldKind.TEXT)
+        if (buildPages()) requestLayout()
         layer = if (numeric) Layer.NUMPAD else Layer.LETTERS
         selRow = homeRow                                    // middle of the keys
         selCol = if (layer == Layer.NUMPAD) 1 else 4
@@ -919,6 +963,7 @@ class KeyGridView(context: Context) : View(context) {
     private fun nearestCol(row: List<Key>, centre: Float): Int {
         var best = row.lastIndex; var bestD = Float.MAX_VALUE
         for (i in row.indices) {
+            if (row[i].isLeanGap) continue                  // Lean keys left this spot empty: the highlight goes to the nearest key
             val l = keyLeftUnits(row, i); val r = l + row[i].weight
             if (centre >= l - 0.001f && centre < r - 0.001f) return i
             val d = if (centre < l) l - centre else centre - r
@@ -1063,6 +1108,7 @@ class KeyGridView(context: Context) : View(context) {
         const val BADGE_RADIUS_DP = 6.5f
         /** Height of the keyboard at size 1, in dp (edges, tool strip, four key rows, gaps). */
         const val DESIGN_HEIGHT_DP = 178f
+        private val FULL_PAGE = listOf(1f, 1f, 1f, 1f)
         /** The keyboard never takes more than this share of the screen height. */
         const val MAX_SCREEN_SHARE = 0.6f
         const val PREVIEW_MIN_FIT = 0.75f
@@ -1663,7 +1709,7 @@ class KeyGridView(context: Context) : View(context) {
         val screenHeight = resources.displayMetrics.heightPixels.toFloat()
         val tvExtraDp = if (tv) TV_PREVIEW_DP + Design.SPACE_XS + 2 * (TV_PANEL_PAD + 1f - EDGE_DP) else 0f
         val numberRowDp = if (settings.numberRow) NUM_ROW_DP + NUM_ROW_GAP_DP else 0f
-        val designHeight = (DESIGN_HEIGHT_DP + tvExtraDp + numberRowDp) * dp * sizeScales[sizeLevel]
+        val designHeight = (designHeightDp() + tvExtraDp + numberRowDp) * dp * sizeScales[sizeLevel]
         val share = if (tv) TV_SCREEN_SHARE else MAX_SCREEN_SHARE
         var newFit = min(1f, (screenHeight * share) / designHeight)
         if (keepProportions && !tv && previewFit > 0f) {
@@ -1721,20 +1767,31 @@ class KeyGridView(context: Context) : View(context) {
     /** A little more air under the number row than between key rows, so it reads as its own shelf. */
     private val numRowGap get() = u(NUM_ROW_GAP_DP)
     private val bodyTop get() = keysTop + toolHeight + gap
-    private val bodyHeight get() = (if (settings.numberRow) numRowHeight + numRowGap else 0f) + 4 * keyHeight + 3 * gap
+    /** The keys' frame: four full rows, or what Lean keys leaves (fewer, or a slim one). Every page keeps it, so the keyboard never jumps. */
+    private val frameRows get() = leanFrame?.first ?: 4
+    private val frameKeys get() = leanFrame?.second ?: 4f
+    private val bodyHeight get() = (if (settings.numberRow) numRowHeight + numRowGap else 0f) + frameKeys * keyHeight + (frameRows - 1) * gap
     private val numberRowSpace get() = if (hasNumberRow) numRowHeight + numRowGap else 0f
-    private val slotHeight get() = (bodyHeight - numberRowSpace - 3 * gap) / 4f
+    /** The rows of the page showing, as a part of a full key each. Pages Lean keys doesn't touch (number pad, clipboard) have four. */
+    private val pageHeights: List<Float> get() = when (layer) {
+        Layer.LETTERS -> letterHeights
+        Layer.SYMBOLS -> symbolHeights
+        else -> FULL_PAGE
+    }
+    /** A full key's height on this page: the frame shared out between its rows. */
+    private val slotHeight get() = (bodyHeight - numberRowSpace - (pageHeights.size - 1) * gap) / pageHeights.sum()
 
+    private fun bodyIndex(r: Int) = r - if (hasNumberRow) 2 else 1
     private fun rowTop(r: Int): Float = when {
         r == 0 -> keysTop
         hasNumberRow && r == 1 -> bodyTop
-        else -> bodyTop + numberRowSpace + (r - if (hasNumberRow) 2 else 1) * (slotHeight + gap)
+        else -> bodyTop + numberRowSpace + (0 until bodyIndex(r)).sumOf { ((pageHeights.getOrNull(it) ?: 1f) * slotHeight + gap).toDouble() }.toFloat()
     }
 
     private fun rowHeight(r: Int) = when {
         r == 0 -> toolHeight
         hasNumberRow && r == 1 -> numRowHeight
-        else -> slotHeight
+        else -> (pageHeights.getOrNull(bodyIndex(r)) ?: 1f) * slotHeight
     }
 
     /** The bottom slot, wherever the rows above end (the clipboard's button guide sits there). */
