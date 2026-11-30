@@ -28,7 +28,8 @@ AREAS = [
     (r"KeyGridView|Layouts|Languages|RowLight|BadgePainter|Icons", ["Keyboard", "Badge", "Legibility", "Cyrillic", "Highlight", "Combinations", "Clear", "IconSheet", "TrayAndNumberRow", "Screenshot"]),
     (r"KeyboardSettings|Design|Backdrop", ["Accent", "Theme", "CustomColour", "DesignTokens", "Token", "SilentMode"]),
     (r"Feedback|res/raw|SoundPack", ["SoundPacks", "SilentMode"]),
-    (r"GridKeyboardService|TextOps|InputHelpers|WordSuggester|UserWords|Clip", ["SmartTyping", "ClipRemoval", "RemovedClip"]),
+    (r"Jobs|JobMap|Modes|ButtonRemap|ButtonSetup", ["Job", "ServiceMappedKey", "ButtonRemap", "ButtonSetup", "ButtonRoles", "YourButtons", "FaceButtons", "SettingsFind", "Combinations", "Backup"]),
+    (r"GridKeyboardService|TextOps|InputHelpers|WordSuggester|UserWords|Clip", ["SmartTyping", "ClipRemoval", "RemovedClip", "ServiceMappedKey"]),
 ]
 
 def all_checks():
