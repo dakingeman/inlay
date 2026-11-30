@@ -191,9 +191,9 @@ class ScreenshotTest {
         repeat(4) { press(activity, KeyEvent.KEYCODE_BUTTON_R1) }      // Device → Look → Typing → Sound → Button guide
         idle(400)
         save(activity.window.decorView, "guide-0-top")
-        focus(activity) { it is GuideRow && it.buttons == "{R2} + {A}" }       // One capital letter: RT + A
+        focus(activity) { it is GuideRow && JobHints.fill(it.buttons) == "{R2} + {A}" }       // One capital letter: RT + A
         save(activity.window.decorView, "guide-1-capital")
-        focus(activity) { it is GuideRow && it.buttons == "{R2} + {L1} {R1}" } // Jump a whole word
+        focus(activity) { it is GuideRow && JobHints.fill(it.buttons) == "{R2} + {L1} {R1}" } // Jump a whole word
         save(activity.window.decorView, "guide-2-jump")
         repeat(4) { press(activity, KeyEvent.KEYCODE_BUTTON_L1) }      // back to Device
         idle(400)

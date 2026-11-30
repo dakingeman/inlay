@@ -29,8 +29,10 @@ class DemoTruthTest {
     private val context get() = RuntimeEnvironment.getApplication()
     private fun idle(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
 
-    private fun play(pic: PictureChoice, style: ButtonStyle, sticks: Boolean, whatsNew: Boolean, problems: MutableSet<String>) {
-        KeyboardSettings(tutorialDone = true, whatsNewSeen = WhatsNew.VERSION, buttonStyle = style, picture = pic, verticalSticks = sticks).save(context)
+    private fun play(pic: PictureChoice, style: ButtonStyle, sticks: Boolean, whatsNew: Boolean, problems: MutableSet<String>, map: JobMap? = null) {
+        val base = KeyboardSettings(tutorialDone = true, whatsNewSeen = WhatsNew.VERSION, buttonStyle = style, picture = pic, verticalSticks = sticks)
+        (if (map == null) base else base.withJobMap(map, "pad-a")).save(context)
+        JobHints.resetForCheck(); if (map != null) JobHints.setControllerForCheck("pad-a")      // the controller in hand has the mapping
         val ctl = Robolectric.buildActivity(TutorialActivity::class.java,
             Intent(context, TutorialActivity::class.java).putExtra(TutorialActivity.EXTRA_WHATS_NEW, whatsNew)).setup()
         val t = ctl.get()
@@ -48,9 +50,10 @@ class DemoTruthTest {
         ctl.pause().stop().destroy()
     }
 
-    private fun check(cases: List<Triple<PictureChoice, ButtonStyle, Boolean>>) {
+    private fun check(cases: List<Triple<PictureChoice, ButtonStyle, Boolean>>, map: JobMap? = null) {
         val problems = linkedSetOf<String>()
-        for ((pic, style, sticks) in cases) for (whatsNew in listOf(false, true)) play(pic, style, sticks, whatsNew, problems)
+        for ((pic, style, sticks) in cases) for (whatsNew in listOf(false, true)) play(pic, style, sticks, whatsNew, problems, map)
+        JobHints.resetForCheck()
         problems.forEach { println("PROBLEM $it") }
         assertTrue("${problems.size} problems:\n" + problems.take(40).joinToString("\n"), problems.isEmpty())
     }
@@ -58,6 +61,11 @@ class DemoTruthTest {
     @Test fun handheldEveryStyle() = check(ButtonStyle.values().map { Triple(PictureChoice.HANDHELD, it, false) })
     @Test fun otherDevices() = check(listOf(Triple(PictureChoice.VERTICAL, ButtonStyle.SWITCH, false), Triple(PictureChoice.VERTICAL, ButtonStyle.XBOX, true),
         Triple(PictureChoice.CONTROLLER, ButtonStyle.PLAYSTATION, false), Triple(PictureChoice.REMOTE, ButtonStyle.XBOX, false)))
+
+    /** 1.4: with the buttons mapped (Delete on LB, Shift on Y, Symbols on RB, Select text on LT) the acted-out pages still show what happens. */
+    @Test fun mappedHandheld() = check(listOf(Triple(PictureChoice.HANDHELD, ButtonStyle.XBOX, false)),
+        JobMap.DEFAULT.with(Job.DELETE, KeyEvent.KEYCODE_BUTTON_L1).with(Job.SHIFT, KeyEvent.KEYCODE_BUTTON_Y)
+            .with(Job.SYMBOLS, KeyEvent.KEYCODE_BUTTON_R1).with(Job.SELECT_TEXT, KeyEvent.KEYCODE_BUTTON_L2))
 
     companion object { const val PLAY_MS = 24_000L; const val FRAME_MS = 50L }
 }
