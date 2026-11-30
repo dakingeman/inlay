@@ -290,8 +290,12 @@ class SettingsActivity : Activity() {
      */
     private val mapInHandChanged: () -> Unit = {
         // (While Try your buttons runs the page stays put; each press reads the guide's rows afresh, so its words follow anyway)
-        if (setup == null && !testing && !rebuilding && ::tabs.isInitialized && focusableRows.isNotEmpty()) {
+        if (setup == null && !testing && !rebuilding && !isDestroyed && ::tabs.isInitialized && focusableRows.isNotEmpty()) {
+            val waiting = mapping?.rowTitle                      // a row waiting for its button keeps waiting, on the new page
             showPage(currentPage, focusIndex = focusableRows.indexOfFirst { it.hasFocus() }.coerceAtLeast(0), animate = false)
+            if (waiting != null) {
+                mapping = focusableRows.filterIsInstance<ButtonMapRow>().firstOrNull { it.rowTitle == waiting }?.also { it.listen(true) }
+            }
         }
     }
 

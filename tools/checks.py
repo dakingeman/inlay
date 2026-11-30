@@ -29,6 +29,8 @@ AREAS = [
     (r"KeyboardSettings|Design|Backdrop", ["Accent", "Theme", "CustomColour", "DesignTokens", "Token", "SilentMode"]),
     (r"Feedback|res/raw|SoundPack", ["SoundPacks", "SilentMode"]),
     (r"Jobs|JobMap|Modes|ButtonRemap|ButtonSetup", ["Job", "ServiceMappedKey", "ButtonRemap", "ButtonSetup", "ButtonRoles", "YourButtons", "FaceButtons", "SettingsFind", "Combinations", "Backup"]),
+    # Every screen that names a button asks JobHints, so a change there can show up in any of them
+    (r"JobHints", ["GuideFollows", "NoScreenNames", "Job", "TourLesson", "TourGuideBadge", "WhatsNew", "DemoTruth", "SettingsFind", "ButtonRemap", "Consistency"]),
     (r"GridKeyboardService|TextOps|InputHelpers|WordSuggester|UserWords|Clip", ["SmartTyping", "ClipRemoval", "RemovedClip", "ServiceMappedKey"]),
 ]
 

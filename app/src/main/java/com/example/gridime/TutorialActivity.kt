@@ -439,7 +439,7 @@ class TutorialActivity : Activity(), KeyGridView.Listener {
     private var stopped = false
 
     /** Another controller was picked up (a different map in hand): the page's buttons and words show its buttons at once. */
-    private val mapInHandChanged: () -> Unit = { if (setup == null && !finishing) show(page, animate = false) }
+    private val mapInHandChanged: () -> Unit = { if (setup == null && !finishing && !isDestroyed) show(page, animate = false) }
 
     override fun onDestroy() {
         JobHints.unlisten(mapInHandChanged)
