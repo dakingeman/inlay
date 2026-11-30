@@ -1,0 +1,16 @@
+name: I have an idea
+description: Something you'd like Inlay to do, or do differently.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: want
+    attributes:
+      label: What would you like to do?
+      description: Describe what you're trying to get done, not just the feature. That helps me find the simplest way.
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Your device and controller
+      description: For example AYN Odin 2 with its built-in controls, or a phone with an Xbox controller.

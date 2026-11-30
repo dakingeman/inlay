@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Quick questions
+    url: https://github.com/dakingeman/inlay#questions
+    about: Does it work on my device? Which controllers work? Is it safe for passwords? The answers are in the README.

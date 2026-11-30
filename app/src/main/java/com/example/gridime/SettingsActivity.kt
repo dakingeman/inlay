@@ -2475,8 +2475,13 @@ class SettingsActivity : Activity() {
             InfoRow(this, "Version", appVersion()),
             InfoRow(this, "Licence and credits", "Free and open source. Fonts: Atkinson Hyperlegible Next, Inter, M PLUS Rounded 1c and Press Start 2P (Open Font Licence). PlayStation drawing traced from \"Dualshock 4 Layout.svg\" by Tokyoship (CC BY 3.0). Full screen height after an idea from Odin KB. Controller names belong to their makers"),
             SOURCE_URL.takeIf { it.isNotEmpty() }?.let { url ->
-                ActionRow(this, "Source code", "See the code, report a problem, suggest an idea") {
+                ActionRow(this, "Source code", "See the code and how it is built") {
                     runCatching { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url))) }
+                }
+            },
+            SOURCE_URL.takeIf { it.isNotEmpty() }?.let { url ->
+                ActionRow(this, "Report a problem", "Or suggest an idea. Opens a short form on GitHub") {
+                    runCatching { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("$url/issues/new/choose"))) }
                 }
             },
             ActionRow(this, "Full changelog", "Every change in every version, on GitHub") {

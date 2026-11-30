@@ -2,11 +2,15 @@ name: Something isn't working
 description: Tell me what went wrong. The more you can say, the easier it is to fix.
 labels: [bug]
 body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time. Short answers are fine. Please don't put passwords or anything private in here.
   - type: input
     id: device
     attributes:
       label: Your device
-      description: For example AYN Odin 2, Retroid Pocket 5, or a phone with a Bluetooth controller.
+      description: For example AYN Odin 2, AYN Thor, Retroid Pocket 5, or a phone with a Bluetooth controller.
     validations:
       required: true
   - type: input
@@ -14,15 +18,33 @@ body:
     attributes:
       label: Android version
       description: Settings, About phone.
+    validations:
+      required: true
   - type: input
     id: version
     attributes:
       label: Inlay version
       description: Open Inlay, then About. The number is at the top.
+    validations:
+      required: true
+  - type: input
+    id: controller
+    attributes:
+      label: Controller
+      description: The built-in controls, or the make and model of the one you connect. Say how it connects (Bluetooth or cable).
   - type: textarea
     id: what
     attributes:
       label: What happened?
-      description: What did you press, what did you expect, what happened instead? A screenshot helps.
+      description: A screenshot or a short screen recording helps a lot.
     validations:
       required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect?
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can I see it myself?
+      description: The steps, one per line. For example, 1. Open Chrome. 2. Tap the address bar. 3. Press A.
