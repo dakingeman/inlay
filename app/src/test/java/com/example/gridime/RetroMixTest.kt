@@ -56,7 +56,7 @@ class RetroMixTest {
     @Test fun matchThemeDotFollowsTheTheme() {
         val a = open(KeyboardSettings(tutorialDone = true, whatsNewSeen = WhatsNew.VERSION, showPreview = false, retroUnlocked = true, toneIndex = Palette.RETRO_BASE))
         val pick = SettingsActivity::class.java.getDeclaredMethod("pickTheme", Int::class.java).apply { isAccessible = true }
-        a.tabsForCheck(1); idle(600)
+        a.tabsForCheck(a.findIndex().first { it.title == "Theme" }.page); idle(600)
         for (t in listOf(1, 2, 0)) {
             pick.invoke(a, Palette.RETRO_BASE + t); idle(600)
             @Suppress("UNCHECKED_CAST")

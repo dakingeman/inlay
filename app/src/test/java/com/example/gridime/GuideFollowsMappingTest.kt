@@ -27,7 +27,7 @@ import java.time.Duration
  * controller in hand, and changes in the same frame when the mapping changes or another controller is picked up.
  *
  * Pad A has Delete on LB, Shift on Y and Symbols on RB (the owner's case: map Delete to LB, and the Button guide kept the
- * old buttons). Pad B has nothing of its own. Checked: Settings' Button guide and mapping rows (the views that are drawn),
+ * old buttons). Pad B has nothing of its own. Checked: Settings' Buttons tab, its job rows and combinations (the views that are drawn),
  * Try your buttons' captions, the tour's pages and lessons (and the lessons really take the mapped buttons), What's new's
  * words and its picture, and the keyboard's own tips.
  */
@@ -80,43 +80,48 @@ class GuideFollowsMappingTest {
         return a
     }
     private fun showPage(a: SettingsActivity, title: String) {
-        val i = SettingsActivity::class.java.getDeclaredMethod(if (title == "Device") "getDeviceIndex" else "getGuideIndex").apply { isAccessible = true }.invoke(a) as Int
+        val i = SettingsActivity::class.java.getDeclaredMethod(if (title == "Controller") "getControllerIndex" else "getButtonsIndex").apply { isAccessible = true }.invoke(a) as Int
         assertTrue("a page called $title", i >= 0)
         SettingsActivity::class.java.getDeclaredMethod("showPage", Int::class.java, Int::class.java, Boolean::class.java)
             .apply { isAccessible = true }.invoke(a, i, 0, false)
     }
     private fun guideRows(a: SettingsActivity) = views(a.window.decorView, GuideRow::class.java)
+    private fun jobRows(a: SettingsActivity) = views(a.window.decorView, ButtonMapRow::class.java)
 
-    @Test fun theButtonGuideShowsTheMappedButtonsAndFollowsTheControllerInHand() {
+    @Test fun theButtonsTabShowsTheMappedButtonsAndFollowsTheControllerInHand() {
         save(); val a = openSettings()
-        showPage(a, "Button guide")
+        showPage(a, "Buttons")
         pick(padA)
         // the rows that are on screen (drawn badges), not just what the page would say
-        fun on(prefix: String) = guideRows(a).first { it.title.startsWith(prefix) }
-        assertEquals("Delete is on LB", listOf(ControllerButton.L1), drawn(on("Delete")))
-        assertEquals("Shift is on Y", listOf(ControllerButton.Y), drawn(on("Shift")))
-        assertEquals("Symbols is on RB", listOf(ControllerButton.R1), drawn(on("Symbols")))
-        assertEquals("a capital is Shift and Type", names("{Y} + {A}"), drawn(on("Capital letter")))
-        assertEquals("undo follows both", names(tok(Job.SHIFT) + " + " + tok(Job.DELETE)), drawn(on("Undo")))
-        assertEquals("undo is Shift + LB", names("{Y} + {L1}"), drawn(on("Undo")))
-        assertEquals("the next language follows both", names("{Y} + {R1}"), drawn(on("Next language")))
-        assertEquals("the cursor keys moved with the swaps", names(tok(Job.CURSOR_LEFT) + " " + tok(Job.CURSOR_RIGHT)), drawn(on("Cursor left and right")))
+        fun job(j: Job) = jobRows(a).first { it.job == j.defaultButton }
+        fun combo(prefix: String) = guideRows(a).first { it.title.startsWith(prefix) }
+        assertEquals("Delete is on LB", listOf(ControllerButton.L1), drawn(job(Job.DELETE)))
+        assertEquals("Shift is on Y", listOf(ControllerButton.Y), drawn(job(Job.SHIFT)))
+        assertEquals("Symbols is on RB", listOf(ControllerButton.R1), drawn(job(Job.SYMBOLS)))
+        assertEquals("a capital is Shift and Type", names("{Y} + {A}"), drawn(combo("Capital letter")))
+        assertEquals("undo follows both", names(tok(Job.SHIFT) + " + " + tok(Job.DELETE)), drawn(combo("Undo")))
+        assertEquals("undo is Shift + LB", names("{Y} + {L1}"), drawn(combo("Undo")))
+        assertEquals("the next language follows both", names("{Y} + {R1}"), drawn(combo("Next language")))
+        assertEquals("quick symbols follow Symbols and Type", names("{R1} + {A}"), drawn(combo("Quick symbol")))
+        assertEquals("the cursor keys moved with the swaps", listOf(ButtonRemap.BUTTON_OF[mapA.buttonFor(Job.CURSOR_LEFT)!!]!!), drawn(job(Job.CURSOR_LEFT)))
+        assertEquals(listOf(ButtonRemap.BUTTON_OF[mapA.buttonFor(Job.CURSOR_RIGHT)!!]!!), drawn(job(Job.CURSOR_RIGHT)))
         // every row that names a job asks the map: for each, the drawn badges are the map's
         for (row in guideRows(a)) assertFalse("\"${row.title}\" draws something", drawn(row).isEmpty())
+        for (row in jobRows(a)) assertEquals("\"${row.rowTitle}\" shows the map's button", listOf(ButtonRemap.BUTTON_OF[mapA.buttonFor(Job.ofRole(row.job)!!)!!]!!), drawn(row))
         // controller B is picked up: the same page shows its (default) buttons at once, no waiting
         pick(padB)
-        assertEquals("B's Delete is on X", listOf(ControllerButton.X), drawn(on("Delete")))
-        assertEquals("B's Shift is on RT", listOf(ControllerButton.R2), drawn(on("Shift")))
-        assertEquals(names("{R2} + {X}"), drawn(on("Undo")))
+        assertEquals("B's Delete is on X", listOf(ControllerButton.X), drawn(job(Job.DELETE)))
+        assertEquals("B's Shift is on RT", listOf(ControllerButton.R2), drawn(job(Job.SHIFT)))
+        assertEquals(names("{R2} + {X}"), drawn(combo("Undo")))
         pick(padA)
-        assertEquals("and back to A's", listOf(ControllerButton.L1), drawn(on("Delete")))
+        assertEquals("and back to A's", listOf(ControllerButton.L1), drawn(job(Job.DELETE)))
         a.finish(); idle(200)
     }
 
     @Test fun controllerBIsUntouchedAndResetOnlyResetsTheOneInHand() {
         val mapB = JobMap.DEFAULT.with(Job.SPACE, KeyEvent.KEYCODE_BUTTON_L2)
         save(mapB to "pad-b")
-        val a = openSettings(); showPage(a, "Device")
+        val a = openSettings(); showPage(a, "Buttons")
         pick(padA)
         fun rows() = views(a.window.decorView, ButtonMapRow::class.java)
         fun badge(job: Job) = drawn(rows().first { it.job == job.defaultButton })

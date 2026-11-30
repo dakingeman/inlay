@@ -54,7 +54,8 @@ class JobMapTest {
     @Test fun oldWordsStillFindTheRows() {
         assertTrue("backspace" in SettingsFind.WORDS.getValue(ButtonRemap.rowTitle(X)))
         assertTrue("resize" in SettingsFind.WORDS.getValue(ButtonRemap.rowTitle(L3)))
-        assertEquals("Delete button", ButtonRemap.rowTitle(X)); assertEquals("Keyboard size button", ButtonRemap.rowTitle(L3))
+        assertEquals("Delete", ButtonRemap.rowTitle(X)); assertEquals("Keyboard size", ButtonRemap.rowTitle(L3))
+        assertTrue("the old row names still find them", "delete button" in SettingsFind.WORDS.getValue("Delete").lowercase())
     }
 
     // ---- The default map is today's wiring ----------------------------------------------------------------------

@@ -188,18 +188,19 @@ class ScreenshotTest {
         setUp { it.copy(buttonStyle = ButtonStyle.PLAYSTATION, picture = PictureChoice.HANDHELD, showPreview = false) }
         val activity = Robolectric.buildActivity(SettingsActivity::class.java).setup().get()
         idle(500)
-        repeat(4) { press(activity, KeyEvent.KEYCODE_BUTTON_R1) }      // Device → Look → Typing → Sound → Button guide
+        repeat(1) { press(activity, KeyEvent.KEYCODE_BUTTON_R1) }      // Controller → Buttons
         idle(400)
         save(activity.window.decorView, "guide-0-top")
         focus(activity) { it is GuideRow && JobHints.fill(it.buttons) == "{R2} + {A}" }       // One capital letter: RT + A
         save(activity.window.decorView, "guide-1-capital")
         focus(activity) { it is GuideRow && JobHints.fill(it.buttons) == "{R2} + {L1} {R1}" } // Jump a whole word
         save(activity.window.decorView, "guide-2-jump")
-        repeat(4) { press(activity, KeyEvent.KEYCODE_BUTTON_L1) }      // back to Device
+        repeat(1) { press(activity, KeyEvent.KEYCODE_BUTTON_L1) }      // back to Controller
         idle(400)
         save(activity.window.decorView, "device-0-top")
         focus(activity) { it is ChoiceRow }                                     // What you're holding
         save(activity.window.decorView, "device-1-picture")
+        repeat(1) { press(activity, KeyEvent.KEYCODE_BUTTON_R1) }      // Buttons again
         focus(activity) { it is ChoiceRow && it.rowTitle == "Try your buttons" }   // Try your buttons
         save(activity.window.decorView, "device-2-try")
     }
@@ -209,7 +210,7 @@ class ScreenshotTest {
         setUp { it.copy(showPreview = false, numberRow = true) }
         val activity = Robolectric.buildActivity(SettingsActivity::class.java).setup().get()
         idle(500)
-        repeat(2) { press(activity, KeyEvent.KEYCODE_BUTTON_R1) }      // Typing
+        repeat(3) { press(activity, KeyEvent.KEYCODE_BUTTON_R1) }      // Typing
         press(activity, KeyEvent.KEYCODE_BUTTON_Y)                     // keyboard preview in
         idle(600)
         rows(activity.window.decorView).getOrNull(8)?.requestFocusFromTouch()  // a row halfway down the page
@@ -244,7 +245,7 @@ class ScreenshotTest {
         setUp { it.copy(showPreview = false, numberRow = true) }
         val activity = Robolectric.buildActivity(SettingsActivity::class.java).setup().get()
         idle(500)
-        repeat(2) { press(activity, KeyEvent.KEYCODE_BUTTON_R1) }      // Typing
+        repeat(3) { press(activity, KeyEvent.KEYCODE_BUTTON_R1) }      // Typing
         val target = rows(activity.window.decorView).filter { it.isFocusable }.getOrNull(7)
         target?.requestFocusFromTouch()
         idle(400)
@@ -394,7 +395,7 @@ class ScreenshotTest {
         val tour = Robolectric.buildActivity(TutorialActivity::class.java).setup().get()
         repeat(6) { i -> idle(if (i == 2) 5200 else 3400); save(tour.window.decorView, "r-tour-$i"); press(tour, KeyEvent.KEYCODE_BUTTON_A) }
         val guide = Robolectric.buildActivity(SettingsActivity::class.java).setup().get()
-        idle(500); repeat(4) { press(guide, KeyEvent.KEYCODE_BUTTON_R1) }; idle(400)
+        idle(500); repeat(1) { press(guide, KeyEvent.KEYCODE_BUTTON_R1) }; idle(400)
         save(guide.window.decorView, "r-guide")
         rows(guide.window.decorView).first { it.isFocusable && it.isShown }.requestFocusFromTouch(); idle(200)
         press(guide, KeyEvent.KEYCODE_DPAD_UP); press(guide, KeyEvent.KEYCODE_DPAD_RIGHT); idle(400)
@@ -413,9 +414,9 @@ class ScreenshotTest {
         val tour = Robolectric.buildActivity(TutorialActivity::class.java).setup().get()
         idle(600); press(tour, KeyEvent.KEYCODE_BUTTON_A); idle(1500); save(tour.window.decorView, "v-tour-move")
         val guide = Robolectric.buildActivity(SettingsActivity::class.java).setup().get()
-        idle(500); repeat(4) { press(guide, KeyEvent.KEYCODE_BUTTON_R1) }; idle(400)
+        idle(500); repeat(1) { press(guide, KeyEvent.KEYCODE_BUTTON_R1) }; idle(400)
         save(guide.window.decorView, "v-guide")
-        press(guide, KeyEvent.KEYCODE_BUTTON_L1); press(guide, KeyEvent.KEYCODE_BUTTON_L1); press(guide, KeyEvent.KEYCODE_BUTTON_L1); idle(300)
+        press(guide, KeyEvent.KEYCODE_BUTTON_R1); press(guide, KeyEvent.KEYCODE_BUTTON_R1); idle(300)      // Typing
         val v = guide.window.decorView
         val all = rows(v).joinToString("\n") { r -> r.javaClass.simpleName + ": " + (r as? GuideRow)?.buttons.orEmpty() + " " +
             (0 until (r as android.view.ViewGroup).childCount).mapNotNull { (r.getChildAt(it) as? android.widget.TextView)?.text }.joinToString(" | ") }
