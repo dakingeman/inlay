@@ -54,12 +54,14 @@ object ButtonRoles {
     private var main: FaceSetup = FaceSetup()
     private var byController: Map<String, FaceSetup> = emptyMap()
     private val byDevice = java.util.concurrent.ConcurrentHashMap<Int, FaceSetup>()
+    private val byName = java.util.concurrent.ConcurrentHashMap<Int, String>()      // a device's lasting name ("" = none), looked up once
 
     /** True when the right button selects (the tour's words follow it). */
     val typeOnRight: Boolean get() = current.select == FaceSetup.RIGHT
 
     fun apply(s: KeyboardSettings) {
-        main = s.face; byController = s.faceByController; byDevice.clear(); current = main
+        main = s.face; byController = s.faceByController; byDevice.clear(); byName.clear(); current = main
+        JobHints.apply(s)                       // the job map in hand may have changed with the settings
     }
 
     /** The setup for a press from [deviceId]: its own if it was set up, otherwise the last one made. */
@@ -69,6 +71,8 @@ object ButtonRoles {
             (key?.let { byController[it] } ?: main).also { byDevice[deviceId] = it }
         }
         current = found
+        val name = byName.getOrPut(deviceId) { descriptor(deviceId) ?: "" }
+        if (name.isNotEmpty()) JobHints.inHand(name)           // the screens show this controller's job map
         return found
     }
 
@@ -106,5 +110,5 @@ object ButtonRoles {
     }
 
     /** For a check: the right button selects (true) or the usual setup (false). */
-    internal fun setForCheck(on: Boolean) { current = FaceSetup.fromOld(false, on); main = current; byDevice.clear(); byController = emptyMap() }
+    internal fun setForCheck(on: Boolean) { current = FaceSetup.fromOld(false, on); main = current; byDevice.clear(); byName.clear(); byController = emptyMap() }
 }

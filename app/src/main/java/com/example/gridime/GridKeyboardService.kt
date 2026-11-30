@@ -204,7 +204,6 @@ class GridKeyboardService : InputMethodService(), KeyGridView.Listener {
         // behind it. Every other theme paints its own solid background, so nothing changes there.
         window.window?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
         return KeyGridView(this).also { view ->
-            hintsFor = -1
             view.followsRemap = true                    // the real keyboard's hints show the mapped buttons
             view.listener = this
             view.feedback = feedback
@@ -892,11 +891,9 @@ class GridKeyboardService : InputMethodService(), KeyGridView.Listener {
     private val jobMaps = HashMap<Int, JobMap>()
     private fun jobMapFor(deviceId: Int): JobMap {
         if (mapsOf !== settings) { jobMaps.clear(); mapsOf = settings }
-        return jobMaps.getOrPut(deviceId) { settings.jobMapFor(ButtonRoles.descriptor(deviceId)) }.also {
-            if (deviceId != hintsFor) { hintsFor = deviceId; gridView?.showController(ButtonRoles.descriptor(deviceId)) }   // the hints follow the pad in use
-        }
+        return jobMaps.getOrPut(deviceId) { settings.jobMapFor(ButtonRoles.descriptor(deviceId)) }
     }
-    private var hintsFor = -1
+    // The hints on the keys follow the pad in use too: FaceButtons.code (the first thing a press does) tells JobHints which one.
 
     /** The code of the job a press does after mapping (JobMap.role); anything that can't be mapped comes back as it is. */
     private fun roleOf(code: Int, deviceId: Int): Int = jobMapFor(deviceId).role(code)

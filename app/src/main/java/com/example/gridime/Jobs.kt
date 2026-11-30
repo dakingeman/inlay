@@ -71,6 +71,7 @@ enum class Job(
  * Kept as a table so the Button guide, the hints and the tests can all read the same list.
  */
 enum class Combo(val label: String, val held: Job, val then: Job) {
+    CAPITAL("Capital letter", Job.SHIFT, Job.TYPE),
     UNDO("Undo", Job.SHIFT, Job.DELETE),
     NEXT_ACCENT("Next accent", Job.SHIFT, Job.SPACE),
     JUMP_WORD_LEFT("Jump word left", Job.SHIFT, Job.CURSOR_LEFT),

@@ -17,12 +17,13 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
-/** Turns "Hold {R2} and press {X}" into words and button badges. */
+/** Turns "Hold {job:shift} and press {job:delete}" into words and button badges. A written-out {X} stays that button (Settings' own navigation). */
 object HintText {
     /** {X} = a button, {SELECTx2} = press it twice quickly, {DUP}/{DDOWN}/{DLEFT}/{DRIGHT} = a D-pad direction. */
     private val token = Regex("""\{([A-Z0-9]+?)(?:x(\d))?\}""")
 
-    fun parse(text: String): List<HintPart> {
+    fun parse(template: String): List<HintPart> {
+        val text = JobHints.fill(template)          // {job:delete} is the button that deletes now (JobHints)
         val parts = mutableListOf<HintPart>()
         var last = 0
         token.findAll(text).forEach { match ->

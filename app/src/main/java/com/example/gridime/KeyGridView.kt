@@ -121,23 +121,22 @@ class KeyGridView(context: Context) : View(context) {
     private var chipEdge = Contrast.withAlpha(Color.WHITE, Design.ALPHA_FAINT_STRONG)
 
     private val badges = BadgePainter(dp)
-    /** The real keyboard sets this: its hint badges then show the buttons the job map put each job on (JobMap). */
+    /**
+     * Its hint badges show the buttons the job map put each job on (JobMap): the real keyboard, the preview in Settings,
+     * the tour and What's new all set this. The map is the one of the controller in hand (JobHints), and the badges
+     * change in the same frame when it does.
+     */
     var followsRemap = false
-    /** The controller in use (its lasting name): the hints follow its own job map. Null: the old global mapping. */
-    private var shownController: String? = null
+        set(v) { field = v; followJobMap(settings) }
+    private val mapChanged: () -> Unit = { followJobMap(settings); invalidate() }
 
     private fun followJobMap(s: KeyboardSettings) {
-        val map = s.jobMapFor(shownController)
+        val map = s.jobMapFor(JobHints.controller)
         badges.shownAs = map.takeIf { followsRemap && !it.isDefault }?.let { m -> { b: ControllerButton -> m.shownButton(b) } } ?: { it }
     }
 
-    /** A different controller is being used: its mapping's buttons show in the hints. */
-    fun showController(descriptor: String?) {
-        if (descriptor == shownController) return
-        shownController = descriptor
-        followJobMap(settings)
-        invalidate()
-    }
+    override fun onAttachedToWindow() { super.onAttachedToWindow(); JobHints.listen(mapChanged) }
+    override fun onDetachedFromWindow() { JobHints.unlisten(mapChanged); super.onDetachedFromWindow() }
 
     /** The tool strip: word suggestions take the place of Cut / Copy / Paste while a word is being typed. */
     /** The microphone comes from the settings alone, so every keyboard drawn (the real one, Settings' preview, the tour)

@@ -86,34 +86,14 @@ class TutorialActivity : Activity(), KeyGridView.Listener {
     private enum class Demo { WANDER, TYPE, SHIFT_AND_SYMBOLS, HOLD_RT, EDIT, YOURS, DONE,
         WORDS, ACCENTS, ACCENTS_AND_WORDS, NUMBER_ROW, DEVICES, SHIFT_REMOTE, SMART, SOUNDS, SPLIT, MORE }
 
-    /** What the typing button is called on this controller (bottom, or right with ButtonRoles), so the words match the badge. */
-    private val aName get() = if (ButtonRoles.position(ControllerButton.A) == ControllerButton.A) when (settings.shownButtonStyle) {
-        ButtonStyle.XBOX -> "A"
-        ButtonStyle.PLAYSTATION -> "Cross"
-        ButtonStyle.SWITCH -> "B"
-    } else when (settings.shownButtonStyle) {
-        ButtonStyle.XBOX -> "B"
-        ButtonStyle.PLAYSTATION -> "Circle"
-        ButtonStyle.SWITCH -> "A"
-    }
-
-    /** What the right trigger is called on this controller. */
-    private val rtName get() = when (settings.shownButtonStyle) {
-        ButtonStyle.XBOX -> "RT"
-        ButtonStyle.PLAYSTATION -> "R2"
-        ButtonStyle.SWITCH -> "ZR"
-    }
-
-    /** What the left trigger and the right bumper are called on this controller (What's new speaks your controller's names). */
-    private val ltName get() = when (settings.shownButtonStyle) { ButtonStyle.XBOX -> "LT"; ButtonStyle.PLAYSTATION -> "L2"; ButtonStyle.SWITCH -> "ZL" }
+    // The words for buttons are the printed names of the buttons that do the jobs now (JobHints), so they follow the map
+    // and the icons the player picked: "Cross", "RT", "ZL". Where the button that does a job matters, ask for the job.
+    private val aName get() = JobHints.name(Job.TYPE)
+    private val rtName get() = JobHints.name(Job.SHIFT)
+    private val ltName get() = JobHints.name(Job.SYMBOLS)
+    private val selectName get() = JobHints.name(Job.SELECT_TEXT)
+    /** The right bumper is Settings' own Find shortcut, whatever the map says: that's navigation, not a keyboard job. */
     private val rbName get() = when (settings.shownButtonStyle) { ButtonStyle.XBOX -> "RB"; ButtonStyle.PLAYSTATION -> "R1"; ButtonStyle.SWITCH -> "R" }
-
-    /** What the "select" button is called on this controller, so the words match the badge. */
-    private val selectName get() = when (settings.shownButtonStyle) {
-        ButtonStyle.XBOX -> "View"
-        ButtonStyle.PLAYSTATION -> "Create"
-        ButtonStyle.SWITCH -> "Minus"
-    }
 
     /**
      * What the demos type: classic games people emulate, typed the way you'd search a game library.
@@ -213,9 +193,9 @@ class TutorialActivity : Activity(), KeyGridView.Listener {
     }
 
     /** For the consistency checks: each page shown on this device, with its button rows. */
-    internal fun pageCheck(): List<Pair<String, List<String>>> = pages.map { it.title to it.rows.map { r -> r.second } }
+    internal fun pageCheck(): List<Pair<String, List<String>>> = pages.map { it.title to it.rows.map { r -> JobHints.fill(r.second) } }
     /** For WhatsNewSenseTest: each page shown on this device, as title, words and scene. */
-    internal fun pageWordsCheck(): List<Triple<String, String, String?>> = pages.map { Triple(it.title, it.body, it.scene?.name) }
+    internal fun pageWordsCheck(): List<Triple<String, String, String?>> = pages.map { Triple(it.title, JobHints.fill(it.body), it.scene?.name) }
     internal val pageCountShownForCheck get() = eyebrowCount.visibility == View.VISIBLE && eyebrowCount.text.isNotEmpty()
     /** The release film (WhatsNewFilmExport.clip): no button prompts at the bottom, the page fills the frame (Emre, 8 Nov). */
     internal fun hideControlsForFilm() { controlBar.visibility = View.GONE; dots.visibility = View.GONE }
@@ -248,7 +228,7 @@ class TutorialActivity : Activity(), KeyGridView.Listener {
                 "Press your four face buttons once, then choose which one selects and which goes back. Works with any controller. Settings\u00A0\u2192 Device.",
                 emptyList(), Demo.MORE, For.CONTROLLER, scene = WhatsNewShowcase.Scene.BUTTONS),
             Page("Quick symbols",
-                "Hold $ltName and press $aName on a symbol to type just that one, then let go to get back to your letters. Hold $aName on a symbol for related ones, like \u20AC\u00A0\u2192 \$\u00A0\u00A3\u00A0\u00A5.",
+                "Hold ${JobHints.n(Job.SYMBOLS)} and press ${JobHints.n(Job.TYPE)} on a symbol to type just that one, then let go to get back to your letters. Hold ${JobHints.n(Job.TYPE)} on a symbol for related ones, like \u20AC\u00A0\u2192 \$\u00A0\u00A3\u00A0\u00A5.",
                 emptyList(), Demo.MORE, For.CONTROLLER, scene = WhatsNewShowcase.Scene.SYMBOLS),
             Page("And a few more",
                 "Find any setting with $rbName, type by voice with a voice app, keep each app's language, and back up your settings.",
@@ -266,6 +246,12 @@ class TutorialActivity : Activity(), KeyGridView.Listener {
         )
     }
 
+    /** Move and type: the five jobs of the first page, named and placed by the job map (so they follow it). */
+    private fun moveAndTypeRows() = listOf(
+        "${Job.TYPE.label} · the highlighted key" to JobHints.t(Job.TYPE), "${Job.DELETE.label} · hold to speed up" to JobHints.t(Job.DELETE),
+        Job.SPACE.label to JobHints.t(Job.SPACE), "${Job.ENTER.label} · Search · Go" to JobHints.t(Job.ENTER),
+        "${Job.CLOSE.label} · the keyboard" to JobHints.t(Job.CLOSE))
+
     private val tourPages: List<Page> by lazy {
         listOf(
             Page("Welcome to Inlay",
@@ -276,13 +262,11 @@ class TutorialActivity : Activity(), KeyGridView.Listener {
                 emptyList(), Demo.WANDER, For.REMOTE),
             Page("Move and type",
                 "Move the highlight with the D-pad or the left stick, then press a button.",
-                listOf("Type the highlighted key" to "{A}", "Delete · hold to speed up" to "{X}", "Space" to "{Y}",
-                    "Enter · Search · Go" to "{START}", "Close the keyboard" to "{B}"),
+                moveAndTypeRows(),
                 Demo.TYPE, For.CONTROLLER, sticks = true),
             Page("Move and type",
                 "Move the highlight with the D-pad, then press a button.",
-                listOf("Type the highlighted key" to "{A}", "Delete · hold to speed up" to "{X}", "Space" to "{Y}",
-                    "Enter · Search · Go" to "{START}", "Close the keyboard" to "{B}"),
+                moveAndTypeRows(),
                 Demo.TYPE, For.CONTROLLER, sticks = false),
             Page("Move and type",
                 "Move the highlight with the ring on your remote, then press OK. Space, Delete and Enter are keys on the keyboard itself.",
@@ -290,8 +274,8 @@ class TutorialActivity : Activity(), KeyGridView.Listener {
                 Demo.TYPE, For.REMOTE),
             Page("Typing faster",
                 "Accents, a suggestion and numbers.",
-                listOf("Shift · tap twice for caps lock" to "{R2}", "Numbers and symbols" to "{L2}") +
-                    (if (controls.sticks) listOf("Keyboard size" to "{L3}") else emptyList()),
+                listOf("${Job.SHIFT.label} · tap twice for caps lock" to JobHints.t(Job.SHIFT), "${Job.SYMBOLS.label} · numbers and punctuation" to JobHints.t(Job.SYMBOLS)) +
+                    (if (controls.sticks) listOf(Job.KEYBOARD_SIZE.label to JobHints.t(Job.KEYBOARD_SIZE)) else emptyList()),
                 Demo.SHIFT_AND_SYMBOLS, For.CONTROLLER),
             Page("Capitals, numbers and symbols",
                 "Shift and ?123 are keys on the keyboard: move to one and press OK. Shift twice is caps lock.",
@@ -303,21 +287,23 @@ class TutorialActivity : Activity(), KeyGridView.Listener {
                 Demo.ACCENTS_AND_WORDS, For.REMOTE),
             Page("Fixing and editing",
                 "The cursor, selecting and copying, undo, and closing the keyboard.",
-                listOf("Move the text cursor" to "{L1} {R1}", "Start selecting" to "{SELECT}",
-                    "Grow the selection" to "{L1} {R1}", "Select everything" to "{SELECTx2}"),
+                listOf("${Job.CURSOR_LEFT.label} and right" to "${JobHints.t(Job.CURSOR_LEFT)} ${JobHints.t(Job.CURSOR_RIGHT)}",
+                    Job.SELECT_TEXT.label to JobHints.t(Job.SELECT_TEXT),
+                    "Grow the selection" to "${JobHints.t(Job.CURSOR_LEFT)} ${JobHints.t(Job.CURSOR_RIGHT)}",
+                    "Select everything" to JobHints.t(Job.SELECT_TEXT, 2)),
                 Demo.EDIT, For.CONTROLLER),
             Page("Make it yours",
                 if (remote) "Themes, sound packs, languages and a number row are all in Settings. About replays this tour."
                 else "A few more things, for when you want them. Settings → About replays this tour.",
                 if (remote) emptyList() else listOfNotNull(
-                    if (controls.sticks) "Keyboard size · Normal, Large, Largest" to "{L3}" else null,
-                    "Switch language" to "hold {R2} + {L2}",
-                    "Find any setting · in Settings" to "{R1}",
+                    if (controls.sticks) "${Job.KEYBOARD_SIZE.label} · Normal, Large, Largest" to JobHints.t(Job.KEYBOARD_SIZE) else null,
+                    Combo.NEXT_LANGUAGE.label to "hold ${JobHints.t(Combo.NEXT_LANGUAGE)}",
+                    "Find any setting · in Settings" to "{R1}",         // real button: Settings' own shortcut
                     "Themes, Split and icons · in Look" to "Settings",
                     "Sound packs · in Sound & haptics" to "Settings"),
                 Demo.YOURS),
             // The end: what you've learnt, and a second go at anything that took a few tries
-            Page("You're all set", "", if (remote) emptyList() else listOf("Hold it any time · see what the keys do" to "hold {R2}"), Demo.DONE)
+            Page("You're all set", "", if (remote) emptyList() else listOf("Hold it any time · see what the keys do" to "hold ${JobHints.t(Job.SHIFT)}"), Demo.DONE)
         )
     }
 
@@ -337,6 +323,7 @@ class TutorialActivity : Activity(), KeyGridView.Listener {
         Palette.init(this)
         SettingsStyle.init(this)
         settings = KeyboardSettings.load(this)
+        JobHints.apply(settings)
         SettingsStyle.accent = settings.activeAccent
         volumeControlStream = AudioManager.STREAM_MUSIC
         feedback = Feedback(this).apply { update(settings) }
@@ -350,6 +337,7 @@ class TutorialActivity : Activity(), KeyGridView.Listener {
         goFullScreen()
         // Turning the device rebuilds the screen; stay on the same page
         show(savedInstanceState?.getInt(KEY_PAGE) ?: 0, animate = false)
+        JobHints.listen(mapInHandChanged)
         // First of all, on a controller: show Inlay your buttons, so everything after presses the right ones
         if (savedInstanceState == null && !whatsNew && !remote && !settings.faceSetUp && askSetup) startSetup()
     }
@@ -450,7 +438,11 @@ class TutorialActivity : Activity(), KeyGridView.Listener {
     }
     private var stopped = false
 
+    /** Another controller was picked up (a different map in hand): the page's buttons and words show its buttons at once. */
+    private val mapInHandChanged: () -> Unit = { if (setup == null && !finishing) show(page, animate = false) }
+
     override fun onDestroy() {
+        JobHints.unlisten(mapInHandChanged)
         handler.removeCallbacksAndMessages(null)
         feedback.release()
         super.onDestroy()
@@ -593,9 +585,11 @@ class TutorialActivity : Activity(), KeyGridView.Listener {
             clearsBehind = false                     // inside the page (never cut a hole through the tour)
             isFocusable = false
             allowSplit = false        // the tour's scripted demos show the standard keyboard; Split gets its own What's new page
+            followsRemap = true       // its badges show the buttons the job map put each job on
             listener = this@TutorialActivity
-            // The picture lights whatever the keyboard acts out: D-pad steps, A, RT, LT
-            onDemoInput = { key, held ->
+            // The picture lights whatever the keyboard acts out: D-pad steps, A, RT, LT (the button that does the job now)
+            onDemoInput = { job, held ->
+                val key = JobHints.key(job)
                 when (held) {
                     // a D-pad step lights as long as a key press, so the device and the keyboard start and stop together
                     null -> if (key in DevicePictureView.DPAD_ARMS) picture.flash(key, Design.MOTION_PRESS) else picture.flash(key)
@@ -758,7 +752,7 @@ class TutorialActivity : Activity(), KeyGridView.Listener {
         // one page is nothing to count: no "1 of 1"
         eyebrowCount.visibility = if (pages.size > 1) View.VISIBLE else View.GONE
         title.text = p.title
-        body.text = p.body
+        body.text = JobHints.fill(p.body)
         buildRows(p.rows)
         rowsPane.visibility = if (rows.childCount == 0) View.GONE else View.VISIBLE
         refreshDots()
@@ -805,7 +799,8 @@ class TutorialActivity : Activity(), KeyGridView.Listener {
      * the keyboard below keep one place and one size on every page: only the words change. A page whose words
      * don't fit the template on some screen fails TourTemplateTest, which names it.
      */
-    private fun buildRows(list: List<Pair<String, String>>) {
+    private fun buildRows(template: List<Pair<String, String>>) {
+        val list = template.map { (what, buttons) -> JobHints.fill(what) to JobHints.fill(buttons) }     // the buttons the map has now
         shownRows = list
         rows.removeAllViews()
         rowTexts.clear()
@@ -922,7 +917,7 @@ class TutorialActivity : Activity(), KeyGridView.Listener {
             val detail = what.substringAfter(" · ", "").takeIf { it.isNotEmpty() }?.replaceFirstChar { it.uppercase() }
             val sequence = if (detail != null && Regex("""\bthen\b""").containsMatchIn(detail)) {
                 val held = Regex("""^hold (.+)$""", RegexOption.IGNORE_CASE).find(buttons.trim())?.groupValues?.get(1)
-                val heldName = held?.let { h -> if ("{A}" in h) aName else h }      // the words match the badge: A, Cross, B, or OK
+                val heldName = held?.let { h -> Regex("""^\{(\w+)\}$""").find(h)?.let { m -> ControllerButton.values().firstOrNull { it.name == m.groupValues[1] }?.let(JobHints::printed) } ?: h }      // the words match the badge: A, Cross, B, or OK
                 listOfNotNull(heldName?.let { "Hold $it" }) + detail.split(Regex(""",? then |, """)).map { it.trim().replaceFirstChar { c -> c.uppercase() } }
             } else emptyList()
             CardStep(parts, action, if (sequence.isEmpty()) detail else null, sequence, HintText.parse(buttons),
@@ -1363,7 +1358,7 @@ class TutorialActivity : Activity(), KeyGridView.Listener {
         val room = sv.height - sv.paddingTop - sv.paddingBottom
         var tallest = 0
         pages.forEach { p ->
-            title.text = p.title; body.text = p.body; buildRows(p.rows)
+            title.text = p.title; body.text = JobHints.fill(p.body); buildRows(p.rows)
             rowsPane.visibility = if (rows.childCount == 0) View.GONE else View.VISIBLE
             words.measure(View.MeasureSpec.makeMeasureSpec(words.width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
             tallest = maxOf(tallest, words.measuredHeight)
@@ -1377,7 +1372,7 @@ class TutorialActivity : Activity(), KeyGridView.Listener {
         }
         reserveDebug = "portrait: room $room, tallest $tallest, device ${picture.maxHeightDp} dp"
         val p = pages[now]
-        title.text = p.title; body.text = p.body; buildRows(p.rows)
+        title.text = p.title; body.text = JobHints.fill(p.body); buildRows(p.rows)
         rowsPane.visibility = if (rows.childCount == 0) View.GONE else View.VISIBLE
         startRowLight()
         sv.post { cardIntoView() }
@@ -1408,7 +1403,7 @@ class TutorialActivity : Activity(), KeyGridView.Listener {
             // (counted in lines, so it works in every layout: beside the close-up, above it, or across the top)
             var titleLines = 1; var bodyLines = 1
             for (p in pages) {
-                title.text = p.title; body.text = p.body
+                title.text = p.title; body.text = JobHints.fill(p.body)
                 title.measure(View.MeasureSpec.makeMeasureSpec(max(1, title.width), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
                 body.measure(View.MeasureSpec.makeMeasureSpec(max(1, body.width), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
                 titleLines = max(titleLines, title.layout?.lineCount ?: 1); bodyLines = max(bodyLines, body.layout?.lineCount ?: 1)
@@ -1421,7 +1416,7 @@ class TutorialActivity : Activity(), KeyGridView.Listener {
             }
             wordsHeight = max(1, words.height)
             val p = pages[now]
-            title.text = p.title; body.text = p.body; buildRows(p.rows)
+            title.text = p.title; body.text = JobHints.fill(p.body); buildRows(p.rows)
             rowsPane.visibility = if (rows.childCount == 0) View.GONE else View.VISIBLE
             words.requestLayout()
             return
@@ -1429,7 +1424,7 @@ class TutorialActivity : Activity(), KeyGridView.Listener {
         if (split) {
             val room = words.height - words.paddingTop - words.paddingBottom
             val tooTall = pages.any { p ->
-                title.text = p.title; body.text = p.body; buildRows(p.rows)
+                title.text = p.title; body.text = JobHints.fill(p.body); buildRows(p.rows)
                 rowsPane.visibility = if (rows.childCount == 0) View.GONE else View.VISIBLE
                 // a row on two lines doesn't fit the list either
                 if (rowTexts.any { r -> r.paint.measureText(r.text.toString()) > rowRoom() }) return@any true
@@ -1440,7 +1435,7 @@ class TutorialActivity : Activity(), KeyGridView.Listener {
             // The room left under the tallest page's sentence (for the debug line)
             var textMost = 0
             pages.filter { it.rows.isNotEmpty() }.forEach { p ->     // pages without steps have no card: their words may take the column
-                title.text = p.title; body.text = p.body; buildRows(emptyList()); rowsPane.visibility = View.GONE
+                title.text = p.title; body.text = JobHints.fill(p.body); buildRows(emptyList()); rowsPane.visibility = View.GONE
                 words.measure(View.MeasureSpec.makeMeasureSpec(words.width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
                 textMost = maxOf(textMost, words.measuredHeight - words.paddingTop)
             }
@@ -1448,7 +1443,7 @@ class TutorialActivity : Activity(), KeyGridView.Listener {
             reserveDebug = "room $room at height ${words.height}, caption $tooTall, card room $cardRoom"
             wordsHeight = words.height
             val p = pages[now]
-            title.text = p.title; body.text = p.body; buildRows(p.rows)
+            title.text = p.title; body.text = JobHints.fill(p.body); buildRows(p.rows)
             rowsPane.visibility = if (rows.childCount == 0) View.GONE else View.VISIBLE
             startRowLight()
             return
@@ -1457,7 +1452,7 @@ class TutorialActivity : Activity(), KeyGridView.Listener {
         // device the sentence may take three shorter lines; the comfortable line length is 45 to 75 letters)
         fun measure(p: Page, width: Int, captionRoom: Int = width): Pair<Int, Boolean> {
             wordsWidthOverride = captionRoom
-            title.text = p.title; body.text = p.body; buildRows(p.rows)
+            title.text = p.title; body.text = JobHints.fill(p.body); buildRows(p.rows)
             rowsPane.visibility = if (rows.childCount == 0) View.GONE else View.VISIBLE
             words.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
             wordsWidthOverride = null
@@ -1526,7 +1521,7 @@ class TutorialActivity : Activity(), KeyGridView.Listener {
             measuredPages[i] = height
         }
         val p = pages[now]
-        title.text = p.title; body.text = p.body; buildRows(p.rows)
+        title.text = p.title; body.text = JobHints.fill(p.body); buildRows(p.rows)
         rowsPane.visibility = if (rows.childCount == 0) View.GONE else View.VISIBLE
         wordsHeight = tallest
         (words.layoutParams as LinearLayout.LayoutParams).height = tallest
@@ -2013,7 +2008,8 @@ class TutorialActivity : Activity(), KeyGridView.Listener {
         lightRow(row)
         beatsShown += row
         val parts = HintText.parse(shownRows.getOrNull(row)?.second ?: return)
-        demo.spotlight = parts.filterIsInstance<HintPart.Badge>().filter { !it.held }.map { it.button }.toSet()
+        // the keys carry the jobs' own badges: a row's buttons, as the jobs they do
+        demo.spotlight = parts.filterIsInstance<HintPart.Badge>().filter { !it.held }.map { JobHints.jobButton(it.button) }.toSet()
         picture.hinted = RowLight(listOf(parts)) { _, _ -> }.keysOf(0)
     }
 
@@ -2058,7 +2054,7 @@ class TutorialActivity : Activity(), KeyGridView.Listener {
     }?.takeIf { shownRows.isNotEmpty() }
 
     /** Which buttons row [i] presses, as the device picture names them (A, X, Dup…). */
-    private fun keysOfRow(i: Int) = RowLight(listOf(HintText.parse(shownRows[i].second))) { _, _ -> }.keysOf(0)
+    private fun keysOfRow(i: Int) = RowLight(listOf(HintText.parse(shownRows[i].second))) { _, _ -> }.keysOf(0).map { JobHints.jobKey(it) }.toSet()
 
     /** Move and type: Type adds the second word, Delete takes it away (a tap or two, then held), Space, Enter sends it, Close. */
     private fun typeBeats(): List<Beat> {
@@ -2094,7 +2090,7 @@ class TutorialActivity : Activity(), KeyGridView.Listener {
     /** B: the keyboard slides away, stays away a moment, and comes back. */
     private fun closeActs() = listOf(
         act(CLOSED_MS) {
-            picture.flash("B")
+            picture.flash(JobHints.key("B"))
             demo.animate().translationY(demo.height.toFloat()).alpha(0f).setDuration(Design.MOTION_PANEL).setInterpolator(Design.EASE_IN).start()
         },
         act(0L) { demo.animate().translationY(0f).alpha(1f).setDuration(Design.MOTION_PANEL).setInterpolator(Design.EASE_OUT).start() })
@@ -2109,7 +2105,7 @@ class TutorialActivity : Activity(), KeyGridView.Listener {
             // Each press of L3 the next size; the text box names it, since the stage fits the keyboard to its room
             else -> Beat(i, { reset(); panel.holdLevel = SIZE_NAMES.lastIndex; demo.applySettings(demoBase); field.tag = SIZE_NAMES[0] }, (1..SIZE_NAMES.size).map { k ->
                 act(if (k < SIZE_NAMES.size) SHIFT_SEE_MS else 0L) {
-                    picture.flash("LS")
+                    picture.flash(JobHints.key("LS"))
                     demo.applySettings(demoBase.copy(sizeLevel = k % SIZE_NAMES.size))
                     field.tag = SIZE_NAMES[k % SIZE_NAMES.size]
                 }
@@ -2154,15 +2150,15 @@ class TutorialActivity : Activity(), KeyGridView.Listener {
                     listOf(rtOn) + (List(2) { -1 } + List(2) { 1 }).map { d ->
                         act(JUMP_MS) {
                             cursor += d
-                            picture.flash(if (d < 0) "LB" else "RB")
+                            picture.flash(JobHints.key(if (d < 0) "LB" else "RB"))
                             showText(parts.take(cursor).joinToString(""), "", parts.drop(cursor).joinToString(""))
                         }
                     } + rtOff)
                 "Y" in keys -> Beat(i, { demo.setHeldShift(false); setTyped(before) },
-                    listOf(rtOn, act(RT_SEE_MS) { picture.flash("Y"); demo.feedback?.key(); setTyped(accented) }, act(RT_LET_GO_MS) { demo.setHeldShift(false) }) +
+                    listOf(rtOn, act(RT_SEE_MS) { picture.flash(JobHints.key("Y")); demo.feedback?.key(); setTyped(accented) }, act(RT_LET_GO_MS) { demo.setHeldShift(false) }) +
                         typeActs(rest))
                 else -> Beat(i, { demo.setHeldShift(false); setTyped(accented + rest) },       // undo: back to before the last typing
-                    listOf(rtOn, act(RT_SEE_MS) { picture.flash("X"); demo.feedback?.off(); setTyped(accented) }, rtOff))
+                    listOf(rtOn, act(RT_SEE_MS) { picture.flash(JobHints.key("X")); demo.feedback?.off(); setTyped(accented) }, rtOff))
             }
         }
     }
@@ -2195,7 +2191,7 @@ class TutorialActivity : Activity(), KeyGridView.Listener {
         return Beat(row, { demo.resetAccents(); setTyped(t.accentBefore) },
             if (!remote) start + act(ACCENT_TYPED_MS) { demo.releaseA() }
             else start + listOf(act(ACCENT_STEP_MS) { demo.releaseA(remote = true) }, act(ACCENT_STEP_MS) { demo.moveFocus(1, 0) },
-                act(0L) { picture.flash("B"); demo.cancelAccents() }))
+                act(0L) { picture.flash(JobHints.key("B")); demo.cancelAccents() }))
     }
 
     /** What's new, Hold A: show them (held), let go to type one, and let go without moving to keep the letter (a remote: choose later, then Back). */
@@ -2226,8 +2222,8 @@ class TutorialActivity : Activity(), KeyGridView.Listener {
         val t = texts
         val guesses = t.wordOthers + listOf(t.wordGuesses)
         val keys = keysOfRow(row)
-        val take = if ("RS" in keys) listOf(act(0L) { picture.flash("RS", 420); demo.bestWord()?.let { demo.noteBestWordTaken(it); onWord(it) } })
-        else listOf(act(WORD_UP_MS, both = { demo.focusBestWord() }) { picture.flash("Dup", 300) }) +
+        val take = if ("RS" in keys) listOf(act(0L) { picture.flash(JobHints.key("RS"), 420); demo.bestWord()?.let { demo.noteBestWordTaken(it); onWord(it) } })
+        else listOf(act(WORD_UP_MS, both = { demo.focusBestWord() }) { picture.flash(JobHints.key("Dup"), 300) }) +
             (if (another) listOf(act(WORD_UP_MS, both = { demo.moveFocus(1, 0) })) else emptyList()) +
             act(0L) { demo.pressSelected() }
         return Beat(row, { demo.resetAccents(); wordPrefix = ""; demo.setSuggestions(emptyList(), ""); setTyped(t.wordBefore) },
@@ -2248,20 +2244,20 @@ class TutorialActivity : Activity(), KeyGridView.Listener {
         return shownRows.indices.map { i ->
             when (i) {
                 0 -> Beat(i, { rest(); at = all.length; showText(all) }, (List(3) { -1 } + List(2) { 1 }).map { d ->
-                    act(CURSOR_MS) { at += d; picture.flash(if (d < 0) "LB" else "RB"); showText(all.take(at), "", all.drop(at)) }
+                    act(CURSOR_MS) { at += d; picture.flash(JobHints.key(if (d < 0) "LB" else "RB")); showText(all.take(at), "", all.drop(at)) }
                 })
                 1 -> Beat(i, { rest(); showText("", "", all) },
-                    listOf(act(0L, both = { demo.setSelecting(true, 0) }) { picture.flash("SELECT") }))
+                    listOf(act(0L, both = { demo.setSelecting(true, 0) }) { picture.flash(JobHints.key("SELECT")) }))
                 2 -> Beat(i, { rest(); grown = 0; demo.setSelecting(true, 0); showText("", "", all) }, List(3) { k ->
                     act(if (k < 2) GROW_MS else 0L, both = { demo.setSelecting(true, parts.take(k + 1).joinToString("").length) }) {
                         grown = k + 1
-                        picture.flash("RB")
+                        picture.flash(JobHints.key("RB"))
                         showText("", parts.take(grown).joinToString(""), parts.drop(grown).joinToString(""))
                     }
                 })
                 else -> Beat(i, { rest(); demo.focusKey(KeyType.SPACE); showText(all) }, listOf(
-                    act(SELECT_TWICE_MS) { picture.flash("SELECT") },
-                    act(GROW_MS, both = { demo.setSelecting(true, all.length) }) { picture.flash("SELECT"); showText("", all, "") },
+                    act(SELECT_TWICE_MS) { picture.flash(JobHints.key("SELECT")) },
+                    act(GROW_MS, both = { demo.setSelecting(true, all.length) }) { picture.flash(JobHints.key("SELECT")); showText("", all, "") },
                     walk(press = false, wait = 0L, stepMs = TOOL_STEP_MS) { demo.stepToTool(Tool.COPY) },
                     act(GROW_MS, both = { demo.pressSelected(); demo.setSelecting(false, 0) }) { showText(all); demo.setClips(listOf(all) + earlier) },
                     walk(press = true, wait = CLIPS_MS, stepMs = TOOL_STEP_MS) { demo.stepToTool(Tool.HISTORY) }))
@@ -2441,7 +2437,7 @@ class TutorialActivity : Activity(), KeyGridView.Listener {
                 startDown = false
                 // a tap: the Search turn's answer, otherwise skip this step
                 if (lessons.isNotEmpty()) lessonKey(KeyEvent.KEYCODE_BUTTON_START, true)
-                else if (turn?.key == "START" && !turnDone) { turnKey(KeyEvent.KEYCODE_BUTTON_START, true); turnKey(KeyEvent.KEYCODE_BUTTON_START, false) }
+                else if (turn?.key?.let { JobHints.key(it) } == "START" && !turnDone) { turnKey(KeyEvent.KEYCODE_BUTTON_START, true); turnKey(KeyEvent.KEYCODE_BUTTON_START, false) }
                 else next()
             }
             return true
@@ -2465,7 +2461,7 @@ class TutorialActivity : Activity(), KeyGridView.Listener {
             else if (lt < TRIGGER_UP && ltDown) ltDown = false
         }
         val t = turn
-        if (t != null && t.key == "RT" && event.action == MotionEvent.ACTION_MOVE) {
+        if (t != null && JobHints.key(t.key) == "RT" && event.action == MotionEvent.ACTION_MOVE) {
             val rt = maxOf(event.getAxisValue(MotionEvent.AXIS_RTRIGGER), event.getAxisValue(MotionEvent.AXIS_GAS))
             if (rt > TRIGGER_DOWN && !rtDown) { rtDown = true; turnKey(KeyEvent.KEYCODE_BUTTON_R2, down = true) }
             else if (rt < TRIGGER_UP && rtDown) { rtDown = false; turnKey(KeyEvent.KEYCODE_BUTTON_R2, down = false) }
@@ -2514,7 +2510,7 @@ class TutorialActivity : Activity(), KeyGridView.Listener {
 
     /** A step that types one letter: the highlight has to be on it first. */
     private fun letter(c: Char, ask: String, then: Try? = null, headline: String = "", ghost: String? = null, setup: () -> Unit = {}) =
-        Try("A", "{A}", headline, ask, setup, { demo.pressSelected(); true }, moves = true, then = then, ghost = ghost, guide = onLetter(c), check = {
+        Try("A", JobHints.t(Job.TYPE), headline, ask, setup, { demo.pressSelected(); true }, moves = true, then = then, ghost = ghost, guide = onLetter(c), check = {
             val on = demo.focusedLetter()
             when { on == null -> "Move onto the $c first."; on.equals(c.toString(), ignoreCase = true) -> null; else -> "That's the $on. Move to the $c first." }
         })
@@ -2529,24 +2525,24 @@ class TutorialActivity : Activity(), KeyGridView.Listener {
         return when (p.demo) {
             // Typing, in four short turns: each button shows up on the key it works on (1.3, Emre's direction A)
             Demo.TYPE -> {
-                val search = Try("START", "{START}", "Search for it", "Press Start: it sends what you typed, like Search or Go.",
+                val search = Try("START", JobHints.t(Job.ENTER), "Search for it", "Press ${JobHints.name(Job.ENTER)}: it sends what you typed, like Search or Go.",
                     { setField("Celeste", "") }, { demo.pressShortcut("START", KeyType.ENTER); true }, moves = true,
                     guide = on(KeyType.ENTER, ControllerButton.START), where = true)
-                val space = Try("Y", "{Y}", "Add the space", "Press Y. It adds a space where the cursor is.",
+                val space = Try("Y", JobHints.t(Job.SPACE), "Add the space", "Press ${JobHints.name(Job.SPACE)}. It adds a space where the cursor is.",
                     { setField("Mario", "Kart") }, { demo.pressShortcut("Y", KeyType.SPACE); true }, moves = true,
                     guide = on(KeyType.SPACE, ControllerButton.Y), then = search)
-                val delete = Try("X", "{X}", "Delete the extra d", "Press X. Hold it to delete faster.",
+                val delete = Try("X", JobHints.t(Job.DELETE), "Delete the extra d", "Press ${JobHints.name(Job.DELETE)}. Hold it to delete faster.",
                     { setField("Metroidd", "") }, { demo.pressShortcut("X", KeyType.DELETE); true }, moves = true,
                     guide = on(KeyType.DELETE, ControllerButton.X), then = space)
-                Try("RT", "{R2}", "Add the capital Z", "Tap $rtName. The next letter comes out as a capital.",
+                Try("RT", JobHints.t(Job.SHIFT), "Add the capital Z", "Tap $rtName. The next letter comes out as a capital.",
                     { demo.resetShift(); demo.resetLayer(); setField("", "elda") }, { demo.cycleShift(); true }, moves = true,
                     guide = on(KeyType.SHIFT, ControllerButton.R2), where = true,
                     then = letter('z', "Now move to the z and press $aName.", then = delete))
             }
-            Demo.SHIFT_AND_SYMBOLS -> Try("RT", "{R2}", "Type \"Hi\" with a capital", "Tap $rtName once: the next letter comes out as a capital.",
+            Demo.SHIFT_AND_SYMBOLS -> Try("RT", JobHints.t(Job.SHIFT), "Type \"Hi\" with a capital", "Tap $rtName once: the next letter comes out as a capital.",
                 { demo.resetShift(); demo.resetLayer(); field.tag = null; setTyped("") }, { demo.cycleShift(); true }, moves = true, ghost = "Hi",
                 then = letter('h', "Now the h.", then = letter('i', "And the i. It's small again by itself.")))
-            Demo.ACCENTS_AND_WORDS -> Try("A", "{A}", "Hold $aName for accents", "Hold $aName on the ${t.accentLetter} until its accents rise.",
+            Demo.ACCENTS_AND_WORDS -> Try("A", JobHints.t(Job.TYPE), "Hold $aName for accents", "Hold $aName on the ${t.accentLetter} until its accents rise.",
                 {
                     demo.resetAccents(); setTyped(t.accentBefore)
                     var guard = 0
@@ -2555,13 +2551,13 @@ class TutorialActivity : Activity(), KeyGridView.Listener {
                 { demo.pressA(); false },
                 { val open = demo.isAccentsOpen(); demo.releaseA(); open }, moves = true,
                 tooSoon = "Hold $aName a little longer, until the accents rise.")
-            Demo.HOLD_RT -> Try("RT", "{R2}", "Hold $rtName for more", "Hold it, and the keyboard shows what else each button does.",
+            Demo.HOLD_RT -> Try("RT", JobHints.t(Job.SHIFT), "Hold $rtName for more", "Hold it, and the keyboard shows what else each button does.",
                 { demo.setHeldShift(false) }, { demo.setHeldShift(true); rtSince = android.os.SystemClock.uptimeMillis(); false },
                 { val long = android.os.SystemClock.uptimeMillis() - rtSince >= RT_HOLD_MS; demo.setHeldShift(false); long },
                 tooSoon = "Keep $rtName held a moment, and read the tips on the keys.")
-            Demo.EDIT -> Try("SELECT", "{SELECT}", "Press $selectName to select", "The text starts to highlight as you go.",
+            Demo.EDIT -> Try("SELECT", JobHints.t(Job.SELECT_TEXT), "Press $selectName to select", "The text starts to highlight as you go.",
                 { demo.setSelecting(false, 0); showText("", "", wordsOf(t.copy).joinToString("")) },
-                { demo.setSelecting(true, 0); picture.flash("SELECT"); true })
+                { demo.setSelecting(true, 0); picture.flash(JobHints.key("SELECT")); true })
             else -> null
         }
     }
@@ -2606,51 +2602,51 @@ class TutorialActivity : Activity(), KeyGridView.Listener {
 
     private fun typingLessons(): List<Lesson> = listOf(
         Lesson("Add the capital Z", "", "elda", "Zelda", listOf(
-            LessonStep("Tap $rtName · for a capital", "{R2}", on(KeyType.SHIFT, ControllerButton.R2), "RT") { demo.shiftOn || typed.startsWith("Z") },
-            LessonStep("Go to the z, press $aName", "{A}", onLetter('z'), "A") { typed == "Z" })),
+            LessonStep("Tap $rtName · for a capital", JobHints.t(Job.SHIFT), on(KeyType.SHIFT, ControllerButton.R2), "RT") { demo.shiftOn || typed.startsWith("Z") },
+            LessonStep("Go to the z, press $aName", JobHints.t(Job.TYPE), onLetter('z'), "A") { typed == "Z" })),
         Lesson("Delete the extra d", "Metroidd", "", "Metroid", listOf(
-            LessonStep("Press X · deletes", "{X}", on(KeyType.DELETE, ControllerButton.X), "X") { typed == "Metroid" }),
-            shortcut = "X", tip = "X does this from anywhere."),
+            LessonStep("Press ${JobHints.name(Job.DELETE)} · deletes", JobHints.t(Job.DELETE), on(KeyType.DELETE, ControllerButton.X), "X") { typed == "Metroid" }),
+            shortcut = "X", tip = "${JobHints.name(Job.DELETE)} does this from anywhere."),
         Lesson("Add the space", "Mario", "Kart", "Mario Kart", listOf(
-            LessonStep("Press Y · adds a space", "{Y}", on(KeyType.SPACE, ControllerButton.Y), "Y") { typed == "Mario " }),
-            shortcut = "Y", tip = "Y does this from anywhere."),
+            LessonStep("Press ${JobHints.name(Job.SPACE)} · adds a space", JobHints.t(Job.SPACE), on(KeyType.SPACE, ControllerButton.Y), "Y") { typed == "Mario " }),
+            shortcut = "Y", tip = "${JobHints.name(Job.SPACE)} does this from anywhere."),
         Lesson("Search for it", "Celeste", "", "Celeste", listOf(
-            LessonStep("Press Start · sends it", "{START}", on(KeyType.ENTER, ControllerButton.START), "START") { sent }),
-            shortcut = "START", tip = "Start does this from anywhere.", send = true),
+            LessonStep("Press ${JobHints.name(Job.ENTER)} · sends it", JobHints.t(Job.ENTER), on(KeyType.ENTER, ControllerButton.START), "START") { sent }),
+            shortcut = "START", tip = "${JobHints.name(Job.ENTER)} does this from anywhere.", send = true),
     )
 
     /** Typing faster: accents, a suggestion, numbers. */
     private fun fasterLessons(): List<Lesson> = listOf(
         Lesson("Add the é", "Pok", "mon", "Pokémon", listOf(
-            LessonStep("Hold $aName on the e", "hold {A}", KeyGridView.Guide(ControllerButton.A, dim = true) { it.type == KeyType.CHAR && it.label == "e" }, "A") { demo.isAccentsOpen() || typed.endsWith("é") },
-            LessonStep("Let go on é", "{A}", null, "A") { false }), lock = 'e'),
+            LessonStep("Hold $aName on the e", "hold ${JobHints.t(Job.TYPE)}", KeyGridView.Guide(ControllerButton.A, dim = true) { it.type == KeyType.CHAR && it.label == "e" }, "A") { demo.isAccentsOpen() || typed.endsWith("é") },
+            LessonStep("Let go on é", JobHints.t(Job.TYPE), null, "A") { false }), lock = 'e'),
         Lesson("Take the suggestion", "Castlev", "", "Castlevania ", listOf(
-            if (controls.sticks) LessonStep("Press R3 · takes the word", "{R3}", onTool(Tool.WORD, ControllerButton.R3), "RS") { false }
-            else LessonStep("Go up to the word, press $aName", "{A}", onTool(Tool.WORD, ControllerButton.A), "A") { false }),
+            if (controls.sticks) LessonStep("Press ${JobHints.name(Job.TAKE_SUGGESTION)} · takes the word", JobHints.t(Job.TAKE_SUGGESTION), onTool(Tool.WORD, ControllerButton.R3), "RS") { false }
+            else LessonStep("Go up to the word, press $aName", JobHints.t(Job.TYPE), onTool(Tool.WORD, ControllerButton.A), "A") { false }),
             setup = { wordPrefix = "Castlev"; demo.setSuggestions(listOf("Castlevania", "Castle", "Castles"), "Castlev") }),
         Lesson("Add the 5", "Persona ", "", "Persona 5", listOf(
-            LessonStep("Tap LT · numbers", "{L2}", on(KeyType.LAYER, ControllerButton.L2), "LT") { demo.onSymbols || typed.endsWith("5") },
-            LessonStep("Go to the 5, press $aName", "{A}", onLetter('5'), "A") { false })),
+            LessonStep("Tap ${JobHints.name(Job.SYMBOLS)} · numbers", JobHints.t(Job.SYMBOLS), on(KeyType.LAYER, ControllerButton.L2), "LT") { demo.onSymbols || typed.endsWith("5") },
+            LessonStep("Go to the 5, press $aName", JobHints.t(Job.TYPE), onLetter('5'), "A") { false })),
     )
 
     /** Fixing: the cursor, selecting and copying, selecting it all, undo, closing. */
     private fun fixingLessons(): List<Lesson> = listOf(
         Lesson("Fix the typo", "Sonc", "", "Sonic", listOf(
-            LessonStep("Press LB · cursor back", "{L1}", null, "LB") { typed == "Son" },
-            LessonStep("Type the i", "{A}", onLetter('i'), "A") { false })),
+            LessonStep("Press ${JobHints.name(Job.CURSOR_LEFT)} · cursor back", JobHints.t(Job.CURSOR_LEFT), null, "LB") { typed == "Son" },
+            LessonStep("Type the i", JobHints.t(Job.TYPE), onLetter('i'), "A") { false })),
         Lesson("Copy the 3", "Dark Souls 3", "", "Dark Souls 3", listOf(
-            LessonStep("Press $selectName · start selecting", "{SELECT}", null, "SELECT") { selecting },
-            LessonStep("Press LB · grows it", "{L1}", null, "LB") { selected == "3" },
-            LessonStep("Go up to Copy, press $aName", "{A}", onTool(Tool.COPY, ControllerButton.A), "A") { copied == "3" }),
+            LessonStep("Press $selectName · start selecting", JobHints.t(Job.SELECT_TEXT), null, "SELECT") { selecting },
+            LessonStep("Press ${JobHints.name(Job.CURSOR_LEFT)} · grows it", JobHints.t(Job.CURSOR_LEFT), null, "LB") { selected == "3" },
+            LessonStep("Go up to Copy, press $aName", JobHints.t(Job.TYPE), onTool(Tool.COPY, ControllerButton.A), "A") { copied == "3" }),
             finish = { copied == "3" }),
         Lesson("Clear it all", "Dark Souls 3", "", "", listOf(
-            LessonStep("Press $selectName twice · selects all", "{SELECTx2}", null, "SELECT") { selected == "Dark Souls 3" },
-            LessonStep("Press X · deletes it", "{X}", on(KeyType.DELETE, ControllerButton.X), "X") { false })),
+            LessonStep("Press $selectName twice · selects all", JobHints.t(Job.SELECT_TEXT, 2), null, "SELECT") { selected == "Dark Souls 3" },
+            LessonStep("Press ${JobHints.name(Job.DELETE)} · deletes it", JobHints.t(Job.DELETE), on(KeyType.DELETE, ControllerButton.X), "X") { false })),
         Lesson("Bring it back", "Hollow ", "", "Hollow Knight", listOf(
-            LessonStep("Hold $rtName · keep holding", "hold {R2}", null, "RT") { rtHeld },
-            LessonStep("Press X · undo", "{X}", on(KeyType.DELETE, ControllerButton.X), "X") { false }), undo = true),
+            LessonStep("Hold $rtName · keep holding", "hold ${JobHints.t(Job.SHIFT)}", null, "RT") { rtHeld },
+            LessonStep("Press ${JobHints.name(Job.DELETE)} · undo", JobHints.t(Job.DELETE), on(KeyType.DELETE, ControllerButton.X), "X") { false }), undo = true),
         Lesson("Close the keyboard", "Hades", "", "Hades", listOf(
-            LessonStep("Press B · closes it", "{B}", null, "B") { closed }), finish = { closed }, close = true),
+            LessonStep("Press ${JobHints.name(Job.CLOSE)} · closes it", JobHints.t(Job.CLOSE), null, "B") { closed }), finish = { closed }, close = true),
     )
     private var selecting = false
     private var selected = ""
@@ -2693,7 +2689,7 @@ class TutorialActivity : Activity(), KeyGridView.Listener {
         setCaption(stepAt)
         demo.guide = s.guide
         picture.holding = emptySet()
-        picture.held = setOf(s.pic)          // its ring: "this one" (only a press fills, and only for a moment)
+        picture.held = setOf(JobHints.key(s.pic))          // its ring: "this one" (only a press fills, and only for a moment)
         controlBar.show(settings.shownButtonStyle, listOf("Hold {START} Skip the tour", "{B} Back"))
     }
 
@@ -2749,7 +2745,7 @@ class TutorialActivity : Activity(), KeyGridView.Listener {
         val missing = if (l.goal.endsWith(tail) && l.goal.startsWith(typed) && full.length < l.goal.length)
             l.goal.substring(typed.length, l.goal.length - tail.length) else null
         when {
-            full.equals(l.goal, ignoreCase = true) -> note("Small ${typed.lastOrNull() ?: ""}. X deletes it, then $rtName first.")
+            full.equals(l.goal, ignoreCase = true) -> note("Small ${typed.lastOrNull() ?: ""}. ${JobHints.name(Job.DELETE)} deletes it, then $rtName first.")
             missing != null -> note("One too many. Type ${missing.trim().ifEmpty { "a space" }} again.")
             full.length - l.goal.length > 2 || slips > 4 -> { note("Let's try that again."); restartSoon() }
             typed.isNotEmpty() -> note("Typed ${typed.last()}. X deletes it.")
@@ -2809,12 +2805,18 @@ class TutorialActivity : Activity(), KeyGridView.Listener {
     private fun armStuck() { dots.removeCallbacks(stuck); dots.removeCallbacks(stuckLater); dots.postDelayed(stuck, STUCK_MS) }
 
     /** A press during a lesson: the keyboard works as it does in any app. True: the lesson took it. */
-    private fun lessonKey(keyCode: Int, down: Boolean): Boolean {
+    private fun lessonKey(real: Int, down: Boolean): Boolean {
         val l = lesson ?: return false
-        if (keyCode == KeyEvent.KEYCODE_BUTTON_B || keyCode == KeyEvent.KEYCODE_BACK) {
+        // The keyboard's jobs follow the job map: the button pressed does the job it has now ([keyCode] is that job's own code).
+        // The tour's own navigation stays on the real buttons: Back is B, Start skips (unless the step asks for that very job).
+        val keyCode = JobHints.map.role(real)
+        val asked = l.steps.getOrNull(stepAt)?.pic == DevicePicture.keyFor(keyCode)
+        if (real == KeyEvent.KEYCODE_BUTTON_START && down && offerSkip && !l.send) { skipLesson(); return true }
+        val closes = keyCode == KeyEvent.KEYCODE_BUTTON_B || real == KeyEvent.KEYCODE_BACK
+        if (closes || (real == KeyEvent.KEYCODE_BUTTON_B && !asked)) {
             if (!down) return true
-            if (l.close && !lessonBusy) {                       // here B is the answer: the keyboard goes down, and comes back
-                picture.flash("B"); closed = true
+            if (l.close && !lessonBusy && closes) {                       // here B is the answer: the keyboard goes down, and comes back
+                picture.flash(JobHints.key("B")); closed = true
                 val drop = (demo.height + px(Design.SPACE_XL)).toFloat()
                 demo.animate().translationY(drop).alpha(0f).setDuration(Design.MOTION_PANEL).setInterpolator(Design.EASE_STANDARD).withEndAction {
                     demo.postDelayed({ demo.animate().translationY(0f).alpha(1f).setDuration(Design.MOTION_PANEL).start() }, CLOSED_MS)
@@ -2832,7 +2834,7 @@ class TutorialActivity : Activity(), KeyGridView.Listener {
         if (!down) {
             if (key == "A") { aDown = false; if (l.lock != null) demo.releaseA(); dots.post { lessonCheck() } }
             if (key == "RT" && rtHeld) { rtHeld = false; demo.setHeldShift(false)
-                if (lesson?.undo == true && typed + tail != l.goal) { stepAt = 0; showLessonStep(); note("Keep $rtName held, then X.") } }
+                if (lesson?.undo == true && typed + tail != l.goal) { stepAt = 0; showLessonStep(); note("Keep $rtName held, then ${JobHints.name(Job.DELETE)}.") } }
             return true
         }
         if (key in DPAD_KEYS) {
@@ -2852,7 +2854,7 @@ class TutorialActivity : Activity(), KeyGridView.Listener {
                 usedKey = false
                 when {
                     l.undo && rtHeld -> { setField(l.goal, ""); demo.pressShortcut("X", KeyType.EMPTY, lit = false) }
-                    l.undo -> { note("Hold $rtName first, then X."); return true }
+                    l.undo -> { note("Hold $rtName first, then ${JobHints.name(Job.DELETE)}."); return true }
                     selecting && selected.isNotEmpty() -> { selected = ""; selecting = false; demo.setSelecting(false, 0); showText(typed, after = tail); feedback.delete() }
                     else -> demo.pressShortcut("X", KeyType.DELETE, lit = false)
                 }
@@ -2896,7 +2898,7 @@ class TutorialActivity : Activity(), KeyGridView.Listener {
         // The same timing as the keyboard itself, so what you learn here works in your apps
         if (selecting && gap < KEYBOARD_TWICE_MS) {
             selected = typed + selected + tail; typed = ""; tail = ""
-        } else if (selecting && selected.isEmpty() && gap < NEARLY_TWICE_MS && lesson?.steps?.firstOrNull()?.buttons == "{SELECTx2}") {
+        } else if (selecting && selected.isEmpty() && gap < NEARLY_TWICE_MS && lesson?.steps?.firstOrNull()?.buttons == JobHints.t(Job.SELECT_TEXT, 2)) {
             // Twice, but not quite fast enough for "everything": say so, and start over cleanly
             selecting = false
             lastSelectAt = 0L
@@ -3006,7 +3008,7 @@ class TutorialActivity : Activity(), KeyGridView.Listener {
         watching = true
         eyebrow.text = "Here's how"
         eyebrowCount.visibility = View.GONE
-        title.text = p.title; body.text = p.body
+        title.text = p.title; body.text = JobHints.fill(p.body)
         controlBar.show(settings.shownButtonStyle, listOf("{A} Try it now", "{START} Skip this step", "{B} Back"))
         // One run of the clip, then over to you again (posted: the clip's own step finishes and stops first)
         val back = { if (watching) { watching = false; eyebrowCount.visibility = View.VISIBLE; beginTurn() } }
@@ -3054,10 +3056,12 @@ class TutorialActivity : Activity(), KeyGridView.Listener {
     }
 
     /** A button during a turn. True when the turn took it. */
-    private fun turnKey(keyCode: Int, down: Boolean): Boolean {
+    private fun turnKey(real: Int, down: Boolean): Boolean {
         val t = turn ?: return false
         if (turnDone) return true
-        if (keyCode == KeyEvent.KEYCODE_BUTTON_B || keyCode == KeyEvent.KEYCODE_BACK) {
+        // The keyboard's jobs follow the job map; the tour's own Back stays on the real B (unless the turn asks for the job B has now)
+        val keyCode = JobHints.map.role(real)
+        if (real == KeyEvent.KEYCODE_BACK || (real == KeyEvent.KEYCODE_BUTTON_B && DevicePicture.keyFor(keyCode) != t.key)) {
             if (down) { endTurn(); back() }                 // the page before (try first: no demo phase to go back to)
             return true
         }
@@ -3073,7 +3077,7 @@ class TutorialActivity : Activity(), KeyGridView.Listener {
         if (key == t.key) {
             val wrong = if (down) t.check?.invoke() else null
             if (wrong != null) { feedback.back(); say(wrong, "Not quite."); return true }
-            if (down) { picture.holding = setOf(t.key); if (t.press()) doneTurn() }
+            if (down) { picture.holding = setOf(JobHints.key(t.key)); if (t.press()) doneTurn() }
             else {
                 picture.holding = emptySet()
                 t.release?.let { if (it()) doneTurn() else { feedback.back(); say(t.tooSoon, "Nearly.") } }
@@ -3081,7 +3085,7 @@ class TutorialActivity : Activity(), KeyGridView.Listener {
             return true
         }
         // Another button: nothing happens, and the card points at the lit one
-        if (down) { feedback.back(); picture.flash(t.key, NUDGE_MS)
+        if (down) { feedback.back(); picture.flash(JobHints.key(t.key), NUDGE_MS)
             say(if (t.guide != null) t.ask else "${t.ask} It's lit on the picture.", "Not that one.") }
         return true
     }
@@ -3101,7 +3105,7 @@ class TutorialActivity : Activity(), KeyGridView.Listener {
     /** A step's look: the key it's about on the keyboard, and the picture only when it says where a button is. */
     private fun showStep(t: Try) {
         demo.guide = t.guide
-        picture.held = setOf(t.key); picture.holding = emptySet()
+        picture.held = setOf(JobHints.key(t.key)); picture.holding = emptySet()
         if (t.guide == null) return
         // Where a button is: the picture, smaller, as a pointer rather than a stage (pivot: its top middle)
         picture.pivotX = picture.width / 2f; picture.pivotY = 0f

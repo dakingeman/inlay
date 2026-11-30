@@ -69,9 +69,11 @@ object SettingsFind {
         "Switch keyboard" to "change keyboard gboard",
         "Replay the tour" to "tutorial help how to onboarding",
         "Get updates automatically" to "obtainium update updates",
-        "Take the first suggested word" to "r3 word suggestion pick stick",
-        "Move the text cursor" to "cursor caret arrows lb rb",
-        "Close the keyboard" to "hide dismiss close b",
+        // The Button guide's rows are named by their job (Jobs.kt); the old everyday words still find them
+        Job.TAKE_SUGGESTION.label to "r3 word suggestion pick stick first suggested word ${Job.TAKE_SUGGESTION.alsoCalled}".trim(),
+        "${Job.CURSOR_LEFT.label} and right" to "move text cursor caret arrows lb rb",
+        Job.CLOSE.label to "hide dismiss close the keyboard",
+        Job.DELETE.label to "backspace erase ${Job.DELETE.alsoCalled}".trim(),
     )
 
     /** Splits text into lower-case words, ignoring punctuation. */

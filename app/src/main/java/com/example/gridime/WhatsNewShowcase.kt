@@ -55,7 +55,14 @@ class WhatsNewShowcase(context: Context, private val accent: Int, private val bu
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val text = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val painter = BadgePainter(1f).apply { style = buttons; gapBadgeToBadge = 4f; gapBadgeToText = 5f }
+    // The scenes draw the jobs' own badges (RT for Shift, A for Type): they show the buttons the job map has them on now
+    private val followMap: (ControllerButton) -> ControllerButton = { b -> JobHints.map.shownButton(b) }
+    private val painter = BadgePainter(1f).apply { style = buttons; gapBadgeToBadge = 4f; gapBadgeToText = 5f; shownAs = followMap }
+    private val mapChanged: () -> Unit = { invalidate() }
+    override fun onAttachedToWindow() { super.onAttachedToWindow(); JobHints.listen(mapChanged) }
+    override fun onDetachedFromWindow() { JobHints.unlisten(mapChanged); super.onDetachedFromWindow() }
+    /** A badge that isn't a job (a stick, Settings' own Find button): drawn as it is, whatever the map says. */
+    private fun <T> asIs(block: () -> T): T { val keep = painter.shownAs; painter.shownAs = { it }; return try { block() } finally { painter.shownAs = keep } }
     private val ink = Contrast.inkFor(accent)
 
     init { importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO }
@@ -224,8 +231,10 @@ class WhatsNewShowcase(context: Context, private val accent: Int, private val bu
         if (e > 0.5f) {
             val a = (e - 0.5f) * 2f
             text.alpha = 255
-            labelWithStick(c, ControllerButton.L3, lx + wHalf / 2f, top + hHalf + 18f, a)
-            labelWithStick(c, ControllerButton.R3, rx + wHalf / 2f, top + hHalf + 18f, a)
+            asIs {      // the sticks aim: they are not the Keyboard size and Take suggestion buttons
+                labelWithStick(c, ControllerButton.L3, lx + wHalf / 2f, top + hHalf + 18f, a)
+                labelWithStick(c, ControllerButton.R3, rx + wHalf / 2f, top + hHalf + 18f, a)
+            }
         }
     }
     private fun labelWithStick(c: Canvas, b: ControllerButton, cx: Float, cy: Float, a: Float) {
@@ -312,7 +321,7 @@ class WhatsNewShowcase(context: Context, private val accent: Int, private val bu
             when (which) {
                 0 -> {   // Find
                     field(c, l, b.top + 16f, w, "sou", caret = blink(t))
-                    if (!remote) badge(c, ControllerButton.R1, l + w - 34f, b.top + 31f)
+                    if (!remote) asIs { badge(c, ControllerButton.R1, l + w - 34f, b.top + 31f) }      // Settings' own Find button
                     val row = rect(l, b.top + 56f, w, 24f)
                     fill.color = Contrast.withAlpha(accent, Design.ALPHA_TINT_SOFT); c.drawRoundRect(row, 7 * s, 7 * s, fill)
                     line.color = accent; line.strokeWidth = Design.STROKE_FOCUS * 0.7f * s; c.drawRoundRect(row, 7 * s, 7 * s, line)
@@ -385,7 +394,7 @@ class WhatsNewShowcase(context: Context, private val accent: Int, private val bu
             val cx = l + tw / 2f
             when (which) {
                 0 -> { field(c, l + 10f, top + 24f, tw - 20f, "sou", caret = blink(t), size = 14f)
-                    if (!remote) badge(c, ControllerButton.R1, cx - 12f, top + 76f) }
+                    if (!remote) asIs { badge(c, ControllerButton.R1, cx - 12f, top + 76f) } }
                 1 -> { key(c, cx - 18f, top + 18f, 36f, 34f, "", on = 1f); mic(c, cx, top + 35f)
                     for (i in 0 until 9) { val h = 4f + 16f * kotlin.math.abs(sin(i * 0.9f + t * 3f))
                         fill.color = Contrast.withAlpha(accent, Design.ALPHA_INK_STRONG); c.drawRoundRect(rect(cx - 40f + i * 9f, top + 78f - h / 2f, 4.4f, h), 2.2f * s, 2.2f * s, fill) } }

@@ -60,7 +60,7 @@ class SettingsFindTest {
         val clear = Palette.tones.indexOfFirst { it.clear }
         val a = open(base.copy(toneIndex = clear))
         val index = a.findIndex()
-        val cases = listOf("bigger" to "Keyboard size", "transparent" to "Theme", "numbers" to "Number row", "r3" to "Take the first suggested word",
+        val cases = listOf("bigger" to "Keyboard size", "transparent" to "Theme", "numbers" to "Number row", "r3" to "Take suggestion", "backspace" to "Delete",
             "clipboard" to "Remember copied text", "haptics" to "Vibration", "nintendo" to "Your buttons", "split" to "Split",
             "accents" to "Hold for accents", "obtainium" to "Get updates automatically", "test" to "Try your buttons",
             // slips and whole questions

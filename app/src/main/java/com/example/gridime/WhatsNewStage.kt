@@ -137,8 +137,10 @@ class WhatsNewStage(context: Context, private val base: KeyboardSettings, privat
         isFocusable = false
         allowSplit = false
         keepProportions = true
-        // The device lights whatever the keyboard acts out (A, RT, LT), as in the tour
-        onDemoInput = { key, held ->
+        followsRemap = true             // its badges show the buttons the job map put each job on
+        // The device lights whatever the keyboard acts out (A, RT, LT), as in the tour: the button that does the job now
+        onDemoInput = { job, held ->
+            val key = JobHints.key(job)
             when (held) {
                 null -> picture.flash(key)
                 true -> { picture.held = picture.held + key; picture.holding = picture.holding + key }
@@ -436,7 +438,7 @@ class WhatsNewStage(context: Context, private val base: KeyboardSettings, privat
                 before = "Sonc"; after = ""; field.ghost = null; showText()
                 kb.focusKey(KeyType.SPACE)
                 if (!moving) { before = "Son"; after = "c"; showText(); return }
-                Script().wait(900).now { picture.flash("LB"); before = "Son"; after = "c"; showText() }
+                Script().wait(900).now { picture.flash(JobHints.key("LB")); before = "Son"; after = "c"; showText() }
                     .then(500) { kb.guide = KeyGridView.Guide(ControllerButton.A) { it.type == KeyType.CHAR && it.label.equals("i", true) } }
                     .type("i").then(150) { kb.guide = null }.then(1800) { next() }.run()
             }
@@ -463,7 +465,7 @@ class WhatsNewStage(context: Context, private val base: KeyboardSettings, privat
         kb.focusKey(KeyType.SPACE)
         val sign = base.language.currency
         if (!moving) { kb.quickLayerStart(); repeat(12) { kb.stepTowards(sign) }; return }
-        Script().wait(700).now { kb.quickLayerStart(); picture.held = picture.held + "LT"; picture.holding = picture.holding + "LT" }
+        Script().wait(700).now { kb.quickLayerStart(); picture.held = picture.held + JobHints.key("LT"); picture.holding = picture.holding + JobHints.key("LT") }
             .then(300) {}
             .now { walkThen(sign) {
                 // A held: its relatives rise; then the camera moves in on the key and its row of relatives, the rest dims
@@ -479,7 +481,7 @@ class WhatsNewStage(context: Context, private val base: KeyboardSettings, privat
                 }, TRAY_RISE_MS)
                 handler.postDelayed({ kb.releaseA() }, TRAY_RISE_MS + ZOOM_IN_MS + TRAY_HOLD_MS)
                 handler.postDelayed({
-                    kb.quickLayerEnd(used = true); picture.held = picture.held - "LT"; picture.holding = picture.holding - "LT"
+                    kb.quickLayerEnd(used = true); picture.held = picture.held - JobHints.key("LT"); picture.holding = picture.holding - JobHints.key("LT")
                     animate(ZOOM_OUT_MS - DIM_LAG_MS, Design.EASE_IN) { spot.dim = 1f - it }
                     zoomTo(null, ZOOM_OUT_MS)
                 }, TRAY_RISE_MS + ZOOM_IN_MS + TRAY_HOLD_MS + 600L)
@@ -656,6 +658,7 @@ class WhatsNewStage(context: Context, private val base: KeyboardSettings, privat
         val kw = splitWidthPx
         fun build(split: Boolean) = KeyGridView(if (split) realContext else context).apply {
             clearsBehind = false; isFocusable = false; allowSplit = split; keepProportions = true
+            followsRemap = true
             applySettings(demoSettings(split))
             val bw = if (split) kw else keyboardWidthPx
             measure(MeasureSpec.makeMeasureSpec(bw, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))

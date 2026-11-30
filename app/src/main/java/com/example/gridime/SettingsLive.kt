@@ -46,23 +46,23 @@ class LiveCaption(context: Context) : LinearLayout(context) {
          * What [key] does, from the Button guide's [rows] (name, buttons): the button on its own, a hold on it, and with
          * RT held ([rtHeld]) its combo. RT itself: what it does, then its combos.
          */
-        fun describe(key: String, rtHeld: Boolean, rows: List<Pair<String, String>>): Pair<String, String?> {
+        fun describe(key: String, rtHeld: Boolean, rows: List<Pair<String, String>>, shift: String = JobHints.key("RT")): Pair<String, String?> {
             if (key in MOVES) return "Move the highlight" to null
             fun keys(b: String) = DevicePicture.keysIn(b)
             fun held(b: String) = DevicePicture.holdKeysIn(b)
-            if (rtHeld && key != "RT") rows.firstOrNull { keys(it.second) == setOf("RT", key) }?.let { (t, _) ->
+            if (rtHeld && key != shift) rows.firstOrNull { keys(it.second) == setOf(shift, key) }?.let { (t, _) ->
                 return cap(t.substringBefore(" · ")) to t.substringAfter(" · ", "").takeIf { it.isNotEmpty() }?.let(::cap)
             }
             val alone = rows.filter { keys(it.second) == setOf(key) }
             val plain = alone.firstOrNull { key !in held(it.second) }
             val hold = alone.firstOrNull { key in held(it.second) }
-            if (key == "RT") {
+            if (key == shift) {
                 // the button combos only ("RT + R3 left or right" belongs to the stick, and reads badly in a line)
-                val combos = rows.filter { "RT" in keys(it.second) && "RT" in held(it.second) &&
+                val combos = rows.filter { shift in keys(it.second) && shift in held(it.second) &&
                         Regex("""\{[A-Z0-9]+\}( \{[A-Z0-9]+\})?""").matches(it.second.substringAfter("+").trim()) }
-                    .mapNotNull { (t, b) -> (keys(b) - "RT").firstOrNull()?.let { k -> b.substringAfter("+").trim() to t.substringBefore(" · ") } }
+                    .mapNotNull { (t, b) -> (keys(b) - shift).firstOrNull()?.let { k -> b.substringAfter("+").trim() to t.substringBefore(" · ") } }
                     .distinctBy { it.first }.take(4)
-                val what = plain?.first?.substringBefore(" · ")?.let(::cap) ?: "Shift"
+                val what = plain?.first?.substringBefore(" · ")?.let(::cap) ?: Job.SHIFT.label
                 return what to (if (combos.isEmpty()) null else "Hold it, then: " + combos.joinToString("   ") { (b, t) -> "$b ${shortName(t)}" })
             }
             if (plain == null && hold == null) return "Not used while typing" to null
@@ -75,10 +75,10 @@ class LiveCaption(context: Context) : LinearLayout(context) {
 
         /** Combo names short enough to sit four in a line. */
         private fun shortName(t: String) = when {
-            t.startsWith("One capital") -> "Capital"
-            t.startsWith("Accent the last") -> "Accent"
-            t.startsWith("Jump a whole word") -> "Jump word"
-            t.startsWith("Switch language") -> "Language"
+            t.startsWith(Combo.CAPITAL.label) -> "Capital"
+            t.startsWith(Combo.NEXT_ACCENT.label) -> "Accent"
+            t.startsWith(Combo.JUMP_WORD_LEFT.label) -> "Jump word"
+            t.startsWith(Combo.NEXT_LANGUAGE.label) -> "Language"
             else -> t.substringBefore(" · ").split(" ").take(2).joinToString(" ")
         }
     }
