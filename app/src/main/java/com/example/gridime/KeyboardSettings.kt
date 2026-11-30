@@ -333,7 +333,8 @@ data class KeyboardSettings(
     val languagePerApp: Boolean = false,  // 1.3: each app gets back the language you last used in it (HeliBoard's idea; off by default)
     val appLanguages: String = "",        // "package=LANGUAGE|…", the newest first, at most APP_LANGUAGES_MAX
     val faceSetups: String = "",          // each controller's own: "descriptor=setup|descriptor=setup" (a few at most)
-    val buttonRemap: String = "",         // remapped shoulders and triggers, "button:job,..." (ButtonRemap.kt); empty = none
+    val buttonRemap: String = "",         // the old global mapping, "button:job,..." (ButtonRemap.kt); empty = none. Every controller starts from it
+    val jobMaps: String = "",             // 1.4: each controller's own job map: "descriptor=job:button,job:button|descriptor=" (JobMap.kt; a few at most)
     val testFullScreen: Boolean = true,  // Try your buttons shows the device across the whole screen
     val labBuzzStrength: Int = 1,         // test builds only: Light, Medium, Strong, Max (Emre: Medium)
     val labBuzzStyle: Int = 2,            // test builds only: Calibrated, Taps, Pulses, Rumble (Emre: Pulses or Rumble)
@@ -372,6 +373,20 @@ data class KeyboardSettings(
     val faceSetUp: Boolean get() = FaceSetup.parse(faceSetup) != null
     /** The remapped shoulders and triggers (parsed once per change; nothing moved when empty or odd). */
     val remap: ButtonRemap get() = ButtonRemap.cachedParse(buttonRemap)
+    /** Each controller's own saved job map text ("" = deliberately all on defaults). */
+    val jobMapByController: Map<String, String> get() = jobMaps.split("|").mapNotNull { e ->
+        val i = e.indexOf('='); if (i <= 0) null else e.substring(0, i) to e.substring(i + 1) }.toMap()
+    /** The job map for the controller with this lasting name: its own, or (none yet, or no name) the old global mapping. */
+    fun jobMapFor(controller: String?): JobMap {
+        val own = controller?.let { jobMapByController[it] } ?: return remap.jobMap
+        return JobMap.parse(own)
+    }
+    /** With [map] saved for [controller] (null: no lasting name, so it goes in the old global mapping, which every controller starts from). */
+    fun withJobMap(map: JobMap, controller: String?): KeyboardSettings {
+        if (controller == null) return copy(buttonRemap = ButtonRemap.of(map).save())
+        val mine = (jobMapByController - controller + (controller to map.save())).entries.toList().takeLast(MAX_CONTROLLERS)
+        return copy(jobMaps = mine.joinToString("|") { "${it.key}=${it.value}" })
+    }
     val faceByController: Map<String, FaceSetup> get() = faceSetups.split("|").mapNotNull { e ->
         val i = e.indexOf('='); if (i <= 0) null else FaceSetup.parse(e.substring(i + 1))?.let { e.substring(0, i) to it } }.toMap()
     /** With a new setup for [controller] (null: no lasting name): it becomes the one in use, and that controller's own. */
@@ -450,6 +465,7 @@ data class KeyboardSettings(
             .put(K_FACE_SETUP, faceSetup)
             .put(K_FACE_SETUPS, faceSetups)
             .put(K_BUTTON_REMAP, buttonRemap)
+            .put(K_JOB_MAPS, jobMaps)
             .put(K_LANG_PER_APP, languagePerApp)
             .put(K_VOICE_KEY, voiceKey)
             .put(K_FULL_HEIGHT, fullHeight)
@@ -537,6 +553,7 @@ data class KeyboardSettings(
         const val MAX_CONTROLLERS = 6          // each remembers its own button setup; the oldest goes after six
         private const val K_FACE_SETUPS = "face_setups"
         private const val K_BUTTON_REMAP = "button_remap"
+        private const val K_JOB_MAPS = "job_maps"
         private const val K_LANG_PER_APP = "language_per_app"
         private const val K_VOICE_KEY = "voice_key"
         private const val K_FULL_HEIGHT = "full_height"
@@ -692,6 +709,7 @@ data class KeyboardSettings(
                 faceSetup = p.str(K_FACE_SETUP) ?: d.faceSetup,
                 faceSetups = p.str(K_FACE_SETUPS) ?: d.faceSetups,
                 buttonRemap = p.str(K_BUTTON_REMAP) ?: d.buttonRemap,
+                jobMaps = p.str(K_JOB_MAPS) ?: d.jobMaps,
                 languagePerApp = p.bool(K_LANG_PER_APP, d.languagePerApp),
                 voiceKey = p.bool(K_VOICE_KEY, d.voiceKey),
                 fullHeight = p.bool(K_FULL_HEIGHT, d.fullHeight),

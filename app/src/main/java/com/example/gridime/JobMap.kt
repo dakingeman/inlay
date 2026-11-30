@@ -1,0 +1,140 @@
+package com.example.gridime
+
+import android.content.Context
+import android.view.KeyEvent
+
+/**
+ * The job map (1.4): which button does which job, for one controller. Built from the defaults ([Job.defaultButton]),
+ * the controller's button setup (FaceButtons turns a press into Type / Close / Delete / Space first, so a face
+ * code here already means "the button that does that job in your setup") and the controller's saved mapping.
+ *
+ * Screens and the keyboard ask two questions, and nothing else names a button:
+ * - [buttonFor]: which button does this job now (for badges and hints)?
+ * - [jobFor]: which job does this button do (for a press)?
+ *
+ * Rules, kept small and safe:
+ * - The twelve mappable jobs are always on exactly one of the twelve mappable buttons. [with] swaps, so nothing is lost.
+ * - The D-pad never moves (it keeps moving the highlight), so the keyboard can always be steered.
+ * - Immutable. Saved per controller (KeyboardSettings.jobMaps, up to MAX_CONTROLLERS); a controller with nothing of
+ *   its own starts from the old global mapping (KeyboardSettings.buttonRemap), which is never thrown away.
+ * - Modes ([forMode]) give the effective map for a mode. Two-stick is the only one that moves jobs so far.
+ *
+ * Nothing here touches Android beyond key-code constants.
+ */
+class JobMap private constructor(private val at: Map<Job, Int>) {
+
+    private val byButton: Map<Int, Job> = at.entries.associate { (job, button) -> button to job }
+
+    /** The button that does [job] now, or null when it has none (the two-stick halves outside two-stick). */
+    fun buttonFor(job: Job): Int? = at[job]
+
+    /** The job a press of [code] does, or null when the button has none. A remote's OK and Back are Type and Close. */
+    fun jobFor(code: Int): Job? = byButton[code] ?: when (code) {
+        KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> Job.MOVE_HIGHLIGHT
+        KeyEvent.KEYCODE_DPAD_CENTER -> Job.TYPE
+        KeyEvent.KEYCODE_BACK -> Job.CLOSE
+        else -> null
+    }
+
+    /** The buttons of a combination (held, then pressed): they follow the mapping. */
+    fun buttonsFor(combo: Combo): Pair<Int?, Int?> = at[combo.held] to at[combo.then]
+
+    /**
+     * The code the keyboard acts on for a press of [code]: the out-of-the-box code of the job it does now.
+     * Anything that isn't a mappable button (the D-pad, a remote's OK) comes back as it is.
+     */
+    fun role(code: Int): Int = byButton[code]?.role ?: code
+
+    /** True when every mappable job is on its own button (the keyboard then behaves exactly as before). */
+    val isDefault: Boolean get() = Job.MAPPABLE.all { at[it] == it.defaultButton }
+
+    /**
+     * [button] now does [job], and the button that did [job] takes over what [button] did (a swap).
+     * Anything that isn't a mappable job on a mappable button, or a button holding a fixed job, changes nothing.
+     */
+    fun with(job: Job, button: Int): JobMap {
+        if (!job.mappable || button !in BUTTONS) return this
+        val mine = at[job]?.takeIf { it in BUTTONS } ?: return this      // a job the mode put on the D-pad stays there
+        val before = byButton[button] ?: return this
+        if (before == job || !before.mappable) return this
+        return JobMap(at + (job to button) + (before to mine))
+    }
+
+    /** The effective map for [modes]. Two-stick lays out its preset on top of this map; the other modes change no jobs. */
+    fun forMode(modes: Modes): JobMap {
+        if (!modes.twoStick) return JobMap(at.filterKeys { it.mappable || it == Job.MOVE_HIGHLIGHT })
+        val preset = if (modes.preset == TwoStickPreset.BUMPERS) BUMPERS_PRESET else TRIGGERS_PRESET
+        val mine = at.filterKeys { it.mappable || it == Job.MOVE_HIGHLIGHT }
+        val taken = preset.values.toSet()
+        // Jobs the preset doesn't place keep their button, unless the preset needs it: those take the buttons left free.
+        val kept = mine.filterKeys { it !in preset }.filterValues { it !in taken }
+        val displaced = Job.MAPPABLE.filter { it !in preset && it !in kept }
+        val free = BUTTONS.filter { it !in taken && it !in kept.values }
+        val placed = displaced.zip(free).toMap()
+        return JobMap(mine + preset + placed + (Job.MOVE_HIGHLIGHT to DPAD))
+    }
+
+    /** The badge for the button that does the job [badge] means out of the box (the keyboard's hints follow the mapping). */
+    fun shownButton(badge: ControllerButton): ControllerButton {
+        val job = ButtonRemap.KEYS[badge]?.let { Job.ofRole(it) } ?: return badge
+        return at[job]?.let { ButtonRemap.BUTTON_OF[it] } ?: badge
+    }
+
+    /** "delete:102,symbols:97" (job id:button, moved jobs only, in the list's order; "" when nothing moved). */
+    fun save(): String = Job.MAPPABLE.filter { at[it] != it.defaultButton }.joinToString(",") { "${it.id}:${at.getValue(it)}" }
+
+    override fun equals(other: Any?) = other is JobMap && other.at == at
+    override fun hashCode() = at.hashCode()
+    override fun toString() = "JobMap(${save()})"
+
+    companion object {
+        /** The buttons that can be mapped (the same twelve as ButtonRemap), in the order Settings lists their jobs. */
+        val BUTTONS: List<Int> = Job.MAPPABLE.map { it.defaultButton!! }
+
+        /** The D-pad as a whole: where Move highlight lives. It never moves. */
+        const val DPAD = KeyEvent.KEYCODE_DPAD_UP
+
+        private fun defaults(): Map<Job, Int> = Job.MAPPABLE.associateWith { it.defaultButton!! } + (Job.MOVE_HIGHLIGHT to DPAD)
+
+        /** Every job on its own button. */
+        val DEFAULT = JobMap(defaults())
+
+        private const val L1 = KeyEvent.KEYCODE_BUTTON_L1; private const val R1 = KeyEvent.KEYCODE_BUTTON_R1
+        private const val L2 = KeyEvent.KEYCODE_BUTTON_L2; private const val R2 = KeyEvent.KEYCODE_BUTTON_R2
+        private const val L3 = KeyEvent.KEYCODE_BUTTON_THUMBL; private const val R3 = KeyEvent.KEYCODE_BUTTON_THUMBR
+        private const val A = KeyEvent.KEYCODE_BUTTON_A; private const val X = KeyEvent.KEYCODE_BUTTON_X
+        private const val Y = KeyEvent.KEYCODE_BUTTON_Y
+
+        // Face letters are the keyboard's own (post "Your buttons"): Y is the Space button, X the Delete button, A the Type button.
+        private val TRIGGERS_PRESET: Map<Job, Int> = mapOf(
+            Job.TYPE_LEFT_HALF to L2, Job.TYPE_RIGHT_HALF to R2, Job.DELETE to L1, Job.SPACE to R1,
+            Job.SHIFT to L3, Job.TAKE_SUGGESTION to R3, Job.SYMBOLS to Y,
+            Job.CURSOR_LEFT to KeyEvent.KEYCODE_DPAD_LEFT, Job.CURSOR_RIGHT to KeyEvent.KEYCODE_DPAD_RIGHT)
+        private val BUMPERS_PRESET: Map<Job, Int> = mapOf(
+            Job.TYPE_LEFT_HALF to L1, Job.TYPE_RIGHT_HALF to R1, Job.SYMBOLS to L2, Job.SHIFT to R2,
+            Job.DELETE to X, Job.SPACE to Y, Job.TYPE to A, Job.TAKE_SUGGESTION to R3,
+            Job.CURSOR_LEFT to KeyEvent.KEYCODE_DPAD_LEFT, Job.CURSOR_RIGHT to KeyEvent.KEYCODE_DPAD_RIGHT)
+
+        /** A map from [assign] (each mappable job to its button), or the default when it isn't a shuffle of the twelve buttons. */
+        fun of(assign: Map<Job, Int>): JobMap {
+            val valid = Job.MAPPABLE.all { assign[it] in BUTTONS } && Job.MAPPABLE.map { assign[it] }.toSet().size == Job.MAPPABLE.size
+            return if (valid) JobMap(defaults() + assign.filterKeys { it.mappable }) else DEFAULT
+        }
+
+        /** Reads [save]'s text. Anything odd (a made-up job, a duplicate, a button twice) reads as nothing moved. */
+        fun parse(s: String?): JobMap {
+            if (s.isNullOrBlank()) return DEFAULT
+            return runCatching {
+                val moved = s.split(",").associate { e ->
+                    val (id, code) = e.split(":"); (Job.ofId(id.trim())!!) to code.trim().toInt()
+                }
+                of(defaults() + moved)
+            }.getOrDefault(DEFAULT)
+        }
+
+        /** The map this controller uses: its own if it has one, otherwise the old global mapping (the starting point for everyone). */
+        fun current(settings: KeyboardSettings, descriptor: String?): JobMap = settings.jobMapFor(descriptor)
+
+        fun current(context: Context, descriptor: String?): JobMap = current(KeyboardSettings.load(context), descriptor)
+    }
+}
