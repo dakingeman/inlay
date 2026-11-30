@@ -1501,7 +1501,7 @@ class SettingsActivity : Activity() {
             },
             // Android 13 and newer draw an empty strip under keyboards (a hide arrow and a keyboard switcher)
             if (android.os.Build.VERSION.SDK_INT < FullHeight.FROM_SDK) null else ToggleRow(this, FullHeight.ROW,
-                "Hides Android's empty strip. Hold the settings key to switch keyboards", settings.fullHeight) {
+                FullHeight.hint("Hides Android's empty strip. Hold the settings key to switch keyboards"), settings.fullHeight) {
                 update(settings.copy(fullHeight = it))
             },
             ChoiceRow(this, "TV mode", "Floating keyboard, big text. Auto on TVs",
