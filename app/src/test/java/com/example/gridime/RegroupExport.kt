@@ -23,7 +23,7 @@ import java.time.Duration
 
 /**
  * Pictures of the Settings regroup, drawn by the app (mock-up material, not a check: its name ends in Export).
- * Writes to /home/claude/renders/regroup when that folder exists: the six tabs at the Odin 2 Portal's real size
+ * Writes to /home/claude/renders/regroup2 when that folder exists: the six tabs at the Odin 2 Portal's real size
  * (w835dp-h469dp-land-368dpi, default theme, a handheld with sticks, Xbox icons), the Buttons tab waiting for a
  * button and with Delete moved to LB, with PlayStation icons, and on a vertical handheld.
  */
@@ -33,7 +33,7 @@ import java.time.Duration
 class RegroupExport {
     private val context get() = RuntimeEnvironment.getApplication()
     private fun idle(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
-    private val out = File("/home/claude/renders/regroup")
+    private val out = File("/home/claude/renders/regroup2")
     private val L1 = KeyEvent.KEYCODE_BUTTON_L1
 
     @After fun reset() { ButtonRoles.descriptorOf = null; ButtonRoles.nameFor = null; ButtonRoles.setForCheck(false); JobHints.resetForCheck() }
@@ -79,18 +79,33 @@ class RegroupExport {
 
     @Test fun export() {
         assumeTrue(out.exists())
-        // the six tabs, as a handheld with sticks and Xbox icons
+        // the six tabs, as a handheld with sticks and Xbox icons, one language, the Dark theme: the quiet rows show
         pad("Xbox Wireless Controller")
-        var a = open(base)
+        var a = open(base.copy(language2 = null))
         for ((i, t) in listOf("Controller", "Buttons", "Look", "Typing", "Sound & haptics", "Help").withIndex()) {
             tab(a, t); rows(a).first().requestFocusFromTouch(); idle(500); shot(a, "${i + 1}-${t.substringBefore(" ").lowercase()}")
         }
-        // the Buttons tab, lower down: the combinations and the last row
+        // the Buttons tab: the top (the jobs first), the combinations, and the bottom (setup and reset)
         tab(a, "Buttons")
         scrollTo(a, "Capital letter"); shot(a, "2b-buttons-combinations")
-        scrollTo(a, ButtonRemap.RESET_ROW); shot(a, "2c-buttons-reset-quiet")
+        scrollTo(a, ButtonRemap.RESET_ROW); shot(a, "2c-buttons-bottom-setup-and-reset")
+        // Look, with the quiet See-through row in view and focused; then the same row after A (it goes to Theme)
+        tab(a, "Look"); scrollTo(a, "See-through"); shot(a, "3b-look-see-through-quiet")
+        scrollTo(a, "Strength"); shot(a, "3c-look-custom-colour-quiet")
+        scrollTo(a, "Split"); shot(a, "3d-look-split")
+        // Typing, with "Remember each app's language" quiet
+        tab(a, "Typing"); scrollTo(a, "Remember each app's language"); shot(a, "4b-typing-language-quiet")
+        // Help, with the new Search settings row
+        tab(a, "Help"); scrollTo(a, "Search settings"); shot(a, "6b-help-search-settings")
+        // Find, showing the answer to "transparent keyboard"
+        tab(a, "Look"); rows(a).first().requestFocusFromTouch(); idle(300)
+        a.openFindForCheck(); idle(1200)
+        val type = SettingsActivity::class.java.getDeclaredMethod("findType", String::class.java, Boolean::class.javaPrimitiveType).apply { isAccessible = true }
+        type.invoke(a, "transparent keyboard", false); idle(600); shot(a, "7-find-transparent-keyboard")
+        type.invoke(a, "nintendo", false); idle(600); shot(a, "7b-find-nintendo")
+        a.closeFindForCheck(); idle(600)
         // a job waiting for its button
-        scrollTo(a, "Delete")
+        tab(a, "Buttons"); scrollTo(a, "Delete")
         views(a.window.decorView, ButtonMapRow::class.java).first { it.job == Job.DELETE.defaultButton }.performClick(); idle(400)
         shot(a, "2d-buttons-waiting")
         press(a, KeyEvent.KEYCODE_DPAD_DOWN, wait = 400)              // the D-pad cancels
@@ -102,10 +117,10 @@ class RegroupExport {
         scrollTo(a, "Delete"); shot(a, "2e-buttons-delete-on-lb")
         scrollTo(a, ButtonRemap.RESET_ROW); shot(a, "2f-buttons-delete-on-lb-reset")
         a.finish(); idle(200)
-        // PlayStation icons
-        JobHints.resetForCheck(); pad("DualSense Wireless Controller")
-        a = open(base.copy(buttonStyle = ButtonStyle.PLAYSTATION))
-        tab(a, "Buttons"); scrollTo(a, "Delete"); shot(a, "2g-buttons-playstation")
+        // the Controller tab on a vertical handheld without sticks: the stick rows stay, quiet
+        JobHints.resetForCheck(); pad("Retroid Pocket Classic")
+        a = open(base.copy(picture = PictureChoice.VERTICAL, verticalSticks = false))
+        tab(a, "Controller"); scrollTo(a, "Stick speed"); shot(a, "1b-controller-vertical-no-sticks")
         a.finish(); idle(200)
     }
 
@@ -113,8 +128,8 @@ class RegroupExport {
         assumeTrue(out.exists())
         pad("Retroid Pocket Classic")
         val a = open(base.copy(picture = PictureChoice.VERTICAL, verticalSticks = false, buttonStyle = ButtonStyle.SWITCH))
-        tab(a, "Buttons"); rows(a).first().requestFocusFromTouch(); idle(500); shot(a, "2h-buttons-vertical")
-        scrollTo(a, "Close"); shot(a, "2i-buttons-vertical-lower")
+        tab(a, "Buttons"); rows(a).first().requestFocusFromTouch(); idle(500); shot(a, "8-buttons-vertical-top")
+        scrollTo(a, ButtonRemap.RESET_ROW); shot(a, "8b-buttons-vertical-bottom")
         a.finish(); idle(200)
     }
 }
