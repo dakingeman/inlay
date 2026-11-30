@@ -22,7 +22,7 @@ Every change to Inlay goes through this list before it's released, so a new feat
 ## 3. Inside the app: everyone can find it
 
 - [ ] **Settings:** a row on the right page, with a plain one-line description that shows the buttons as badges, like `{R3}`.
-- [ ] **Button guide** (Settings): every new button or combo is listed, and hidden when its setting is off.
+- [ ] **Buttons tab** (Settings): every new job is a row, every new combination is listed, and hidden when its setting is off.
 - [ ] **Keyboard hints:** if it's an RT combo or a select-mode action, check the tips on the keyboard (RT tips, space-bar chips).
 - [ ] **Tour:** if it's a core control, add it to the right page. Check the page on a 1080p landscape screen: every row must show without scrolling (the words shrink a step if needed, but keep pages short).
 - [ ] **What's new** (`WhatsNew.kt` + `TutorialActivity`): for an update with something new, bump `WhatsNew.VERSION` and write 1 to 3 highlight pages, each acted out by the keyboard. Fix-only updates leave it alone, so nobody is shown a screen for nothing. Every demo needs a still moment for when Android's "Remove animations" is on. Every demo that plays in a loop shows the **loop bar** under the device picture: give `every(…)` the length of its runs (worked out before they play, so the bar fills at one even pace), or use `runSteps`, which adds up its steps for you. Only the welcome page's endless device showcase goes without. `ConsistencyTest.everyLoopingDemoShowsTheLoopBar` and `loopBarRunsAreExact` check it, and `StageFitsTest` checks that the picture, the loop bar and the keyboard show in full on every screen size.

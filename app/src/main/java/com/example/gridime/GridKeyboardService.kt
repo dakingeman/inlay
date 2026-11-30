@@ -109,7 +109,7 @@ class GridKeyboardService : InputMethodService(), KeyGridView.Listener {
     // D-pad (hat) and left stick
     private val stick = StickDirection()
 
-    // Right stick: moves the text cursor (Settings → Device → Controls)
+    // Right stick: moves the text cursor (Settings → Controller → Sticks and D-pad)
     private val rightStick = StickDirection()
     private var rightAxes: IntArray? = null           // which two axes this controller uses for it
     private var rightAxesDevice = -1

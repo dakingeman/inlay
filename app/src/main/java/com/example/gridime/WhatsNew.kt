@@ -9,7 +9,7 @@ import android.os.SystemClock
  * It opens by itself the first time Settings opens after an update (never on the keyboard,
  * so it never interrupts typing). New users get the tour instead, which also counts as having
  * seen this. Updates with only fixes leave [VERSION] alone, so no screen appears for them.
- * It can be opened again from About → What's new.
+ * It can be opened again from Help → What's new.
  *
  * The pages themselves live in [TutorialActivity] (same layout, same badges, same acted-out
  * demos as the tour), so the two always look and behave alike.

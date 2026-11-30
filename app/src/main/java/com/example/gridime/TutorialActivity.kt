@@ -36,7 +36,7 @@ import kotlin.math.roundToInt
  *
  * Controller: A or Right = next, B or Left = back, Start = skip the tour (or close What's new).
  * Up / down scroll the words if a page is ever taller than the screen.
- * Opened automatically the first time Settings opens, and from About → Replay the tour.
+ * Opened automatically the first time Settings opens, and from Help → Replay the tour.
  */
 class TutorialActivity : Activity(), KeyGridView.Listener {
 
@@ -218,14 +218,14 @@ class TutorialActivity : Activity(), KeyGridView.Listener {
         // Each page has its own designed close-up of the feature (WhatsNewShowcase), not a typing demo (Emre, 7 Nov)
         listOfNotNull(
             Page("A new welcome tour",
-                "Learn every button by typing a few game names, one small step at a time. Replay it any time in Settings\u00A0\u2192 About.",
+                "Learn every button by typing a few game names, one small step at a time. Replay it any time in Settings\u00A0\u2192 Help.",
                 emptyList(), Demo.MORE, For.CONTROLLER, scene = WhatsNewShowcase.Scene.TOUR),
             Page("Split keyboard",
                 "Two halves at the sides of the screen, so you still see the app you're typing into. Turn it on in Settings\u00A0\u2192 Look." +
                     if (SplitRoom.splitPossible(this, settings.language)) "" else " It needs a wide screen held sideways.",
                 emptyList(), Demo.MORE, For.CONTROLLER, scene = WhatsNewShowcase.Scene.SPLIT),
             Page("Show Inlay your buttons",
-                "Press your four face buttons once, then choose which one selects and which goes back. Works with any controller. Settings\u00A0\u2192 Device.",
+                "Press your four face buttons once, then choose which one selects and which goes back. Works with any controller. Settings\u00A0\u2192 Buttons.",
                 emptyList(), Demo.MORE, For.CONTROLLER, scene = WhatsNewShowcase.Scene.BUTTONS),
             Page("Quick symbols",
                 "Hold ${JobHints.n(Job.SYMBOLS)} and press ${JobHints.n(Job.TYPE)} on a symbol to type just that one, then let go to get back to your letters. Hold ${JobHints.n(Job.TYPE)} on a symbol for related ones, like \u20AC\u00A0\u2192 \$\u00A0\u00A3\u00A0\u00A5.",
@@ -241,7 +241,7 @@ class TutorialActivity : Activity(), KeyGridView.Listener {
             // A remote's What's new is this one page, so it stands on its own: never "And a few more" (Emre, 8 Nov).
             // WhatsNewSenseTest holds every audience's set to that.
             Page("Four small upgrades",
-                "Find any setting from the top of Settings, hold OK on the full stop for punctuation, keep each app's language, and back up your settings in Settings\u00A0\u2192 About.",
+                "Find any setting from the top of Settings, hold OK on the full stop for punctuation, keep each app's language, and back up your settings in Settings\u00A0\u2192 Help.",
                 emptyList(), Demo.MORE, For.REMOTE, scene = WhatsNewShowcase.Scene.MORE_REMOTE)
         )
     }
@@ -293,8 +293,8 @@ class TutorialActivity : Activity(), KeyGridView.Listener {
                     "Select everything" to JobHints.t(Job.SELECT_TEXT, 2)),
                 Demo.EDIT, For.CONTROLLER),
             Page("Make it yours",
-                if (remote) "Themes, sound packs, languages and a number row are all in Settings. About replays this tour."
-                else "A few more things, for when you want them. Settings → About replays this tour.",
+                if (remote) "Themes, sound packs, languages and a number row are all in Settings. Help replays this tour."
+                else "A few more things, for when you want them. Settings → Help replays this tour.",
                 if (remote) emptyList() else listOfNotNull(
                     if (controls.sticks) "${Job.KEYBOARD_SIZE.label} · Normal, Large, Largest" to JobHints.t(Job.KEYBOARD_SIZE) else null,
                     Combo.NEXT_LANGUAGE.label to "hold ${JobHints.t(Combo.NEXT_LANGUAGE)}",
@@ -2933,7 +2933,7 @@ class TutorialActivity : Activity(), KeyGridView.Listener {
         val again = toReview()
         title.text = if (learnt.isEmpty() || again.isEmpty()) "You're all set" else "Nicely done"
         body.text = when {
-            remote || learnt.isEmpty() -> "That's everything. Settings → About replays this tour."
+            remote || learnt.isEmpty() -> "That's everything. Settings → Help replays this tour."
             again.isEmpty() -> "Every turn, first time. Hold $rtName any time to see what the keys do."
             else -> "Worth another go: ${again.joinToString(", ") { it.title.replaceFirstChar { c -> c.lowercase() } }}."
         }

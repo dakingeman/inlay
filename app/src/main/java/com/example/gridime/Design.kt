@@ -122,7 +122,7 @@ object Design {
     /** A held D-pad: one move, this pause, then a move every [DPAD_REPEAT_MS] (the keyboard and Find share it). */
     const val DPAD_REPEAT_DELAY_MS = 230L
     const val DPAD_REPEAT_MS = 80L
-    /** D-pad speed (Settings → Device → Controls), Slowest to Fastest; Medium is the pace above (1.3, a held D-pad). */
+    /** D-pad speed (Settings → Controller → Sticks and D-pad), Slowest to Fastest; Medium is the pace above (1.3, a held D-pad). */
     val DPAD_REPEAT_DELAYS_MS = longArrayOf(380L, 300L, DPAD_REPEAT_DELAY_MS, 180L, 140L)
     val DPAD_REPEATS_MS = longArrayOf(140L, 105L, DPAD_REPEAT_MS, 62L, 48L)
     fun dpadDelay(speed: Int) = DPAD_REPEAT_DELAYS_MS[speed.coerceIn(0, DPAD_REPEAT_DELAYS_MS.lastIndex)]

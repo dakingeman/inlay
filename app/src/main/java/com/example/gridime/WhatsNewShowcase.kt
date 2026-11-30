@@ -366,7 +366,7 @@ class WhatsNewShowcase(context: Context, private val accent: Int, private val bu
                     val done = ((t - 1.6f) / 0.5f).coerceIn(0f, 1f)
                     tick(c, fx + 41f, fy + 27f, 10f, accent, done)
                     label(c, "Backed up", fx + 50f, fy + 27f, 12f, Contrast.accentText(accent, PANEL), done, font = SettingsStyle.medium)
-                    label(c, "Back up your settings", l, b.bottom - 18f, 14f, Color.WHITE, font = SettingsStyle.medium)
+                    label(c, "Back up settings", l, b.bottom - 18f, 14f, Color.WHITE, font = SettingsStyle.medium)
                 }
                 4 -> {   // Hold the full stop: its punctuation opens, the highlight steps to the question mark
                     // one highlight at a time, as on the keyboard: the full stop, then its first relative, then the question mark

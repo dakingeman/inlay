@@ -71,7 +71,7 @@ const FEATURES={
     content:()=>`<img class="abs shot m" src="renders/screen-buttons.png" style="left:260px;top:240px;width:1080px">`},
   symbols:{layout:'stage',textY:140,title:'Quick symbols',body:'Hold LT, press A on a symbol and let go: you\u2019re back on your letters. Hold A on a symbol for its relatives, like \u20ac for $ \u00a3 \u00a5.',
     pic:'pic-symbols',screen:{kb:'renders/kb-symbols.png',kbAspect:1920/534,field:{before:'conker: live '}}},
-  controls:{layout:'top',title:'Every button has a job',body:'Settings \u2192 Button guide shows the same list, in your controller\u2019s icons.',
+  controls:{layout:'top',title:'Every button has a job',body:'Settings \u2192 Buttons shows the same list, in your controller\u2019s icons.',
     content:()=>badgeRows([['{A}','Type the highlighted key'],['{X}','Delete \u00b7 hold to speed up'],['{Y}','Space'],['{R2}','Shift \u00b7 tap twice for caps lock'],['{L2}','Symbols and numbers'],['{START}','Enter \u00b7 Search \u00b7 Go'],['{B}','Close the keyboard'],['hold {A}','Accents \u00b7 hold, then choose'],['{R3}','Take the first suggested word'],['{L3}','Keyboard size']],96,240,'Typing',null)
       +badgeRows([['{L1} {R1}','Move the text cursor'],['{R3} left or right','Move the cursor, faster the further'],['{R2} + {L1} {R1}','Jump a whole word'],['{SELECT}','Select text'],['{SELECTx2}','Select everything'],['{R2} + {A}','One capital letter'],['{R2} + {Y}','Accent the last letter'],['{R2} + {X}','Undo'],['{R2} + {L2}','Switch language']],700,240,'Editing and more',null)},
 };
