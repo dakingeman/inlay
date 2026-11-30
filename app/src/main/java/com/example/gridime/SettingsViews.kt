@@ -196,6 +196,9 @@ abstract class SettingRow(
         }
     }
 
+    /** A row with nothing to do right now: its name steps back to the hint's grey (still readable, never faded). */
+    protected fun quietTitle() { titleView.setTextColor(SettingsStyle.textSecondary) }
+
     /** Changes the row's words in place (for rows that change state, like "Cleared · Undo"). */
     protected fun setTexts(title: String, subtitle: String) {
         titleView.text = title
@@ -618,18 +621,25 @@ class SwatchRow(
     }
 }
 
-/** Does something when pressed. */
+/**
+ * Does something when pressed. With [enabled] off the row stays, quiet, and does nothing (Reset this controller when
+ * nothing has moved): it keeps its place, so the page never shifts.
+ */
 class ActionRow(
     context: Context,
     title: String,
     subtitle: String?,
+    private val enabled: Boolean = true,
     private val onPress: () -> Unit
 ) : SettingRow(context, title, subtitle) {
     init {
-        setControl(ChevronView(context))
+        if (enabled) setControl(ChevronView(context)) else quietTitle()
     }
 
+    override val interactive get() = enabled
+
     override fun activate() {
+        if (!enabled) return
         sounds?.confirm()
         onPress()
     }

@@ -117,9 +117,9 @@ object DevicePicture {
         DeviceKind.REMOTE -> "Remote"
     }
 
-    /** One line for the Device tab: what Automatic chose and why, or that you chose. */
+    /** One line for the Controller tab: what Automatic chose and why, or that you chose. */
     fun why(context: Context, choice: PictureChoice): String =
-        if (choice != PictureChoice.AUTO) "You picked ${choice.label}. Automatic goes by your controller and screen"
+        if (choice != PictureChoice.AUTO) "You picked ${choice.label}. Automatic detects it"
         else detect(context).let { (kind, reason) -> "Automatic picked ${label(kind)}: $reason" }
 
     /**

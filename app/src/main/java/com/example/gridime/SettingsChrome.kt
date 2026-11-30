@@ -95,6 +95,29 @@ class SectionHeader(context: Context, title: String) : TextView(context) {
     }
 }
 
+/**
+ * A page's own title, for a page that is about one thing in hand ("Buttons for AYN Odin 2"), with one quiet line of
+ * gist under it. Starts where the row titles start, like the section labels.
+ */
+class PageHeader(context: Context, title: String, note: String) : LinearLayout(context) {
+    private val name = TextView(context)
+    private val line = TextView(context)
+
+    init {
+        val dp = resources.displayMetrics.density
+        orientation = VERTICAL
+        setPadding(((Design.CARD_INSET + Design.SPACE_L) * dp).roundToInt(), (Design.SPACE_L * dp).roundToInt(), ((Design.CARD_INSET + Design.SPACE_L) * dp).roundToInt(), 0)
+        name.apply { text = title; textSize = Design.TYPE_TITLE; typeface = SettingsStyle.medium; setTextColor(SettingsStyle.textPrimary) }
+        line.apply { text = note; textSize = Design.TYPE_CAPTION; setTextColor(SettingsStyle.textSecondary); setLineSpacing(0f, Design.LINE_CAPTION) }
+        addView(name, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+        addView(line, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { topMargin = (Design.SPACE_XS * dp).roundToInt() })
+    }
+
+    /** The title as drawn (checks read it). */
+    val title: String get() = name.text.toString()
+    fun rename(title: String) { name.text = title }
+}
+
 /** A rounded card that groups related rows, with hairlines between them. */
 class SettingsCard(context: Context) : LinearLayout(context) {
     private val dp = resources.displayMetrics.density

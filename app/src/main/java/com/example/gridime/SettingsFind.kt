@@ -27,7 +27,7 @@ object SettingsFind {
      * The everyday words for a row, by its name as written (before any " · " detail). Keep them few and real: words someone would type when
      * looking for that thing. A row renamed here without its words is caught by SettingsFindTest.
      */
-    val WORDS: Map<String, String> = ButtonRemap.FIND_WORDS + mapOf(
+    private val EVERYDAY: Map<String, String> = mapOf(
         "What you're holding" to "device picture handheld controller gamepad remote vertical",
         "Button icons" to "xbox playstation nintendo switch symbols badges labels",
         "Your buttons" to "swap a b x y nintendo layout swapped wrong button retroid thor reversed opposite confirm select close back which button types right bottom typing button set up setup",
@@ -69,11 +69,28 @@ object SettingsFind {
         "Switch keyboard" to "change keyboard gboard",
         "Replay the tour" to "tutorial help how to onboarding",
         "Get updates automatically" to "obtainium update updates",
-        // The Button guide's rows are named by their job (Jobs.kt); the old everyday words still find them
+        // The Buttons tab's rows are named by their job (Jobs.kt, one name each); the old everyday words still find them
         Job.TAKE_SUGGESTION.label to "r3 word suggestion pick stick first suggested word ${Job.TAKE_SUGGESTION.alsoCalled}".trim(),
-        "${Job.CURSOR_LEFT.label} and right" to "move text cursor caret arrows lb rb",
+        Job.CURSOR_LEFT.label to "move text cursor caret arrows lb cursor left and right",
+        Job.CURSOR_RIGHT.label to "move text cursor caret arrows rb cursor left and right",
         Job.CLOSE.label to "hide dismiss close the keyboard",
         Job.DELETE.label to "backspace erase ${Job.DELETE.alsoCalled}".trim(),
+        "Quick symbol" to "symbols hold press a key one symbol",
+        "Back up settings" to "backup back up your settings export save file",
+        "Restore from backup" to "restore from a backup import load file",
+    )
+
+    /** Everyday words by row name: the settings' own, and the Buttons tab's jobs (ButtonRemap.FIND_WORDS). A name two rows share gets both lists. */
+    val WORDS: Map<String, String> = (EVERYDAY.keys + ButtonRemap.FIND_WORDS.keys).associateWith { name ->
+        listOfNotNull(EVERYDAY[name], ButtonRemap.FIND_WORDS[name]).joinToString(" ")
+    }
+
+    /** What Settings used to call its tabs and groups: Find still goes by those names (they count like the group's own name). */
+    private val OLD_PLACES: Map<String, String> = mapOf(
+        "Controller" to "device", "Buttons" to "button guide button mapping", "Help" to "about",
+        "Sticks and D-pad" to "controls", "Size and layout" to "keys", "Style" to "letters", "Writing help" to "help while typing",
+        "Setup" to "your buttons", "Combinations" to "button guide combos combinations", "Your controller" to "your device",
+        "Voice typing" to "languages", "Your settings" to "setup and help backup", "About Inlay" to "inlay updates",
     )
 
     /** Splits text into lower-case words, ignoring punctuation. */
@@ -123,10 +140,13 @@ object SettingsFind {
     fun search(entries: List<Entry>, query: String, max: Int = 4): List<Entry> {
         val q = words(query).filter { it !in FILLER }.ifEmpty { words(query) }
         if (q.isEmpty()) return POPULAR.mapNotNull { p -> entries.firstOrNull { it.title.substringBefore(" · ") == p } }.take(max)
+        // A job on the Buttons tab can share its name with the setting itself (Keyboard size): on a tie, the setting comes first
+        val shared = entries.groupingBy { it.title.substringBefore(" · ") }.eachCount().filterValues { it > 1 }.keys
         return entries.mapNotNull { e ->
             // A name's detail after " · " ("Close the keyboard · leave select mode or the clipboard") counts like a hint
             val name = e.title.substringBefore(" · ")
-            val title = words(name); val extra = words(WORDS[name] ?: ""); val rest = words(e.title.removePrefix(name) + " " + e.text + " " + e.where)
+            val title = words(name); val extra = words(WORDS[name] ?: "")
+            val rest = words(e.title.removePrefix(name) + " " + e.text + " " + e.where + " " + e.where.split(" › ").joinToString(" ") { OLD_PLACES[it] ?: "" })
             var score = 0
             for (w in q) {
                 score += when {
@@ -140,7 +160,9 @@ object SettingsFind {
             }
             if (name in POPULAR) score += 1                 // on a tie, the one people look for most
             e to score
-        }.sortedWith(compareByDescending<Pair<Entry, Int>> { it.second }.thenBy { it.first.page }.thenBy { it.first.row })
+        }.sortedWith(compareByDescending<Pair<Entry, Int>> { it.second }
+            .thenBy { (e, _) -> if (e.where.startsWith("Buttons") && e.title.substringBefore(" · ") in shared) 1 else 0 }
+            .thenBy { it.first.page }.thenBy { it.first.row })
             .map { it.first }.distinctBy { it.title + it.where }.take(max)
     }
 }

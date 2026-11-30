@@ -45,7 +45,7 @@ object FaceButtons {
  * cache, then its job in a four-entry list. A controller without its own setup uses the last one made.
  */
 object ButtonRoles {
-    /** The Settings row (Device tab). */
+    /** The Settings row (Buttons tab). */
     const val ROW = "Your buttons"
 
     /** The setup in use now (the last controller pressed): what the badges, the picture and Konami follow. */
@@ -84,6 +84,20 @@ object ButtonRoles {
 
     /** For a check: stands in for Android's list of controllers. */
     internal var descriptorOf: ((Int) -> String?)? = null
+
+    /** The name the controller with this lasting name gives itself ("Xbox Wireless Controller"), or null when it isn't known. */
+    fun nameOf(descriptor: String?): String? {
+        if (descriptor == null) return null
+        nameFor?.let { return it(descriptor) }
+        return runCatching {
+            android.view.InputDevice.getDeviceIds().asSequence().mapNotNull { id ->
+                android.view.InputDevice.getDevice(id)?.takeIf { it.descriptor == descriptor }?.name
+            }.firstOrNull()
+        }.getOrNull()?.trim()?.takeIf { it.isNotEmpty() }
+    }
+
+    /** For a check: stands in for Android's list of controllers' names. */
+    internal var nameFor: ((String) -> String?)? = null
 
     /** True when this controller hasn't been set up but another one has (Settings offers it once). */
     fun isNewController(deviceId: Int): Boolean {
