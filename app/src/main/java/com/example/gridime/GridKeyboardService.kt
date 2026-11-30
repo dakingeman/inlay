@@ -204,6 +204,7 @@ class GridKeyboardService : InputMethodService(), KeyGridView.Listener {
         // behind it. Every other theme paints its own solid background, so nothing changes there.
         window.window?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
         return KeyGridView(this).also { view ->
+            hintsFor = -1
             view.followsRemap = true                    // the real keyboard's hints show the mapped buttons
             view.listener = this
             view.feedback = feedback
@@ -871,30 +872,44 @@ class GridKeyboardService : InputMethodService(), KeyGridView.Listener {
     // =====================================================================
     // Face buttons are turned into their positions as they arrive (FaceButtons); what isn't ours goes on
     // to the app exactly as the device sent it.
-    // Button mapping (ButtonRemap) comes after that: a press does the function its button is mapped to.
+    // The job map (JobMap) comes after that: a press does the job its button has on the controller that sent it.
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         val code = FaceButtons.code(keyCode, event.deviceId)
-        if (isMovedTrigger(code) && gridView != null && isInputViewShown) {
+        if (isMovedTrigger(code, event.deviceId) && gridView != null && isInputViewShown) {
             if (event.repeatCount > 0 || !movedTrigger(code, true)) return true
         }
-        return keyDown(roleOf(code), event, keyCode)
+        return keyDown(roleOf(code, event.deviceId), event, keyCode)
     }
 
     override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
         val code = FaceButtons.code(keyCode, event.deviceId)
-        if (isMovedTrigger(code) && gridView != null && isInputViewShown && !movedTrigger(code, false)) return true
-        return keyUp(roleOf(code), event, keyCode)
+        if (isMovedTrigger(code, event.deviceId) && gridView != null && isInputViewShown && !movedTrigger(code, false)) return true
+        return keyUp(roleOf(code, event.deviceId), event, keyCode)
     }
 
-    /** The function a press does after mapping (ButtonRemap); anything that can't be mapped comes back as it is. */
-    private fun roleOf(code: Int): Int = settings.remap.role(code)
+    // Each controller has its own job map. One lookup per controller, kept until the settings change.
+    private var mapsOf: KeyboardSettings? = null
+    private val jobMaps = HashMap<Int, JobMap>()
+    private fun jobMapFor(deviceId: Int): JobMap {
+        if (mapsOf !== settings) { jobMaps.clear(); mapsOf = settings }
+        return jobMaps.getOrPut(deviceId) { settings.jobMapFor(ButtonRoles.descriptor(deviceId)) }.also {
+            if (deviceId != hintsFor) { hintsFor = deviceId; gridView?.showController(ButtonRoles.descriptor(deviceId)) }   // the hints follow the pad in use
+        }
+    }
+    private var hintsFor = -1
+
+    /** The code of the job a press does after mapping (JobMap.role); anything that can't be mapped comes back as it is. */
+    private fun roleOf(code: Int, deviceId: Int): Int = jobMapFor(deviceId).role(code)
 
     /** A trigger mapped to another function (a trigger keeping its own goes the old way, untouched). */
-    private fun isMovedTrigger(code: Int) =
-        (code == KeyEvent.KEYCODE_BUTTON_L2 || code == KeyEvent.KEYCODE_BUTTON_R2) && roleOf(code) != code
+    private fun isMovedTrigger(code: Int, deviceId: Int) =
+        (code == KeyEvent.KEYCODE_BUTTON_L2 || code == KeyEvent.KEYCODE_BUTTON_R2) && roleOf(code, deviceId) != code
+
+    /** The controller whose joystick signal is being read (a trigger pulled as an axis has no key event of its own). */
+    private var motionDeviceId = -1
 
     // Many controllers send a trigger twice, as a button and as an axis. LT and RT's own jobs already take one and
-    // ignore the other; a trigger doing another function (Backspace, say) must too, or it would delete twice.
+    // ignore the other; a trigger doing another function (Delete, say) must too, or it would delete twice.
     private val movedTriggersDown = mutableSetOf<Int>()
     private val movedTriggerUpAt = HashMap<Int, Long>()
 
@@ -911,7 +926,8 @@ class GridKeyboardService : InputMethodService(), KeyGridView.Listener {
 
     /** A trigger pulled or let go (joystick signal): its own job as before, or the function it's mapped to. */
     private fun triggerRole(button: Int, down: Boolean) {
-        if (!isMovedTrigger(button)) {
+        val deviceId = motionDeviceId
+        if (!isMovedTrigger(button, deviceId)) {
             if (button == KeyEvent.KEYCODE_BUTTON_L2) { if (down) onL2() else ltUp() }
             else { if (down) r2Down() else r2Up() }
             return
@@ -919,7 +935,7 @@ class GridKeyboardService : InputMethodService(), KeyGridView.Listener {
         if (!movedTrigger(button, down)) return
         val now = SystemClock.uptimeMillis()
         val event = KeyEvent(now, now, if (down) KeyEvent.ACTION_DOWN else KeyEvent.ACTION_UP, button, 0)
-        if (down) keyDown(roleOf(button), event, button) else keyUp(roleOf(button), event, button)
+        if (down) keyDown(roleOf(button, deviceId), event, button) else keyUp(roleOf(button, deviceId), event, button)
     }
 
     private fun keyDown(keyCode: Int, event: KeyEvent, rawCode: Int): Boolean {
@@ -1134,6 +1150,7 @@ class GridKeyboardService : InputMethodService(), KeyGridView.Listener {
     override fun onGenericMotionEvent(event: MotionEvent): Boolean {
         if (gridView == null || !isInputViewShown) return false
         if (!event.isFromSource(InputDevice.SOURCE_JOYSTICK)) return false
+        motionDeviceId = event.deviceId
         if (event.action == MotionEvent.ACTION_MOVE) {
             // Android bundles joystick samples into one event per screen frame. A quick D-pad or trigger tap can
             // start and end inside one bundle, so every sample is read in order, not just the last one: otherwise

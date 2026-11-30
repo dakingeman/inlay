@@ -121,8 +121,23 @@ class KeyGridView(context: Context) : View(context) {
     private var chipEdge = Contrast.withAlpha(Color.WHITE, Design.ALPHA_FAINT_STRONG)
 
     private val badges = BadgePainter(dp)
-    /** The real keyboard sets this: its hint badges then show the buttons Button mapping put each job on (ButtonRemap). */
+    /** The real keyboard sets this: its hint badges then show the buttons the job map put each job on (JobMap). */
     var followsRemap = false
+    /** The controller in use (its lasting name): the hints follow its own job map. Null: the old global mapping. */
+    private var shownController: String? = null
+
+    private fun followJobMap(s: KeyboardSettings) {
+        val map = s.jobMapFor(shownController)
+        badges.shownAs = map.takeIf { followsRemap && !it.isDefault }?.let { m -> { b: ControllerButton -> m.shownButton(b) } } ?: { it }
+    }
+
+    /** A different controller is being used: its mapping's buttons show in the hints. */
+    fun showController(descriptor: String?) {
+        if (descriptor == shownController) return
+        shownController = descriptor
+        followJobMap(settings)
+        invalidate()
+    }
 
     /** The tool strip: word suggestions take the place of Cut / Copy / Paste while a word is being typed. */
     /** The microphone comes from the settings alone, so every keyboard drawn (the real one, Settings' preview, the tour)
@@ -136,7 +151,7 @@ class KeyGridView(context: Context) : View(context) {
 
     fun applySettings(s: KeyboardSettings) {
         ButtonRoles.apply(s)
-        badges.shownAs = s.remap.takeIf { followsRemap && !it.isIdentity }?.let { r -> { b: ControllerButton -> r.shownButton(b) } } ?: { it }
+        followJobMap(s)
         toolStyle = s.toolStyle
         val layoutChanged = s.layout != settings.layout || s.language != settings.language || s.smartKeys != settings.smartKeys ||
             s.selectAllButton != settings.selectAllButton || s.numberRow != settings.numberRow || s.split != settings.split

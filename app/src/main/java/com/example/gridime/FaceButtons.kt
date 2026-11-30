@@ -74,7 +74,12 @@ object ButtonRoles {
 
     /** A controller's lasting name (the same after a restart), or null for none. */
     fun descriptor(deviceId: Int): String? =
-        if (deviceId <= 0) null else runCatching { android.view.InputDevice.getDevice(deviceId)?.descriptor }.getOrNull()
+        if (deviceId <= 0) null else (descriptorOf ?: ::systemDescriptor)(deviceId)
+
+    private fun systemDescriptor(deviceId: Int): String? = runCatching { android.view.InputDevice.getDevice(deviceId)?.descriptor }.getOrNull()
+
+    /** For a check: stands in for Android's list of controllers. */
+    internal var descriptorOf: ((Int) -> String?)? = null
 
     /** True when this controller hasn't been set up but another one has (Settings offers it once). */
     fun isNewController(deviceId: Int): Boolean {
