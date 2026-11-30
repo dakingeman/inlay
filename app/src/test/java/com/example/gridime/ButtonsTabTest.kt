@@ -75,7 +75,8 @@ class ButtonsTabTest {
     @Test fun theTwelveJobsAreInFourShortGroupsEachOnce() {
         val a = open(base.copy(picture = PictureChoice.HANDHELD))
         val g = groups(a)
-        assertEquals("the jobs come first, then the combinations, then the setup", listOf("Writing", "Capitals and symbols", "Moving and selecting", "Keyboard", "Combinations"), g.take(5).map { it.first })
+        assertEquals("the jobs come first, then Lean keys, then the combinations, then the setup", listOf("Writing", "Capitals and symbols", "Moving and selecting", "Keyboard", "Expert", "Combinations"), g.take(6).map { it.first })
+        assertEquals("Lean keys sits after the job groups and before Combinations", listOf("Lean keys"), g[4].second)
         assertEquals(listOf("Type", "Space", "Delete", "Enter", "Take suggestion"), g[0].second)
         assertEquals(listOf("Shift", "Symbols"), g[1].second)
         assertEquals(listOf("Cursor left", "Cursor right", "Select text"), g[2].second)
@@ -172,7 +173,8 @@ class ButtonsTabTest {
     @Test fun aRemoteKeepsItsGuideAndHasNoJobsToMove() {
         val a = open(base.copy(picture = PictureChoice.REMOTE))
         val g = groups(a)
-        assertEquals(listOf("Setup", "TV remote"), g.map { it.first })
+        assertEquals(listOf("Setup", "TV remote", "Expert"), g.map { it.first })
+        assertEquals("on a remote Lean keys is a quiet row", listOf("Lean keys"), g.last().second)
         assertEquals(listOf("Try your buttons"), g[0].second)
         assertTrue(views(content(a), ButtonMapRow::class.java).isEmpty())
         assertTrue("no header about a controller's buttons", views(content(a), PageHeader::class.java).isEmpty())
