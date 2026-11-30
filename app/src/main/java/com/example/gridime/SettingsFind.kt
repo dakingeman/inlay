@@ -44,6 +44,7 @@ object SettingsFind {
         "Key layout" to "grid classic stagger qwerty",
         "Number row" to "numbers digits 1234 above letters top",
         "Split" to "split halves two windows thumbs",
+        "Lean keys" to "hide keys fewer keys smaller keyboard shrink minimal expert space delete shift enter symbols",
         "Key shape" to "round square corners",
         "Highlight style" to "cursor outline solid glow lift",
         "Highlight motion" to "animation glide instant fluid speed",

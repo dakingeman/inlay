@@ -1483,6 +1483,61 @@ class UndoActionRow(
     }
 }
 
+/**
+ * A mode switch you can take back at once (Lean keys): turning it on does it straight away, and the row itself says so
+ * ("Lean keys on") with A to undo. No pop-up and no "Are you sure?": the smallest part Settings already has for this,
+ * the note an [UndoActionRow] shows after it acts (its title, its line and the A Undo badge), in a switch row.
+ */
+class ModeSwitchRow(
+    context: Context,
+    private val title: String,
+    private val subtitle: String,
+    on: Boolean,
+    private val onNote: String,
+    private val onNoteLine: String,
+    private val onChange: (Boolean) -> Unit
+) : SettingRow(context, title, subtitle) {
+
+    private val switch = SwitchView(context, on)
+    private var noting = false
+
+    init { setControl(switch) }
+
+    /** For the checks and pictures: the note is showing. */
+    val noteShowing get() = noting
+    val isOn get() = switch.isOn
+
+    private fun showNote() {
+        noting = true
+        setTexts(onNote, onNoteLine)
+        setControl(BadgeLineView(context, listOf(HintPart.Badge(ControllerButton.A), HintPart.Text("Undo")),
+            buttonStyle, Design.TYPE_ROW, SettingsStyle.accent, badgeScale = Design.BADGE_INLINE))
+    }
+
+    private fun showSwitch() {
+        noting = false
+        setTexts(title, subtitle)
+        setControl(switch)
+    }
+
+    private fun turn(on: Boolean) {
+        if (on == switch.isOn && !noting) return
+        switch.set(on)
+        if (on) { sounds?.on(); showNote() } else { sounds?.off(); showSwitch() }
+        onChange(on)
+    }
+
+    /** Left and right are On and Off; Right on the note keeps it on, Left takes it back. */
+    override fun step(dir: Int): Boolean {
+        if (noting && dir > 0) return true
+        turn(dir > 0)
+        return true
+    }
+
+    /** A turns it on; while the note shows, A is Undo. */
+    override fun activate() = turn(!switch.isOn)
+}
+
 /** A pill button filled with the current accent; follows colour changes live. */
 class AccentButton(context: Context) : TextView(context) {
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)

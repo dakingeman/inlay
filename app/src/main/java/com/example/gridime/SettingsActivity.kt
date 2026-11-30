@@ -1887,7 +1887,7 @@ class SettingsActivity : Activity() {
             listOf("In the page", "Full screen"), if (settings.testFullScreen) 1 else 0, onActivate = { startButtonTest() }) {
             update(settings.copy(testFullScreen = it == 1))
         }
-        if (c.remote) return listOf(Section("Setup", listOf(tryRow)), Section("TV remote", remoteGuide()))
+        if (c.remote) return listOf(Section("Setup", listOf(tryRow)), Section("TV remote", remoteGuide()), Section("Expert", listOf(leanKeysRow(c))))
         val map = JobHints.map
         fun job(j: Job) = ButtonMapRow(this, j.defaultButton!!, map.buttonFor(j) ?: j.defaultButton) { row -> startMapping(row) }
         val g = typingGuide()
@@ -1896,6 +1896,8 @@ class SettingsActivity : Activity() {
             Section("Capitals and symbols", listOf(Job.SHIFT, Job.SYMBOLS).map(::job)),
             Section("Moving and selecting", listOf(Job.CURSOR_LEFT, Job.CURSOR_RIGHT, Job.SELECT_TEXT).map(::job)),
             Section("Keyboard", listOf(Job.CLOSE, Job.KEYBOARD_SIZE).map(::job)),
+            // Lean keys: an expert mode, always here, never on by default (a remote gets a quiet row that says why)
+            Section("Expert", listOf(leanKeysRow(c))),
             Section("Combinations", g.combos),
             Section("Right stick", g.sticks),
             // Last: the jobs come first, setting up and starting over come after them (Reset is quiet when nothing has moved)
@@ -1908,6 +1910,19 @@ class SettingsActivity : Activity() {
                     endMapping(); if (!JobHints.map.isDefault) update(settings.withJobMap(JobMap.DEFAULT, JobHints.controller))
                 }))
         )
+    }
+
+    /**
+     * Lean keys (1.4, expert): leaves off the keyboard the keys whose job a button already does. Always in Settings, with
+     * its caution in the hint; on a TV remote (no buttons to take the jobs) it is a quiet row that says why. Turning it on
+     * shrinks the keyboard here at once (update() redraws the preview) and the row says so, with Undo.
+     */
+    private fun leanKeysRow(c: Controls): SettingRow {
+        val hint = "Hides keys your buttons already do"
+        if (!ModeTable.allowed(Modes(leanKeys = true), if (c.remote) InputKind.REMOTE else InputKind.PAD))
+            return locked("Lean keys", hint, "Needs a controller with buttons", null)
+        return ModeSwitchRow(this, "Lean keys", hint, settings.leanKeys,
+            onNote = "Lean keys on", onNoteLine = "The keyboard is smaller now") { update(settings.copy(leanKeys = it)) }
     }
 
     /** "Buttons for AYN Odin 2": the controller in hand, by the name it gives itself, or "your controller". */
