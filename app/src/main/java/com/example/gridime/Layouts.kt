@@ -240,6 +240,15 @@ object Layouts {
     /** A lean page: its rows, and whether it folded into three rows (false: it keeps four, every one a full key tall). */
     class LeanPage(val rows: List<List<Key>>, val folded: Boolean)
 
+    /**
+     * How a web address or email box fits its "/" or "@", ".com" and "." into three rows (1.4, round 3; the owner picks one
+     * and the other goes). Internal and test-only until then: nothing in Settings switches it.
+     *  - KEYS_IN_ROW: row 3 is [/ or @] z x c v b n m [.com] [.]; ".com" and "." take one column each where Delete's two were.
+     *  - HOLD_FULL_STOP: row 3 is [/ or @] z x c v b n m [ . wide ]; no ".com" key, hold A on "." for ".com", the endings and the punctuation.
+     */
+    enum class LeanWeb { KEYS_IN_ROW, HOLD_FULL_STOP }
+    @JvmField @Volatile var leanWeb = LeanWeb.KEYS_IN_ROW
+
     /** What a gap left by a hidden key is called: a GAP key that the highlight never lands on, unlike an empty word slot. */
     const val LEAN_GAP = "lean"
     private fun leanGap(weight: Float) = Key(KeyType.GAP, LEAN_GAP, weight)
@@ -249,14 +258,15 @@ object Layouts {
      * exact place in the grid: a hidden key becomes a gap of the same width, so the rows are never stretched.
      * What is left of the bottom row (the comma and full stop; in a web or email box also "/" or "@" and ".com"):
      * - [fold] true and it fits: it moves into the free ends of row 3, next to the letters (the first key fills the
-     *   end Shift had, the rest fill the end Delete had), so the page has three rows. [symbols]: that page's row 3 has
-     *   no free end on the left, so only the full stop moves in (hold A on it for the comma).
+     *   end Shift had, the rest fill the end Delete had), so the page has three rows. A web or email box's ".com" and "."
+     *   share the end Delete had, one column each (Classic: ".com" a column, the full stop the half left), or ".com" goes and the full stop alone fills it ([leanWeb]).
+     *   [symbols]: that page's row 3 has no free end on the left, so only the full stop moves in (hold A on it for the comma).
      * - otherwise it stays a fourth row, a full key tall like every other row (never a slim one), centred. A key that
      *   isn't a character (the space bar, when it has no button) keeps the bottom row where it is, with gaps where
      *   the hidden keys were.
      * [column] is one grid column in units (a language with 11 columns has narrower keys than 10).
      */
-    fun lean(rows: List<List<Key>>, hidden: Set<KeyType>, column: Float = 1f, fold: Boolean = true, symbols: Boolean = false): LeanPage {
+    fun lean(rows: List<List<Key>>, hidden: Set<KeyType>, column: Float = 1f, fold: Boolean = true, symbols: Boolean = false, endingMin: Float = 0f): LeanPage {
         if (hidden.isEmpty() || rows.size != 4) return LeanPage(rows, false)
         fun strip(row: List<Key>) = row.map { if (it.type in hidden) leanGap(it.weight) else it }
         val top = rows.take(3).map(::strip)
@@ -268,7 +278,7 @@ object Layouts {
         if (left.any { it.type != KeyType.CHAR }) return LeanPage(top + listOf(strip(bottom)), false)
         // What is left of the bottom row, at one column per key (a key of 1 is a column wide, .com is two)
         val keys = left.map { it.copy(weight = it.weight * column) }
-        if (fold) folded(top[2], keys, symbols)?.let { third -> return LeanPage(top.take(2) + listOf(third), true) }
+        if (fold) folded(top[2], keys, symbols, endingMin)?.let { third -> return LeanPage(top.take(2) + listOf(third), true) }
         val width = keys.sumOf { it.weight.toDouble() }.toFloat()
         val pad = (UNITS - width) / 2f
         return LeanPage(top + listOf(listOf(leanGap(pad)) + keys + leanGap(pad)), false)
@@ -279,20 +289,36 @@ object Layouts {
      * right, each taking the whole free end. Null if they don't fit. [symbols]: no free end on the left, so the full
      * stop alone goes in the one on the right.
      */
-    private fun folded(third: List<Key>, left: List<Key>, symbols: Boolean): List<Key>? {
+    private fun folded(third: List<Key>, left: List<Key>, symbols: Boolean, endingMin: Float = 0f): List<Key>? {
         val trail = third.last().takeIf { it.isLeanGap && third.size > 1 } ?: return null
         val lead = third.first().takeIf { it.isLeanGap }
         val middle = third.subList(if (lead != null) 1 else 0, third.size - 1)
-        val first: Key?; val rest: List<Key>
+        val first: Key?; var rest: List<Key>
         if (lead != null) { first = left.first(); rest = left.drop(1) }
         else if (symbols) { first = null; rest = left.filter { it.label == "." } }
         else return null
+        // A web or email box: ".com" and "." share the end Delete had, one half each (a column each in Grid), or ".com" goes
+        val com = rest.firstOrNull { it.label == WEB_ENDING }
+        if (com != null && rest.size == 2 && leanWeb == LeanWeb.KEYS_IN_ROW) {
+            if (first != null && first.weight > lead!!.weight + SPLIT_EPS) return null
+            // one column each; where the end is only 1.5 columns (Classic) ".com" keeps its whole column and the full stop the half left.
+            // [endingMin]: the width ".com" needs to be read at the smallest text size (a phone at Largest); when it can't have that and leave
+            // the full stop half a column, the key goes and the full stop holds the endings instead (never a clipped word, never a fourth row)
+            val dot = rest.last(); val ending = maxOf(trail.weight / 2f, dot.weight, endingMin)
+            if (ending <= trail.weight - dot.weight / 2f + SPLIT_EPS)
+                return (if (first != null) listOf(first.copy(weight = lead!!.weight)) else emptyList()) + middle +
+                    listOf(com.copy(weight = ending), dot.copy(weight = trail.weight - ending))
+        }
+        if (com != null) rest = rest - com
         val restWidth = rest.sumOf { it.weight.toDouble() }.toFloat()
         if ((first != null && first.weight > lead!!.weight + SPLIT_EPS) || restWidth > trail.weight + SPLIT_EPS) return null
         val end = if (rest.isEmpty()) listOf(leanGap(trail.weight))
             else rest.dropLast(1) + rest.last().copy(weight = rest.last().weight + trail.weight - restWidth)
         return (if (first != null) listOf(first.copy(weight = lead!!.weight)) else emptyList()) + middle + end
     }
+
+    /** The web ending key of a web or email box's bottom row. */
+    const val WEB_ENDING = ".com"
 
     private fun shift(weight: Float) = Key(KeyType.SHIFT, weight = weight, hint = ControllerButton.R2)
     private fun delete(weight: Float) = Key(KeyType.DELETE, weight = weight, hint = ControllerButton.X)

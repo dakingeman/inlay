@@ -24,10 +24,12 @@ import kotlin.math.abs
  *    address, email, number, phone), language, layout, Split on or off, size level and number row is shorter than the
  *    normal keyboard's key on that same page of that same screen (the tool strip and the number row are measured
  *    against their own normal rows); the keyboard is never taller than the normal one (bar 2 % where a short screen gives the saved row to bigger keys); one box keeps one height
- *    across all its pages; and what the box needs is there: a web or email box and the number pad keep four rows.
+ *    across all its pages; and what the box needs is there: a web or email box folds to three rows like a plain one (both ways the
+ *    owner is choosing between, "keys in the row" and "hold the full stop"), the number pad keeps four.
  *  - FIT: every key sits inside the view and clear of its neighbours, every label's ink stays inside its own key
  *    and clear of other labels, and every label reads at 4.5 : 1 against its key. Badges are drawn in Xbox,
  *    PlayStation and Nintendo styles.
+ * (A web or email box is run once for each way it folds; every other box is the same either way and is run once.)
  * One test per screen format (each is a few seconds' work, so the cloud's time limit is never near).
  */
 @RunWith(RobolectricTestRunner::class)
@@ -95,6 +97,14 @@ class LeanKeySizeTest {
         }
     }
 
+    /** Each way a web box can fold, and the boxes that run for it (the others look the same either way, so they run once). */
+    private val variants = Layouts.LeanWeb.values().toList()
+    private fun runs(variant: Layouts.LeanWeb, field: FieldKind) = variant == variants.first() || field == FieldKind.URL || field == FieldKind.EMAIL
+    private inline fun <T> withVariant(variant: Layouts.LeanWeb, body: () -> T): T {
+        val was = Layouts.leanWeb; Layouts.leanWeb = variant
+        try { return body() } finally { Layouts.leanWeb = was }
+    }
+
     private fun settings(split: Boolean, level: Int, layout: KeyLayout, lang: Language, numberRow: Boolean, lean: Boolean, style: ButtonStyle = ButtonStyle.XBOX,
                          sticks: Boolean = false) =
         base.copy(split = split, sizeLevel = level, layout = layout, language1 = lang, numberRow = numberRow, leanKeys = lean, buttonStyle = style,
@@ -105,9 +115,9 @@ class LeanKeySizeTest {
     private fun size(tv: Boolean = false, sticks: Boolean = false) {
         val problems = mutableListOf<String>(); var combos = 0; var pagesSeen = 0
         var worstRatio = 99f; var rowsSeen = mutableMapOf<String, Int>()
-        for (field in fields) for (lang in Language.values()) for (layout in KeyLayout.values()) for (split in listOf(false, true)) for (level in 0..2)
-            for (numberRow in listOf(false, true)) {
-                val tag = "$field/${lang.name}/$layout/${if (split) "split" else "whole"}/size$level${if (numberRow) "/numrow" else ""}"
+        for (variant in variants) for (field in fields) if (runs(variant, field)) for (lang in Language.values()) for (layout in KeyLayout.values()) for (split in listOf(false, true)) for (level in 0..2)
+            for (numberRow in listOf(false, true)) withVariant(variant) {
+                val tag = "$variant/$field/${lang.name}/$layout/${if (split) "split" else "whole"}/size$level${if (numberRow) "/numrow" else ""}"
                 val normal = mutableMapOf<String, Heights>()
                 val nv = make(settings(split, level, layout, lang, numberRow, false, sticks = sticks), field, tv)
                 walk(nv, field) { page, h -> normal[page] = h }
@@ -130,7 +140,13 @@ class LeanKeySizeTest {
                 val dp = context.resources.displayMetrics.density
                 val saved = normal.getValue(pages(field).first()).keyboard - boxHeight
                 val kind = when { field == FieldKind.URL || field == FieldKind.EMAIL -> "web"; numeric(field) -> "pad"; else -> "text" }
-                if ((kind == "web" || kind == "pad") && saved != 0) problems += "$tag: a $kind box should keep its four rows but saved $saved px"
+                if (kind == "pad" && saved != 0) problems += "$tag: a $kind box should keep its four rows but saved $saved px"
+                // a web box folds to three rows just as a plain box does: the same height as the plain box on this screen and size
+                // (on a TV at Largest the screen's share caps both, so neither saves anything there)
+                if (kind == "web") {
+                    val plainHeight = make(settings(split, level, layout, lang, numberRow, true, sticks = sticks), FieldKind.TEXT, tv).height
+                    if (boxHeight != plainHeight) problems += "$tag: a web box is $boxHeight px tall, a plain box $plainHeight px"
+                }
                 rowsSeen.merge("$kind saved>0", if (saved > 0) 1 else 0) { a, b -> a + b }
                 rowsSeen.merge("$kind total", 1) { a, b -> a + b }
             }
@@ -189,22 +205,29 @@ class LeanKeySizeTest {
 
     private fun fit(tv: Boolean = false, sticks: Boolean = false) {
         val problems = mutableListOf<String>(); val stats = IntArray(1); var views = 0
-        val cases = mutableListOf<Triple<KeyboardSettings, FieldKind, String>>()
-        // the usual run: every box, three languages (10, 11 and 12 columns), both layouts, Split, the smallest and largest size, Xbox badges
-        for (field in fields) for (lang in listOf(Language.ENGLISH, Language.GERMAN, Language.RUSSIAN)) for (layout in KeyLayout.values())
-            for (split in listOf(false, true)) for (level in listOf(0, 2))
-                cases += Triple(settings(split, level, layout, lang, level == 2, true, sticks = sticks), field, "$field/${lang.name}/$layout/${if (split) "split" else "whole"}/size$level")
-        // badges in the other two styles
-        for (style in listOf(ButtonStyle.PLAYSTATION, ButtonStyle.SWITCH)) for (field in fields) for (split in listOf(false, true))
-            cases += Triple(settings(split, 0, KeyLayout.GRID, Language.ENGLISH, false, true, style, sticks), field, "$field/$style/${if (split) "split" else "whole"}")
-        for ((s, field, tag) in cases) {
-            val v = make(s, field, tv); views++
-            for (page in pages(field)) {
+        class Case(val s: KeyboardSettings, val field: FieldKind, val tag: String, val variant: Layouts.LeanWeb)
+        val cases = mutableListOf<Case>()
+        for (variant in variants) {
+            // the usual run: every box, three languages (10, 11 and 12 columns), both layouts, Split, the smallest and largest size, Xbox badges
+            for (field in fields) if (runs(variant, field)) for (lang in listOf(Language.ENGLISH, Language.GERMAN, Language.RUSSIAN)) for (layout in KeyLayout.values())
+                for (split in listOf(false, true)) for (level in listOf(0, 2))
+                    cases += Case(settings(split, level, layout, lang, level == 2, true, sticks = sticks), field, "$variant/$field/${lang.name}/$layout/${if (split) "split" else "whole"}/size$level", variant)
+            // badges in the other two styles
+            for (style in listOf(ButtonStyle.PLAYSTATION, ButtonStyle.SWITCH)) for (field in fields) if (runs(variant, field)) for (split in listOf(false, true))
+                cases += Case(settings(split, 0, KeyLayout.GRID, Language.ENGLISH, false, true, style, sticks), field, "$variant/$field/$style/${if (split) "split" else "whole"}", variant)
+        }
+        val noEndingKey = sortedSetOf<String>()
+        for (c in cases) withVariant(c.variant) {
+            val v = make(c.s, c.field, tv); views++
+            // "keys in the row": where the screen and size leave ".com" no key it can be read on, the full stop holds the endings instead
+            if (c.variant == Layouts.LeanWeb.KEYS_IN_ROW && (c.field == FieldKind.URL || c.field == FieldKind.EMAIL) && v.keysForTest().none { it.first == "CHAR:.com" })
+                noEndingKey += "${c.s.language1.name}/${c.s.layout}/size${c.s.sizeLevel}"
+            for (page in pages(c.field)) {
                 if (page != "pad") goTo(v, page)
-                fits(v, "$tag/$page", problems, stats)
+                fits(v, "${c.tag}/$page", problems, stats)
             }
         }
-        println("LeanKeySizeTest FIT: $views boxes, ${stats[0]} labels checked; ${problems.size} problems")
+        println("LeanKeySizeTest FIT: $views boxes, ${stats[0]} labels checked; ${problems.size} problems; web boxes with no .com key (full stop holds the endings): ${noEndingKey.ifEmpty { listOf("none") }}")
         problems.take(25).forEach { println("PROBLEM $it") }
         assertTrue("${problems.size} problems:\n" + problems.take(25).joinToString("\n"), problems.isEmpty())
     }

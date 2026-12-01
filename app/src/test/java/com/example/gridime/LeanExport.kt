@@ -20,7 +20,7 @@ import java.time.Duration
 
 /**
  * Pictures of Lean keys (Three rows), drawn by the real keyboard (mock-up material, not a check: its name ends in
- * Export). Writes to /home/claude/renders/lean2 when that folder exists. The keyboard sits at the bottom of a
+ * Export). Writes to /home/claude/renders/lean3 when that folder exists (round 3: the web address and email boxes in both ways of folding to three rows). The keyboard sits at the bottom of a
  * stand-in app screen with a text box (typed text, the highlight on one key), at the Odin 2 Portal's real size: a plain
  * text box, a web address box, an email box, the number and phone pads, the symbols page, the clipboard, the endings
  * tray, Split with a web box, and the plain-text keyboard on every screen format (the parts of the contact sheet).
@@ -31,7 +31,7 @@ import java.time.Duration
 class LeanExport {
     private val context get() = RuntimeEnvironment.getApplication()
     private fun idle(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
-    private val out = File("/home/claude/renders/lean2")
+    private val out = File("/home/claude/renders/lean3")
 
     private val base get() = KeyboardSettings(tutorialDone = true, whatsNewSeen = WhatsNew.VERSION, showPreview = false,
         buttonStyle = ButtonStyle.XBOX, picture = PictureChoice.HANDHELD)
@@ -102,25 +102,29 @@ class LeanExport {
         assumeTrue(out.exists()); appShot(File(out, "$name.png"), s, field, typed, label, title, focus, act = act)
     }
 
+    /** Draws [body] with a web box folding the given way (the switch is put back afterwards). */
+    private fun with(variant: Layouts.LeanWeb, body: () -> Unit) {
+        val was = Layouts.leanWeb; Layouts.leanWeb = variant
+        try { body() } finally { Layouts.leanWeb = was }
+    }
+
     @Test fun odin() {
         assumeTrue(out.exists())
-        shot("01-odin-lean-plain-text", lean, typed = "Chrono Trigger", label = "Game", focus = "g")
-        shot("02-odin-lean-web-address", lean, FieldKind.URL, "retroarch.com", "Address", "Browser", focus = ".com")
-        shot("03-odin-lean-email", lean, FieldKind.EMAIL, "ness@earthbound.com", "Email", "Sign in", focus = "@")
-        shot("04-odin-lean-number-pad", lean, FieldKind.NUMBER, "64", "Level", "Save slot", focus = "5")
-        shot("05-odin-lean-phone-pad", lean, FieldKind.PHONE, "+43 1 5550123", "Phone", "Contact", focus = "#")
-        shot("06-odin-lean-symbols", lean, typed = "Zelda & Link (N64)", label = "Game", focus = "&") { it.toggleLayer() }
-        shot("07-odin-lean-split-web-address", lean.copy(split = true), FieldKind.URL, "retroarch.com", "Address", "Browser", focus = ".com")
-        shot("08-odin-lean-split-plain-text", lean.copy(split = true), typed = "Chrono Trigger", focus = "g")
-        shot("09-odin-lean-clipboard", lean, typed = "Chrono Trigger", focus = "g") { it.toggleClips() }
-        shot("10-odin-lean-endings-tray", lean, FieldKind.URL, "retroarch.com", "Address", "Browser", focus = ".com") { it.pressA(); idle(900) }
-        shot("11-odin-lean-symbols-comma-tray", lean, typed = "Zelda & Link (N64)", focus = ".") { it.toggleLayer(); walk(it, "."); it.pressA(); idle(900) }
-        shot("12-odin-lean-text-with-number-row", lean.copy(numberRow = true), typed = "Chrono Trigger", focus = "g")
-        shot("13-odin-lean-web-address-with-number-row", lean.copy(numberRow = true), FieldKind.URL, "retroarch.com", "Address", "Browser", focus = ".com")
-        // for comparing: the normal keyboard in the same boxes
-        shot("20-odin-normal-plain-text", base, typed = "Chrono Trigger", focus = "g")
-        shot("21-odin-normal-web-address", base, FieldKind.URL, "retroarch.com", "Address", "Browser", focus = ".com")
-        shot("22-odin-normal-number-pad", base, FieldKind.NUMBER, "64", "Level", "Save slot", focus = "5")
+        val a = Layouts.LeanWeb.KEYS_IN_ROW; val b = Layouts.LeanWeb.HOLD_FULL_STOP
+        // W-A "Keys in the row": [/ or @] z..m [.com] [.]
+        with(a) {
+            shot("01-wa-web-address", lean, FieldKind.URL, "retroarch.com", "Address", "Browser", focus = ".com")
+            shot("02-wa-email", lean, FieldKind.EMAIL, "link@hyrule.net", "Email", "Sign in", focus = "@")
+            shot("03-wa-endings-tray-open", lean, FieldKind.URL, "retroarch.com", "Address", "Browser", focus = ".com") { it.pressA(); idle(900) }
+            shot("07-wa-web-address-split", lean.copy(split = true), FieldKind.URL, "retroarch.com", "Address", "Browser", focus = ".com")
+        }
+        // W-B "Hold the full stop": [/ or @] z..m [ . wide ]
+        with(b) {
+            shot("04-wb-web-address", lean, FieldKind.URL, "retroarch.com", "Address", "Browser", focus = ".")
+            shot("05-wb-email", lean, FieldKind.EMAIL, "link@hyrule.net", "Email", "Sign in", focus = "@")
+            shot("06-wb-full-stop-tray-open", lean, FieldKind.URL, "retroarch.com", "Address", "Browser", focus = ".") { it.pressA(); idle(900) }
+            shot("08-wb-web-address-split", lean.copy(split = true), FieldKind.URL, "retroarch.com", "Address", "Browser", focus = ".")
+        }
     }
 
     // ---- the contact sheet: the plain-text Lean keyboard on every screen format (a part each; tools/lean2_sheet.py joins them) ----------

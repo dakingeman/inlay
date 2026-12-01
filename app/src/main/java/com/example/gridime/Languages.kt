@@ -151,6 +151,12 @@ object Accents {
         else -> listOf(".net", ".org", ".io", ".eu")
     }
 
+    /**
+     * Lean keys, "hold the full stop" (a web or email box with no .com key): the full stop first (it is what is typed),
+     * then the endings (.com first), then the punctuation the full stop holds everywhere else, the full stop left out.
+     */
+    fun webStop(language: Language): List<String> = listOf(".") + domains(language) + punctuation('.')!!.drop(1)
+
     /** What [c] becomes on the next press, or null when it has no accented forms. */
     fun next(c: Char, language: Language): String? {
         val upper = c.isUpperCase()

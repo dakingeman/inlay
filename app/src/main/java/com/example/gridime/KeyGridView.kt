@@ -163,6 +163,22 @@ class KeyGridView(context: Context) : View(context) {
     // Lean keys: how many rows of full keys this box's pages have (3 when every page folds, else 4; null: not lean).
     // Every page of the box keeps it, so the keyboard never jumps; a key is never shorter than a normal one.
     private var leanRows: Int? = null
+    /** Lean keys, web boxes: the width (in units) a one-column ".com" key needs to read at the smallest text size on this screen and size (0 until laid out). */
+    private var leanEndingMin = 0f
+
+    /**
+     * What a ".com" key needs to be read at [Design.TYPE_MIN]: its word, a little clear each side. Worked out for the right-hand
+     * window in Split (the other window's keys are never narrower), in units of the keyboard's width.
+     */
+    private fun endingMinUnits(): Float {
+        if (width <= 0 || !settings.leanKeys) return 0f
+        val p = Paint(textPaint).apply { textSize = u(Design.TYPE_MIN) }
+        applyFont(p, 400 + settings.letterWeight * 25)
+        val stroke = if (customFont == null) settings.letterWeight * 0.1f * dp * scale else 0f
+        val needPx = p.measureText(Layouts.WEB_ENDING) + stroke + 2 * u(LABEL_SIDE_DP) + gap
+        val unitPx = if (splitOn) splitUnit else contentWidth() / Layouts.UNITS
+        return if (unitPx > 0f) needPx / unitPx else 0f
+    }
 
     /** The keys Lean keys leaves off now: those whose job a button of the controller in hand does right now. */
     private fun leanHidden(): Set<KeyType> {
@@ -173,9 +189,10 @@ class KeyGridView(context: Context) : View(context) {
 
     /**
      * Builds the letters and symbols pages for the settings, field and map now. True when the keyboard's height changed.
-     * Lean keys: when the keys left over fit the free ends of row 3 on every page of this box, the box has three rows;
-     * a box that can't fold (a web address or email box with its "/" or "@" and ".com", the number pad, a layout or
-     * a remap that keeps Shift or Delete) keeps four rows of normal keys instead of squeezing the keys.
+     * Lean keys: when the keys left over fit the free ends of row 3 on every page of this box, the box has three rows
+     * (a web address or email box too: its "/" or "@" and ".com" and "." fit there, see [Layouts.leanWeb]);
+     * a box that can't fold (the number pad, a layout or a remap that keeps Shift or Delete) keeps four rows of normal
+     * keys instead of squeezing the keys.
      */
     private fun buildPages(): Boolean {
         val before = leanRows
@@ -187,8 +204,9 @@ class KeyGridView(context: Context) : View(context) {
             letterRows = letters; symbolRows = symbols; leanRows = null
         } else {
             val column = Layouts.UNITS / settings.language.columns
+            leanEndingMin = endingMinUnits()
             val three = !numeric && Layouts.lean(letters, hidden, column).folded && Layouts.lean(symbols, hidden, symbols = true).folded
-            Layouts.lean(letters, hidden, column, fold = three).let { letterRows = it.rows }
+            Layouts.lean(letters, hidden, column, fold = three, endingMin = leanEndingMin).let { letterRows = it.rows }
             Layouts.lean(symbols, hidden, fold = three, symbols = true).let { symbolRows = it.rows }
             leanRows = if (three) 3 else 4
         }
@@ -481,7 +499,8 @@ class KeyGridView(context: Context) : View(context) {
      *    Back cancels.
      *  - Any other button types what's showing, then does its usual job (the service handles that).
      */
-    private class AccentState(val list: List<String>, val keyRect: RectF, val wide: Boolean = false) {
+    /** [weights]: a tray of mixed cells (the full stop's, in a Lean web box) gives each cell its share of the width: a web ending two shares, a mark one. */
+    private class AccentState(val list: List<String>, val keyRect: RectF, val wide: Boolean = false, val weights: List<Float>? = null) {
         var progress = 0f          // 0..1: first half fades the strip out, second half fades the accents in
         var open = false
         var index = 0
@@ -517,7 +536,10 @@ class KeyGridView(context: Context) : View(context) {
         // ".com" in web and email boxes: its endings, each in a cell two columns wide
         val wide = typed == ".com"
         if (typed.length != 1 && !wide) return
+        // Lean keys, "hold the full stop": a web or email box without a .com key opens its endings, then the marks, from the full stop
+        val webDot = typed == "." && layer == Layer.LETTERS && holdsWebEndings()
         val list = when {
+            webDot -> Accents.webStop(settings.language)
             wide -> Accents.domains(settings.language)
             layer == Layer.LETTERS -> Accents.variants(typed[0], settings.language) ?: Accents.punctuation(typed[0])   // . → , ? ! …
             // € → $ £ ¥, - → – —, …; and, when Lean keys has no room for the comma on this page, the full stop offers it
@@ -525,8 +547,14 @@ class KeyGridView(context: Context) : View(context) {
                 ?: if (symbolRows.none { row -> row.any { it.label == "," } }) Accents.punctuation(typed[0]) else null
             else -> null
         } ?: return
-        accents = AccentState(list, keyRect(selRow, rows[selRow], selCol), wide)
+        accents = AccentState(list, keyRect(selRow, rows[selRow], selCol), wide, if (webDot) list.map { if (it.length > 1) 2f else 1f } else null)
         postDelayed(accentHold, ACCENT_HOLD_START_MS)
+    }
+
+    /** A web address or email box whose letters page has no ".com" key (Lean keys, "hold the full stop"): its full stop holds the endings. */
+    private fun holdsWebEndings(): Boolean {
+        val kind = if (settings.smartKeys) field else FieldKind.TEXT
+        return settings.leanKeys && (kind == FieldKind.URL || kind == FieldKind.EMAIL) && letterRows.none { row -> row.any { it.label == Layouts.WEB_ENDING } }
     }
 
     /** A released. */
@@ -679,9 +707,18 @@ class KeyGridView(context: Context) : View(context) {
             splitKeysLeft(right) to splitHalf * splitUnit
         } else contentLeft() to contentWidth()
         // ...and when a letter has more accents than a window has columns, the cells share the window's width
+        val colW = if (splitOn) splitUnit * Layouts.UNITS / settings.language.columns else contentWidth() / settings.language.columns
+        val weights = a.weights
+        if (weights != null) {
+            // mixed cells: a share each, a column to a share unless that would run past the window
+            val unit = min(colW, span / weights.sum())
+            val start = (a.keyRect.centerX() - weights[0] * unit - weights[1] * unit / 2f).coerceIn(from, max(from, from + span - weights.sum() * unit))
+            val before = weights.take(i).sum() * unit
+            val top = rowTop(0) + (1f - easeOut.getInterpolation(accentAlpha(a))) * u(5f)
+            return RectF(start + before + gap / 2f, top, start + before + weights[i] * unit - gap / 2f, top + toolHeight)
+        }
         val cols = if (a.wide) 2f else 1f
-        val w = if (splitOn) min(cols * splitUnit * Layouts.UNITS / settings.language.columns, span / a.list.size)
-            else min(cols * contentWidth() / settings.language.columns, contentWidth() / a.list.size)
+        val w = min(cols * colW, span / a.list.size)
         val total = a.list.size * w
         val left = (a.keyRect.centerX() - 1.5f * w).coerceIn(from, max(from, from + span - total))
         // Each accent is a key the full height of the tool strip's slot, so the tray keeps the same gap to the
@@ -749,7 +786,7 @@ class KeyGridView(context: Context) : View(context) {
             val bg = if (focused) focusFill else if (i == 0) solid(colSpecialKey) else lifted(colKey)
             val ink = Contrast.inkFor(bg)
             drawLetter(canvas, ch, rc.centerX(), rc.centerY(), if (i == 0 && !focused) Contrast.withAlpha(ink, Design.ALPHA_INK_SOFT) else ink,
-                if (a.wide) wideSize(ch, rc.width()) else Design.TYPE_KEY_TRAY)
+                if (a.wide || (a.weights != null && ch.length > 1)) wideSize(ch, rc.width()) else Design.TYPE_KEY_TRAY)
         }
         if (a.open && settings.showHints) {
             // On the space bar. Split has one in each window: the hint goes on the one beside the tray (or the other,
@@ -1130,6 +1167,7 @@ class KeyGridView(context: Context) : View(context) {
         const val ICON_MIN_SCALE = 0.85f
         /** The least room between a letter and its key's side. */
         const val LETTER_SIDE_DP = 2f
+        const val LABEL_SIDE_DP = 3f         // a word on a one-column key keeps this much clear each side
         const val GHOST_FROM = 0.55f        // Subtle: the spot the highlight left starts at this strength, then fades
         const val ACCENT_HOLD_START_MS = Design.MOTION_REVEAL_WAIT
         /** ...then the strip hands over to the accents over this long. */
@@ -1742,6 +1780,12 @@ class KeyGridView(context: Context) : View(context) {
         if (wasSplit != splitOn) { focusReady = false; preferredCentre = null; clampFocus() }
         val h = bodyTop + bodyHeight + (if (tv) u(TV_PANEL_PAD) + u(1f) else edge) + tvBottomMargin() + (if (splitOn) splitMargin else 0f)
         setMeasuredDimension(MeasureSpec.getSize(widthSpec), h.roundToInt())
+    }
+
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        super.onLayout(changed, l, t, r, b)
+        // Lean keys: a ".com" key's width follows the screen and the size (known only now), so the page is built again when it changed
+        if (settings.leanKeys && kotlin.math.abs(endingMinUnits() - leanEndingMin) > 0.005f) { buildPages(); clampFocus(); skipGap(0); invalidate() }
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
@@ -2464,7 +2508,12 @@ class KeyGridView(context: Context) : View(context) {
 
         when (key.type) {
             // The number pad's digits are bigger: its keys are a compact block, not a stretched row
-            KeyType.CHAR -> drawLetter(canvas, displayLabel(key), cx, cy, ink, if (layer == Layer.NUMPAD) Design.TYPE_KEY_DIGIT else Design.TYPE_KEY, rect.width())
+            KeyType.CHAR -> {
+                val text = displayLabel(key)
+                // Lean keys, ".com" on a one-column key: a word's size (shrunk to fit, never under the smallest text size)
+                if (leanRows == 3 && layer != Layer.NUMPAD && text.length > 1) drawLetter(canvas, text, cx, cy, ink, wordKeySize(text, rect.width()))
+                else drawLetter(canvas, text, cx, cy, ink, if (layer == Layer.NUMPAD) Design.TYPE_KEY_DIGIT else Design.TYPE_KEY, rect.width())
+            }
             // The number row: smaller and a touch quieter than letters
             // (on Clear only as quiet as 4.5 : 1 allows: over a white app the fixed step fell to 4.1, 30 Oct 2026)
             KeyType.DIGIT -> drawLabel(canvas, key.label, cx, cy, if (focused) ink else if (clear) quietInk(ink, bg, Design.ALPHA_INK_STRONG) else Contrast.withAlpha(ink, Design.ALPHA_INK_STRONG), Design.TYPE_KEY_ACCENT, 500)
@@ -2766,6 +2815,14 @@ class KeyGridView(context: Context) : View(context) {
         var t = text
         while (t.length > 1 && textPaint.measureText("$t…") > room) t = t.dropLast(1)
         return "$t…"
+    }
+
+    /** A multi-letter key's label (".com" on a one-column key): the word size, smaller to fit its key, never under [Design.TYPE_MIN]. */
+    private fun wordKeySize(text: String, keyW: Float): Float {
+        val p = Paint(textPaint).apply { textSize = u(Design.TYPE_KEY_WORD) }
+        applyFont(p, 400 + settings.letterWeight * 25)
+        val room = keyW - 2 * u(LABEL_SIDE_DP); val tw = p.measureText(text)
+        return if (tw > room && tw > 0f) max(Design.TYPE_MIN, Design.TYPE_KEY_WORD * room / tw) else Design.TYPE_KEY_WORD
     }
 
     /** Letters: the chosen font, at the chosen weight. */
