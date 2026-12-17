@@ -197,6 +197,7 @@ Yes. No ads, no in-app purchases, no account. The code is open source under GPL-
 | AYN Odin 3 Pro | – | Works (reported by a user on Reddit) |
 | Retroid Pocket 5 | – | Works (reported by a user) |
 | Retroid Pocket 6 | – | Works (reported by users on Reddit) |
+| AYANEO Pocket DS | 13 | Works, with and without a TV connected |
 | Anbernic RG Slide | – | Works (reported by a user) |
 | Nvidia Shield TV | – | Works with the remote (reported by a user) |
 

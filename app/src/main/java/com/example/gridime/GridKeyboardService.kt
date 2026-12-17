@@ -51,9 +51,7 @@ class GridKeyboardService : InputMethodService(), KeyGridView.Listener {
         TvMode.AUTO -> {
             val isTv = (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_TYPE_MASK) ==
                 android.content.res.Configuration.UI_MODE_TYPE_TELEVISION
-            val external = runCatching {
-                displays?.getDisplays(android.hardware.display.DisplayManager.DISPLAY_CATEGORY_PRESENTATION)?.isNotEmpty() == true
-            }.getOrDefault(false)
+            val external = runCatching { ExternalDisplay.isConnected(displays) }.getOrDefault(false)
             isTv || external
         }
     }
