@@ -1,5 +1,10 @@
 # Changelog
 
+## Next
+
+**Fixes**
+- **Dual-screen handhelds no longer start in TV mode.** On the AYANEO Pocket DS both built-in screens count as presentation displays, so Automatic took them for a connected TV and showed the floating keyboard with its preview line. TV mode now turns on only for a display with a different name from the main screen, such as a TV or monitor on HDMI.
+
 ## 1.3.0 — Split keyboard, your own buttons and a new tour
 
 A new welcome tour that teaches every button by typing, a split keyboard for wide screens, and a setup that learns any controller's buttons. Plus quick symbols, Find in Settings, voice typing, each app's language remembered, and backups.
