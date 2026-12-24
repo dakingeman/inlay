@@ -14,7 +14,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowDisplayManager
 
 /**
- * TV mode "Automatic" (issue #5, AYN Thor): on for an Android TV and for a really external screen, and NOT for a
+ * TV mode "Automatic" (issue #5, AYN Thor; issue #7, AYANEO Pocket DS): on for an Android TV and for a really external screen, and NOT for a
  * second screen built into the device. Each case is a device described by what Android tells us about its screens.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -53,6 +53,24 @@ class TvDetectTest {
         assertFalse(TvDetect.automatic(context) { listOf(TvDetect.Screen(null, null)) })
         // Docking a Thor to a TV adds a real one: that still turns TV mode on.
         assertTrue(TvDetect.automatic(context) { listOf(builtInSecondScreen, hdmiScreen) })
+    }
+
+    @Test fun dPocketDsIsTvOnlyWithATvConnected() {
+        // From issue #7 (Android 13): the bottom panel is internal, a TV on HDMI is not.
+        val bottomPanel = TvDetect.Screen(TvDetect.TYPE_INTERNAL, null)
+        assertFalse(TvDetect.automatic(context) { listOf(bottomPanel) })
+        assertTrue(TvDetect.automatic(context) { listOf(bottomPanel, hdmiScreen) })
+    }
+
+    @Test fun eAndroid10And11GoByTheScreenType() {
+        // No connection type before Android 12, so a TV on HDMI only says "external".
+        for (sdk in 29..30) {
+            assertTrue("TV on sdk $sdk", TvDetect.isExternal(TvDetect.Screen(TvDetect.TYPE_EXTERNAL, null), sdk))
+            assertFalse("built-in on sdk $sdk", TvDetect.isExternal(TvDetect.Screen(TvDetect.TYPE_INTERNAL, null), sdk))
+            assertFalse("virtual on sdk $sdk", TvDetect.isExternal(TvDetect.Screen(5, null), sdk))
+            assertFalse("unknown on sdk $sdk", TvDetect.isExternal(TvDetect.Screen(null, null), sdk))
+        }
+        assertFalse(TvDetect.isExternal(TvDetect.Screen(TvDetect.TYPE_EXTERNAL, null), 33))
     }
 
     @Test fun unsureIsNotExternal() {
