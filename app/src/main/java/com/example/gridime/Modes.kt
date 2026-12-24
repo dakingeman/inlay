@@ -71,7 +71,7 @@ object ModeTable {
  * The keys Lean keys leaves off the screen: those whose job has a button right now (Symbols, Space, Shift, Delete,
  * Enter, the layout-switch key). Empty unless Lean keys is on. [map] should be the one for the mode ([JobMap.forMode]).
  * A key goes only when its job has a button right now ([JobMap.buttonFor]) and [has] says the controller really has
- * that button (the keyboard doesn't know yet, so everything is assumed to be there until it does). Never a key whose
+ * that button (ButtonRoles.missing; everything is assumed to be there for a controller it can't tell). Never a key whose
  * job has no button: the key stays so the job can still be done.
  */
 fun hiddenKeys(map: JobMap, modes: Modes, has: (Int) -> Boolean = { true }): Set<KeyType> =

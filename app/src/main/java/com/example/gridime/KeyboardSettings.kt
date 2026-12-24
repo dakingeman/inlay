@@ -377,11 +377,12 @@ data class KeyboardSettings(
     /** Each controller's own saved job map text ("" = deliberately all on defaults). */
     val jobMapByController: Map<String, String> get() = jobMaps.split("|").mapNotNull { e ->
         val i = e.indexOf('='); if (i <= 0) null else e.substring(0, i) to e.substring(i + 1) }.toMap()
-    /** The job map for the controller with this lasting name: its own, or (none yet, or no name) the old global mapping. */
-    fun jobMapFor(controller: String?): JobMap {
-        val own = controller?.let { jobMapByController[it] } ?: return remap.jobMap
-        return JobMap.parse(own)
-    }
+    /**
+     * The job map for the controller with this lasting name: its own, or (none yet, or no name) the old global mapping.
+     * No job is ever on a button that controller doesn't have ([ButtonRoles.missing]), wherever the mapping came from.
+     */
+    fun jobMapFor(controller: String?): JobMap =
+        (controller?.let { jobMapByController[it] }?.let { JobMap.parse(it) } ?: remap.jobMap).without(ButtonRoles.missing(controller))
     /** With [map] saved for [controller] (null: no lasting name, so it goes in the old global mapping, which every controller starts from). */
     fun withJobMap(map: JobMap, controller: String?): KeyboardSettings {
         if (controller == null) return copy(buttonRemap = ButtonRemap.of(map).save())

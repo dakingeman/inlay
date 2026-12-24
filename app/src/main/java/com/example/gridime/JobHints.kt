@@ -51,9 +51,9 @@ object JobHints {
     /** A press came from the controller with this lasting name (null: not one we can name; the one in hand stays). */
     fun inHand(descriptor: String?) {
         if (descriptor == null || descriptor == controller) return
-        val before = map
+        val before = map; val lacked = ButtonRoles.missing(controller)
         controller = descriptor
-        if (map != before) tell()
+        if (map != before || ButtonRoles.missing(descriptor) != lacked) tell()      // the same map, but other buttons to do it with
     }
 
     /** A screen that is gone must never stop the others from redrawing. */

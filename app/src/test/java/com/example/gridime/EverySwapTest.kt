@@ -1,0 +1,282 @@
+package com.example.gridime
+
+import android.os.Looper
+import android.os.SystemClock
+import android.view.InputDevice
+import android.view.KeyEvent
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup
+import android.view.inputmethod.BaseInputConnection
+import android.view.inputmethod.EditorInfo
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.time.Duration
+
+/**
+ * Every swap there is, pressed (1.4). Two jobs always swap, so there are 12 x 11 = 132 ways to pick a job and press
+ * another job's button, which make 66 different mappings.
+ * - Settings: all 132 picks, made on the real Buttons tab, save exactly that swap.
+ * - The keyboard: with each of the 66 mappings (and none), all twelve buttons are pressed in the real keyboard, and each
+ *   does its one job and nothing else. What each job looks like from outside is written out by hand in [effectOf].
+ * - A controller without stick clicks: no pick, and no mapping brought over from elsewhere, can put a job on a button that isn't there,
+ *   and Lean keys never hides the key of a job this controller has no button for.
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], qualifiers = "w835dp-h469dp-land-368dpi")
+class EverySwapTest {
+    private val L3 = KeyEvent.KEYCODE_BUTTON_THUMBL; private val R3 = KeyEvent.KEYCODE_BUTTON_THUMBR
+    private val L2 = KeyEvent.KEYCODE_BUTTON_L2; private val R2 = KeyEvent.KEYCODE_BUTTON_R2
+    private val Y = KeyEvent.KEYCODE_BUTTON_Y
+    private val context get() = RuntimeEnvironment.getApplication()
+    private fun idle(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
+
+    private val full = 11; private val small = 12          // a controller with everything, and one without stick clicks
+    private val base = KeyboardSettings(tutorialDone = true, whatsNewSeen = WhatsNew.VERSION, showPreview = false, picture = PictureChoice.HANDHELD, autoCaps = false)
+
+    @Before fun pads() {
+        ButtonRoles.setForCheck(false); JobHints.resetForCheck()
+        ButtonRoles.descriptorOf = { mapOf(full to "full", small to "small")[it] }
+        ButtonRoles.missingFor = { if (it == "small") setOf(L3, R3) else emptySet() }
+    }
+    @After fun reset() { ButtonRoles.descriptorOf = null; ButtonRoles.missingFor = null; ButtonRoles.setForCheck(false); JobHints.resetForCheck() }
+
+    /** Every pick: a job, and another job's button. */
+    private val picks = Job.MAPPABLE.flatMap { job -> JobMap.BUTTONS.filter { it != job.defaultButton }.map { job to it } }
+    private fun swapOf(job: Job, button: Int) = JobMap.DEFAULT.with(job, button)
+
+    // ---- Settings ------------------------------------------------------------------------------------------------
+
+    private fun <T : View> views(v: View, type: Class<T>): List<T> =
+        (if (type.isInstance(v)) listOf(type.cast(v)!!) else emptyList()) +
+            ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { views(g.getChildAt(it), type) } } ?: emptyList())
+
+    private fun openButtons(): SettingsActivity {
+        val a = Robolectric.buildActivity(SettingsActivity::class.java).setup().get(); idle(600)
+        a.tabsForCheck(SettingsActivity::class.java.getDeclaredMethod("getButtonsIndex").apply { isAccessible = true }.invoke(a) as Int); idle(400)
+        return a
+    }
+    private fun press(a: SettingsActivity, code: Int, device: Int) {
+        val t = SystemClock.uptimeMillis()
+        a.dispatchKeyEvent(KeyEvent(t, t, KeyEvent.ACTION_DOWN, code, 0, 0, device, 0)); idle(40)
+        a.dispatchKeyEvent(KeyEvent(t, t + 40, KeyEvent.ACTION_UP, code, 0, 0, device, 0)); idle(400)
+    }
+    /** Picks [job]'s row (false: it isn't a live row) and presses [button] on [device]. */
+    private fun pick(a: SettingsActivity, job: Job, button: Int, device: Int): Boolean {
+        val row = views(a.window.decorView, ButtonMapRow::class.java).firstOrNull { it.job == job.defaultButton } ?: return false
+        row.performClick(); idle(40)
+        press(a, button, device)
+        return true
+    }
+    private fun resetMap(a: SettingsActivity) {
+        views(a.window.decorView, ActionRow::class.java).first { it.rowTitle == ButtonRemap.RESET_ROW }.performClick(); idle(150)
+    }
+
+    @Test fun everyPickInSettingsSavesThatSwap() {
+        assertEquals(132, picks.size)
+        base.save(context)
+        val a = openButtons(); press(a, KeyEvent.KEYCODE_DPAD_DOWN, full)
+        for ((job, button) in picks) {
+            val other = Job.ofRole(button)!!
+            assertTrue(pick(a, job, button, full))
+            val map = KeyboardSettings.load(context).jobMapFor("full")
+            assertEquals("${job.label} is on the button pressed", button, map.buttonFor(job))
+            assertEquals("${other.label} took its old one", job.defaultButton, map.buttonFor(other))
+            for (rest in Job.MAPPABLE - job - other) assertEquals("${rest.label} stayed", rest.defaultButton, map.buttonFor(rest))
+            resetMap(a)
+            assertTrue("reset", KeyboardSettings.load(context).jobMapFor("full").isDefault)
+        }
+        a.finish(); idle(200)
+    }
+
+    @Test fun noPickLeavesAJobOnAButtonThatIsNotThere() {
+        base.save(context)
+        val a = openButtons(); press(a, KeyEvent.KEYCODE_DPAD_DOWN, small)
+        var made = 0
+        for ((job, button) in picks) {
+            if (button == L3 || button == R3) continue                    // nobody can press those here
+            if (pick(a, job, button, small)) made++
+            assertNothingStranded("${job.label} on $button", KeyboardSettings.load(context).jobMapFor("small"))
+            if (views(a.window.decorView, ActionRow::class.java).first { it.rowTitle == ButtonRemap.RESET_ROW }.isEnabled) resetMap(a)
+        }
+        assertEquals("the ten jobs with a button here still swap freely", 10 * 9, made)
+        a.finish(); idle(200)
+    }
+
+    /** The rows of the two stick-click jobs are quiet and say why; picking up a controller that has them brings the rows to life. */
+    @Test fun theStickClickJobsAreQuietWithoutStickClicks() {
+        base.save(context)
+        val a = openButtons(); press(a, KeyEvent.KEYCODE_DPAD_DOWN, small)
+        fun row(name: String) = views(a.window.decorView, SettingRow::class.java).first { it.rowTitle == name }
+        for ((name, button) in listOf("Keyboard size" to "L3", "Take suggestion" to "R3")) {
+            assertTrue("$name is quiet", row(name) is LockedRow)
+            assertTrue(views(row(name), android.widget.TextView::class.java).any { it.text.toString() == "This controller has no $button" })
+        }
+        press(a, KeyEvent.KEYCODE_DPAD_DOWN, full)
+        for (name in listOf("Keyboard size", "Take suggestion")) assertTrue("$name is live again", row(name) is ButtonMapRow)
+        a.finish(); idle(200)
+        // An upright handheld with no sticks, whose maker's software says it has the buttons anyway
+        base.copy(picture = PictureChoice.VERTICAL, verticalSticks = false).save(context)
+        val v = openButtons(); press(v, KeyEvent.KEYCODE_DPAD_DOWN, full)
+        val quiet = views(v.window.decorView, LockedRow::class.java).filter { r -> views(r, android.widget.TextView::class.java).any { it.text.toString() == "Turn on My handheld has sticks first" } }.map { it.rowTitle }
+        assertTrue("both quiet there too: $quiet", quiet.containsAll(listOf("Keyboard size", "Take suggestion")))
+        v.finish(); idle(200)
+    }
+
+    /** Only the two jobs that live on the stick clicks may be without a button here. */
+    private fun assertNothingStranded(where: String, map: JobMap) {
+        val lost = Job.MAPPABLE.filter { map.buttonFor(it) == L3 || map.buttonFor(it) == R3 }
+        assertEquals("$where: jobs on a button that isn't there", listOf(Job.KEYBOARD_SIZE, Job.TAKE_SUGGESTION), lost)
+    }
+
+    // ---- The keyboard --------------------------------------------------------------------------------------------
+
+    private val sent = mutableListOf<String>()
+    private lateinit var service: GridKeyboardService
+    private val grid get() = get(service, "gridView") as KeyGridView
+    private val box = EditorInfo().apply { inputType = android.text.InputType.TYPE_CLASS_TEXT }
+
+    private inner class Recorder(view: View) : BaseInputConnection(view, false) {
+        override fun sendKeyEvent(event: KeyEvent): Boolean { if (event.action == KeyEvent.ACTION_DOWN) sent += "key ${event.keyCode}"; return true }
+        override fun commitText(text: CharSequence?, newCursorPosition: Int): Boolean { sent += "text $text"; return true }
+        override fun getTextBeforeCursor(n: Int, flags: Int): CharSequence = "hello".takeLast(n)
+        override fun getTextAfterCursor(n: Int, flags: Int): CharSequence = "world".take(n)
+        override fun getSelectedText(flags: Int): CharSequence? = null
+        override fun performEditorAction(actionCode: Int): Boolean { sent += "enter"; return true }
+    }
+    private fun fieldOf(target: Any, name: String): java.lang.reflect.Field {
+        var c: Class<*>? = target.javaClass
+        while (c != null) { runCatching { c!!.getDeclaredField(name) }.getOrNull()?.let { it.isAccessible = true; return it }; c = c.superclass }
+        error("no field $name")
+    }
+    private fun get(target: Any, name: String): Any? = fieldOf(target, name).get(target)
+
+    private fun startKeyboard(settings: KeyboardSettings) {
+        settings.save(context)
+        service = Robolectric.setupService(GridKeyboardService::class.java)
+        val view = service.onCreateInputView()
+        fieldOf(service, "mInputConnection").set(service, Recorder(view))
+        showBox()
+    }
+    /** A fresh text box: shift, symbols, select mode and the highlight all start again. */
+    private fun showBox() {
+        fieldOf(service, "mDecorViewVisible").set(service, true); fieldOf(service, "mWindowVisible").set(service, true)
+        service.onStartInputView(box, false); idle(450)            // longer than a double press, so no press pairs up with the last one
+        assertTrue("the keyboard counts as shown", service.isInputViewShown)
+    }
+
+    /** One press in a fresh box, and everything it did, as seen from outside. */
+    private fun effects(button: Int, device: Int, asAxis: Boolean = false): Set<String> {
+        showBox()
+        grid.focusLabelNow("g"); grid.setSuggestions(listOf("zelda"), "ze")
+        sent.clear()
+        val shift = grid.shiftOn; val layer = grid.layerForCheck(); val size = KeyboardSettings.load(context).sizeLevel
+        val t = SystemClock.uptimeMillis()
+        if (asAxis) pull(button, 1f, device) else service.onKeyDown(button, KeyEvent(t, t, KeyEvent.ACTION_DOWN, button, 0, 0, device, 0))
+        idle(40)
+        val closing = get(service, "closeOnBUp") as Boolean
+        if (asAxis) pull(button, 0f, device) else service.onKeyUp(button, KeyEvent(t, t + 40, KeyEvent.ACTION_UP, button, 0, 0, device, 0))
+        idle(60)
+        val out = sent.map { if (it.startsWith("text zelda")) "takes zelda" else if (it == "key ${KeyEvent.KEYCODE_ENTER}") "enter" else it }.toMutableList()
+        if (closing) out += "closes"
+        if (grid.shiftOn != shift) out += "shift"
+        if (grid.layerForCheck() != layer) out += "page ${grid.layerForCheck()}"
+        if (get(service, "selecting") as Boolean) out += "selecting"
+        if (KeyboardSettings.load(context).sizeLevel != size) out += "size"
+        assertEquals("nothing happens twice: $out", out.size, out.toSet().size)
+        return out.toSet()
+    }
+    private fun pull(button: Int, value: Float, device: Int) {
+        val props = arrayOf(MotionEvent.PointerProperties().apply { id = 0; toolType = MotionEvent.TOOL_TYPE_UNKNOWN })
+        val coords = arrayOf(MotionEvent.PointerCoords().apply { setAxisValue(if (button == L2) MotionEvent.AXIS_LTRIGGER else MotionEvent.AXIS_RTRIGGER, value) })
+        val t = SystemClock.uptimeMillis()
+        val e = MotionEvent.obtain(t, t, MotionEvent.ACTION_MOVE, 1, props, coords, 0, 0, 1f, 1f, device, 0, InputDevice.SOURCE_JOYSTICK, 0)
+        service.onGenericMotionEvent(e); e.recycle()
+    }
+
+    /** What each job does, seen from outside. Written by hand: never worked out from the map or the keyboard's code. */
+    private val effectOf = mapOf(
+        Job.TYPE to "text g", Job.CLOSE to "closes", Job.DELETE to "key ${KeyEvent.KEYCODE_DEL}", Job.SPACE to "text  ",
+        Job.CURSOR_LEFT to "key ${KeyEvent.KEYCODE_DPAD_LEFT}", Job.CURSOR_RIGHT to "key ${KeyEvent.KEYCODE_DPAD_RIGHT}",
+        Job.SYMBOLS to "page SYMBOLS", Job.SHIFT to "shift", Job.SELECT_TEXT to "selecting", Job.ENTER to "enter",
+        Job.KEYBOARD_SIZE to "size", Job.TAKE_SUGGESTION to "takes zelda")
+
+    @Test fun everyButtonDoesItsJobWithEverySwap() {
+        val maps = (listOf(null) + picks).map { it to (it?.let { (j, b) -> swapOf(j, b) } ?: JobMap.DEFAULT) }.distinctBy { it.second }
+        assertEquals("no swap, and the 66 there are", 67, maps.size)
+        var presses = 0
+        for ((pick, map) in maps) {
+            startKeyboard(base.withJobMap(map, "full"))
+            for (button in JobMap.BUTTONS) {
+                // By hand: the two jobs of the pick trade buttons, the rest stay
+                val own = Job.ofRole(button)!!
+                val job = when { pick == null -> own; own == pick.first -> Job.ofRole(pick.second)!!; button == pick.second -> pick.first; else -> own }
+                val where = "${pick?.let { "${it.first.label} on ${KeyEvent.keyCodeToString(it.second)}" } ?: "no swap"}: ${KeyEvent.keyCodeToString(button)}"
+                assertEquals(where, setOf(effectOf.getValue(job)), effects(button, full)); presses++
+                if (button == L2 || button == R2) { assertEquals("$where pulled as an axis", setOf(effectOf.getValue(job)), effects(button, full, asAxis = true)); presses++ }
+            }
+            service.onDestroy()
+        }
+        println("EverySwapTest: ${maps.size} mappings, $presses presses")
+    }
+
+    // ---- The gap: a job on a button that isn't there -------------------------------------------------------------
+
+    /** Exactly how it happened: Keyboard size picked in Settings, Space's button pressed, on a controller with no stick clicks. */
+    @Test fun spaceSurvivesPickingKeyboardSizeWithoutStickClicks() {
+        base.copy(leanKeys = true).save(context)
+        val a = openButtons(); press(a, KeyEvent.KEYCODE_DPAD_DOWN, small)
+        pick(a, Job.KEYBOARD_SIZE, Y, small)
+        a.finish(); idle(200)
+        startKeyboard(KeyboardSettings.load(context))
+        assertEquals("the button for Space still types a space", setOf("text  "), effects(Y, small))
+    }
+
+    /** A mapping made on another controller (the old one for everybody) reaches this one with every job still on a button it has. */
+    @Test fun aMappingFromElsewhereIsPutRightForAControllerWithoutStickClicks() {
+        for ((job, button) in picks) {
+            val s = base.copy(buttonRemap = ButtonRemap.of(swapOf(job, button)).save())
+            assertNothingStranded("${job.label} on $button", s.jobMapFor("small"))
+            assertEquals("a controller that has them keeps the swap", swapOf(job, button), s.jobMapFor("full"))
+        }
+        val both = JobMap.DEFAULT.with(Job.KEYBOARD_SIZE, Y).with(Job.TAKE_SUGGESTION, L3).with(Job.DELETE, R3)
+        assertNothingStranded("both stick clicks taken", base.withJobMap(both, "small").jobMapFor("small"))
+        startKeyboard(base.withJobMap(both, "small"))
+        for (button in JobMap.BUTTONS - L3 - R3) assertEquals("one job each", 1, effects(button, small).size)
+    }
+
+    /** Lean keys: a job this controller has no button for keeps its key, from the first press of that controller. */
+    @Test fun leanKeysKeepsTheKeyOfAJobWithoutAButton() {
+        ButtonRoles.missingFor = { if (it == "small") setOf(L2, R2, L3, R3) else emptySet() }     // a small pad: no triggers either
+        startKeyboard(base.copy(leanKeys = true))
+        fun types() = grid.keyBoxesForCheck().map { it.second.type }.toSet()
+        effects(Y, full); showBox()
+        val lean = types()
+        assertFalse("everything there: Shift and Symbols are left off", KeyType.SHIFT in lean || KeyType.LAYER in lean)
+        effects(Y, small); showBox()
+        val kept = types()
+        assertTrue("no triggers: Shift and Symbols keep their keys, got $kept", KeyType.SHIFT in kept && KeyType.LAYER in kept)
+        assertFalse("Space has a button, so its key still goes", KeyType.SPACE in kept)
+    }
+
+    @Test fun aTriggerThatIsOnlyAnAxisIsNotMissing() {
+        val keys = intArrayOf(L2, R2, L3, R3)
+        val none = listOf(BooleanArray(4))
+        assertEquals(setOf(L2, R2, L3, R3), ButtonRoles.missingFrom(keys, none) { false })
+        assertEquals("LT as an axis, RT as gas", setOf(L3, R3), ButtonRoles.missingFrom(keys, none) { it == MotionEvent.AXIS_LTRIGGER || it == MotionEvent.AXIS_GAS })
+        assertEquals("one part of the controller has the stick clicks", setOf(L2, R2),
+            ButtonRoles.missingFrom(keys, none + booleanArrayOf(false, false, true, true)) { false })
+    }
+}

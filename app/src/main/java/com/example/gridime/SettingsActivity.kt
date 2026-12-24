@@ -1889,7 +1889,16 @@ class SettingsActivity : Activity() {
         }
         if (c.remote) return listOf(Section("Setup", listOf(tryRow)), Section("TV remote", remoteGuide()), Section("Expert", listOf(leanKeysRow(c))))
         val map = JobHints.map
-        fun job(j: Job) = ButtonMapRow(this, j.defaultButton!!, map.buttonFor(j) ?: j.defaultButton) { row -> startMapping(row) }
+        val missing = ButtonRoles.missing(JobHints.controller)
+        // A job whose button isn't there can't be swapped: the job it swaps with would be the one left without a button
+        fun job(j: Job): SettingRow {
+            val button = map.buttonFor(j) ?: j.defaultButton!!
+            return when {
+                button in missing -> locked(j.label, j.hint, "This controller has no ${JobHints.printed(ButtonRemap.BUTTON_OF.getValue(button))}", null)
+                !c.sticks && button in STICK_CLICKS -> locked(j.label, j.hint, "Turn on My handheld has sticks first", "My handheld has sticks")
+                else -> ButtonMapRow(this, j.defaultButton!!, button) { row -> startMapping(row) }
+            }
+        }
         val g = typingGuide()
         return listOf(
             Section("Writing", listOf(Job.TYPE, Job.SPACE, Job.DELETE, Job.ENTER, Job.TAKE_SUGGESTION).map(::job)),

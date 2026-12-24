@@ -60,6 +60,12 @@ class JobMap private constructor(private val at: Map<Job, Int>) {
         return JobMap(at + (job to button) + (before to mine))
     }
 
+    /**
+     * This map on a controller without the buttons in [missing]: each of those gets back the job it has out of the box,
+     * so whatever job had been put there moves to a button that exists. Only the missing buttons' own jobs are without one.
+     */
+    fun without(missing: Set<Int>): JobMap = missing.fold(this) { m, button -> Job.ofRole(button)?.let { m.with(it, button) } ?: m }
+
     /** The effective map for [modes]. Two-stick lays out its preset on top of this map; the other modes change no jobs. */
     fun forMode(modes: Modes): JobMap {
         if (!modes.twoStick) return JobMap(at.filterKeys { it.mappable || it == Job.MOVE_HIGHLIGHT })

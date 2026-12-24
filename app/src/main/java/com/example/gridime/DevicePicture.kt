@@ -60,6 +60,9 @@ data class Controls(val kind: DeviceKind, val sticks: Boolean) {
     }
 }
 
+/** The two buttons that only a stick has: pressing it in. */
+val STICK_CLICKS = setOf(android.view.KeyEvent.KEYCODE_BUTTON_THUMBL, android.view.KeyEvent.KEYCODE_BUTTON_THUMBR)
+
 /** The settings as the keyboard uses them with [c]: no controller badges with a remote, no stick hints without sticks. */
 fun KeyboardSettings.forControls(c: Controls) = copy(
     showHints = showHints && !c.remote,

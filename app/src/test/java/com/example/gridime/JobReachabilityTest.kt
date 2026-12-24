@@ -22,7 +22,7 @@ class JobReachabilityTest {
     private val START = KeyEvent.KEYCODE_BUTTON_START
 
     /** A kind of controller: what its buttons send, and how "Your buttons" reads its four face buttons. */
-    private class Style(val name: String, val kind: InputKind, val setup: FaceSetup, val presses: List<Int>)
+    private class Style(val name: String, val kind: InputKind, val setup: FaceSetup, val presses: List<Int>, val missing: Set<Int> = emptySet())
 
     private val padButtons = listOf(L1, R1, L2, R2, KeyEvent.KEYCODE_BUTTON_SELECT, START, KeyEvent.KEYCODE_BUTTON_THUMBL, KeyEvent.KEYCODE_BUTTON_THUMBR)
     private val dpad = listOf(KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT)
@@ -34,6 +34,7 @@ class JobReachabilityTest {
         pad("nintendo: sends the printed letters, the right button types", FaceSetup.fromOld(swap = true, typeOnRight = true)),
         pad("nintendo layout positions: right types, bottom closes", FaceSetup(select = FaceSetup.RIGHT, close = FaceSetup.BOTTOM)),
         pad("numbered buttons (BUTTON_1..4), top types", FaceSetup(sends = (KeyEvent.KEYCODE_BUTTON_1..KeyEvent.KEYCODE_BUTTON_4).toList(), select = FaceSetup.TOP, close = FaceSetup.LEFT)),
+        Style("small pad: no stick clicks", InputKind.PAD, FaceSetup(), FaceSetup().sends + padButtons + dpad - STICK_CLICKS, STICK_CLICKS),
         Style("remote", InputKind.REMOTE, FaceSetup(), dpad + KeyEvent.KEYCODE_DPAD_CENTER + KeyEvent.KEYCODE_BACK),
         Style("touch / no controller", InputKind.TOUCH, FaceSetup(), emptyList()),
     )
@@ -66,13 +67,15 @@ class JobReachabilityTest {
             val m = modes.copy(preset = preset)
             for ((mapName, base) in maps) {
                 val where = "${style.name} / $m / $mapName"
-                val map = base.forMode(m)
-                val hidden = hiddenKeys(map, m)
+                if (modes.twoStick && style.missing.isNotEmpty()) continue        // two sticks need two sticks
+                val map = base.without(style.missing).forMode(m)
+                val hidden = hiddenKeys(map, m) { it !in style.missing }
                 // A press as the keyboard reads it: the controller's setup first (FaceSetup.job), then the map.
                 val done = style.presses.mapNotNull { map.jobFor(style.setup.job(it)) }.toSet()
 
                 // A remote or a touch screen has no cursor buttons or sticks: what needs a controller isn't asked of them.
                 for (job in Job.values().filter { it.activeIn(m) && (style.kind == InputKind.PAD || !it.padOnly) }) {
+                    if (map.buttonFor(job) in style.missing) { assertEquals("$where: only a stick click's own job goes without", job.defaultButton, map.buttonFor(job)); if (job == Job.KEYBOARD_SIZE) continue }   // it is in Settings too
                     val byButton = job in done
                     val byKey = !job.padOnly && hasKey(job) && job.screenKey !in hidden
                     assertTrue("$where: ${job.label} has no way to be done", byButton || byKey)
@@ -96,7 +99,7 @@ class JobReachabilityTest {
                 assertEquals("$where: a button does two jobs", buttons.size, buttons.toSet().size)
                 for (job in Job.values()) map.buttonFor(job)?.let { assertEquals("$where: ${job.label}", job, map.jobFor(it)) }
                 if (style.kind == InputKind.PAD) {
-                    val jobsByPress = (style.setup.sends + padButtons).map { map.jobFor(style.setup.job(it)) }
+                    val jobsByPress = (style.setup.sends + padButtons - style.missing).map { map.jobFor(style.setup.job(it)) }
                     assertEquals("$where: two buttons do one job", jobsByPress.size, jobsByPress.toSet().size)
                 }
                 checked++

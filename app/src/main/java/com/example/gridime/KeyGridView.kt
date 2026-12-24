@@ -184,7 +184,8 @@ class KeyGridView(context: Context) : View(context) {
     private fun leanHidden(): Set<KeyType> {
         if (!settings.leanKeys) return emptySet()
         val modes = Modes(leanKeys = true, tvMode = tv)
-        return hiddenKeys(settings.jobMapFor(JobHints.controller).forMode(modes), modes)
+        val missing = ButtonRoles.missing(JobHints.controller)
+        return hiddenKeys(settings.jobMapFor(JobHints.controller).forMode(modes), modes) { it !in missing && (settings.hasSticks || it !in STICK_CLICKS) }
     }
 
     /**

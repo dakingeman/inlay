@@ -85,6 +85,40 @@ object ButtonRoles {
     /** For a check: stands in for Android's list of controllers. */
     internal var descriptorOf: ((Int) -> String?)? = null
 
+    /**
+     * The mappable buttons the controller with this lasting name doesn't have (stick clicks on a small pad, say). Only
+     * what Android is sure of: a controller it can't find, or one that isn't a gamepad, is taken to have them all.
+     * Face buttons are never listed (Your buttons decides what those send), and a trigger that only reports as an axis counts.
+     */
+    fun missing(descriptor: String?): Set<Int> {
+        if (descriptor == null) return emptySet()
+        missingFor?.let { return it(descriptor) }
+        return missingBy[descriptor] ?: (systemMissing(descriptor) ?: return emptySet()).also { missingBy[descriptor] = it }
+    }
+
+    private val missingBy = java.util.concurrent.ConcurrentHashMap<String, Set<Int>>()
+
+    private fun systemMissing(descriptor: String): Set<Int>? = runCatching {
+        val pads = android.view.InputDevice.getDeviceIds().toList().mapNotNull { android.view.InputDevice.getDevice(it) }
+            .filter { it.descriptor == descriptor && it.supportsSource(android.view.InputDevice.SOURCE_GAMEPAD) }
+        if (pads.isEmpty()) return null
+        val keys = JobMap.BUTTONS.filter { !FaceSetup.isFace(it) }.toIntArray()
+        missingFrom(keys, pads.map { it.hasKeys(*keys) }) { axis -> pads.any { it.getMotionRange(axis) != null } }
+    }.getOrNull()
+
+    /** Of [keys], the ones no part of the controller has ([has]: each part's answer, in the order of [keys]), as a button or as a trigger's axis. */
+    internal fun missingFrom(keys: IntArray, has: List<BooleanArray>, hasAxis: (Int) -> Boolean): Set<Int> =
+        keys.filterIndexed { i, code ->
+            has.none { it[i] } && !when (code) {
+                KeyEvent.KEYCODE_BUTTON_L2 -> hasAxis(android.view.MotionEvent.AXIS_LTRIGGER) || hasAxis(android.view.MotionEvent.AXIS_BRAKE)
+                KeyEvent.KEYCODE_BUTTON_R2 -> hasAxis(android.view.MotionEvent.AXIS_RTRIGGER) || hasAxis(android.view.MotionEvent.AXIS_GAS)
+                else -> false
+            }
+        }.toSet()
+
+    /** For a check: stands in for what Android says each controller lacks. */
+    internal var missingFor: ((String) -> Set<Int>)? = null
+
     /** The name the controller with this lasting name gives itself ("Xbox Wireless Controller"), or null when it isn't known. */
     fun nameOf(descriptor: String?): String? {
         if (descriptor == null) return null
