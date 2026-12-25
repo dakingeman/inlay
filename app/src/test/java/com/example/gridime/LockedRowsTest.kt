@@ -100,55 +100,49 @@ class LockedRowsTest {
         two.finish(); idle(200)
     }
 
-    @Test fun splitSaysWhyItIsNotThereAndWhatFreesIt() {
-        val tv = open(base.copy(tvMode = TvMode.ON), "Look")
-        assertLocked(tv, "Split", "Not in TV mode", "TV mode")
-        tv.finish(); idle(200)
-        val fits = open(base, "Look")
-        assertTrue("on a wide screen with TV mode off it is live", locked(fits, "Split") !is LockedRow)
-        fits.finish(); idle(200)
-    }
-
-    @Test @Config(sdk = [34], qualifiers = "w540dp-h320dp-land-xhdpi") fun splitNamesALanguageThatNeedsMoreRoom() {
-        val a = open(base.copy(language1 = Language.GERMAN), "Look")
-        assertLocked(a, "Split", "Not with ${Language.GERMAN.label}", "Language")
-        a.finish(); idle(200)
-        val en = open(base, "Look")
-        assertTrue("English fits here", locked(en, "Split") !is LockedRow)
-        en.finish(); idle(200)
-    }
-
-    @Test @Config(sdk = [34], qualifiers = "w400dp-h700dp-port-xhdpi") fun splitOnAnUprightScreenSaysSoAndHasNothingToUnlock() {
-        val a = open(base, "Look")
-        assertLocked(a, "Split", "Needs a wide screen held sideways", null)
+    /** The cards say in one line why Split and Two sticks can't be picked; A still changes between the ones that can. */
+    private fun assertCards(s: KeyboardSettings, says: String?, usable: Int) {
+        val a = open(s, "Keyboard"); val cards = locked(a, WayCardsRow.TITLE) as WayCardsRow
+        val words = views(cards, TextView::class.java).map { it.text.toString() }
+        if (says == null) assertTrue("nothing to explain: $words", words.none { "Split" in it }) else assertTrue("should say \"$says\": $words", says in words)
+        assertEquals("cards that can be picked", usable, cards.usable.size)
         a.finish(); idle(200)
     }
+
+    @Test fun theCardsSayWhyAWayCannotBePicked() {
+        assertCards(base, null, 3)
+        assertCards(base.copy(tvMode = TvMode.ON), "Split and Two sticks: Not in TV mode", 1)
+        assertCards(base.copy(picture = PictureChoice.VERTICAL, verticalSticks = false), "Two sticks: Turn on My handheld has sticks first", 2)
+        assertCards(base.copy(picture = PictureChoice.REMOTE), "Two sticks: Needs a controller with two sticks", 2)
+    }
+
+    @Test @Config(sdk = [34], qualifiers = "w540dp-h320dp-land-xhdpi") fun theCardsNameALanguageThatNeedsMoreRoom() {
+        assertCards(base.copy(language1 = Language.GERMAN), "Split and Two sticks: Not with ${Language.GERMAN.label}", 1)
+        assertCards(base, null, 3)
+    }
+
+    @Test @Config(sdk = [34], qualifiers = "w400dp-h700dp-port-xhdpi") fun theCardsSayAnUprightScreenHasNoRoom() =
+        assertCards(base, "Split and Two sticks: Needs a wide screen held sideways", 1)
 
     @Test fun aHandheldWithoutSticksKeepsItsStickRowsQuiet() {
-        val a = open(base.copy(picture = PictureChoice.VERTICAL, verticalSticks = false), "Controller")
+        val a = open(base.copy(picture = PictureChoice.VERTICAL, verticalSticks = false), "Buttons")
         assertLocked(a, "Stick speed", "Turn on My handheld has sticks first", "My handheld has sticks")
         assertLocked(a, "Right stick moves the text cursor", "Turn on My handheld has sticks first", "My handheld has sticks")
         assertTrue("and the switch itself is live", locked(a, "My handheld has sticks") !is LockedRow)
         a.finish(); idle(200)
-        val pad = open(base, "Controller")
+        val pad = open(base, "Buttons")
         assertLocked(pad, "My handheld has sticks", "Only for a vertical handheld. Pick it in What you're holding", "What you're holding")
         pad.finish(); idle(200)
     }
 
-    @Test fun combinationsAndStickRowsWaitForTheirSettingsOnTheButtonsTab() {
-        val a = open(base.copy(language2 = null, undoCombo = false, rightStick = false), "Buttons")
-        assertLocked(a, "Next language", "Add a second language first", "Second language")
-        a.finish(); idle(200)
-        val b = open(base.copy(language2 = null, undoCombo = false, rightStick = false), "Buttons")
-        assertLocked(b, "Undo", "Turn on Undo shortcut first", "Undo shortcut")
-        b.finish(); idle(200)
+    @Test fun theStickRowsWaitForTheRightStick() {
         val c = open(base.copy(rightStick = false), "Buttons")
         assertLocked(c, "Move the cursor with the stick", "Turn on Right stick moves the text cursor first", "Right stick moves the text cursor")
         c.finish(); idle(200)
     }
 
     @Test fun onlyWhatTheDeviceCannotDoStaysAway() {
-        val remote = open(base.copy(picture = PictureChoice.REMOTE), "Controller")
+        val remote = open(base.copy(picture = PictureChoice.REMOTE), "Buttons")
         val titles = rows(remote).map { it.rowTitle }
         for (gone in listOf("Stick speed", "Right stick moves the text cursor", "Button icons", "Hints on keys")) assertFalse("a remote has no $gone", gone in titles)
         remote.finish(); idle(200)

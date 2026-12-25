@@ -12,6 +12,7 @@ import android.widget.FrameLayout
 class TypeHereActivity : Activity() {
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
+        window.decorView.setBackgroundColor(Design.SURFACE_RAISED)      // what shows between the halves is this page
         window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE or WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         val dp = resources.displayMetrics.density
         val box = EditText(this).apply {

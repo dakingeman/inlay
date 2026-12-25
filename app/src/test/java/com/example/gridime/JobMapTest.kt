@@ -44,7 +44,7 @@ class JobMapTest {
         assertEquals("names are unique", all.size, all.map { it.label }.toSet().size)
         assertEquals(12, Job.MAPPABLE.size)
         assertEquals("the twelve names the owner chose",
-            listOf("Type", "Close", "Delete", "Space", "Cursor left", "Cursor right", "Symbols", "Shift", "Select text", "Enter", "Keyboard size", "Take suggestion"),
+            listOf("Type", "Close", "Delete", "Space", "Cursor left", "Cursor right", "Symbols", "Shift", "Select text", "Enter", "Change size", "Take suggestion"),
             Job.MAPPABLE.map { it.label })
         for (j in all) assertTrue("${j.label}: hint of 8 words or fewer", j.hint.split(" ").size <= 8)
         assertTrue("two-stick halves and Move highlight are not mappable", listOf(Job.TYPE_LEFT_HALF, Job.TYPE_RIGHT_HALF, Job.MOVE_HIGHLIGHT).none { it.mappable })
@@ -54,7 +54,7 @@ class JobMapTest {
     @Test fun oldWordsStillFindTheRows() {
         assertTrue("backspace" in SettingsFind.WORDS.getValue(ButtonRemap.rowTitle(X)))
         assertTrue("resize" in SettingsFind.WORDS.getValue(ButtonRemap.rowTitle(L3)))
-        assertEquals("Delete", ButtonRemap.rowTitle(X)); assertEquals("Keyboard size", ButtonRemap.rowTitle(L3))
+        assertEquals("Delete", ButtonRemap.rowTitle(X)); assertEquals("Change size", ButtonRemap.rowTitle(L3))
         assertTrue("the old row names still find them", "delete button" in SettingsFind.WORDS.getValue("Delete").lowercase())
     }
 

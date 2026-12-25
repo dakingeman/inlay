@@ -73,7 +73,7 @@ object SettingsFind {
         "Replay the tour" to "tutorial help how to onboarding",
         "Get updates automatically" to "obtainium update updates",
         // The Buttons tab's rows are named by their job (Jobs.kt, one name each); the old everyday words still find them
-        Job.TYPE.label to "capital letter quick symbol combo shortcut",
+        Job.TYPE.label to "capital letter quick symbol hold for symbols combo shortcut",
         Job.SPACE.label to "next accent combo shortcut",
         Job.KEYBOARD_SIZE.label to "switch how you type quick switch combo shortcut",
         SettingsActivity.TEST_WHERE_ROW to "try your buttons test full screen in the page",

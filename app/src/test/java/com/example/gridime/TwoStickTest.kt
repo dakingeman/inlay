@@ -442,11 +442,11 @@ class TwoStickTest {
     @Test fun theOtherLayoutStaysInReach() {
         for ((lacks, from, to) in listOf(Triple(setOf(L2, R2), base, TwoStickPreset.BUMPERS), Triple(setOf(L1, R1), bumpers, TwoStickPreset.TRIGGERS))) {
             JobHints.resetForCheck(); ButtonRoles.missingFor = { lacks }
-            val a = buttonsTab(from, full)
-            assertTrue(row(a, "Two-stick typing") is LockedRow)
+            val a = keyboardTab(from, full)
+            assertFalse(WayToType.TWO_STICKS in cards(a).usable)
             row(a, "Two-stick buttons")!!.performClick(); idle(400)
             assertEquals(to, KeyboardSettings.load(context).twoStickPreset)
-            assertTrue("now it can be on", row(a, "Two-stick typing") is ToggleRow)
+            assertTrue("now it can be on", WayToType.TWO_STICKS in cards(a).usable)
             a.finish(); idle(200)
         }
     }
@@ -480,10 +480,15 @@ class TwoStickTest {
 
     private fun <T : View> views(v: View, type: Class<T>): List<T> = (if (type.isInstance(v)) listOf(type.cast(v)!!) else emptyList()) +
         ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { views(g.getChildAt(it), type) } } ?: emptyList())
-    private fun buttonsTab(s: KeyboardSettings, device: Int): SettingsActivity {
+    private fun buttonsTab(s: KeyboardSettings, device: Int) = settingsAt("getButtonsIndex", s, device)
+    private fun keyboardTab(s: KeyboardSettings, device: Int) = settingsAt("getKeyboardIndex", s, device)
+    private fun goTo(a: SettingsActivity, tab: String) { a.tabsForCheck(SettingsActivity::class.java.getDeclaredMethod(tab).apply { isAccessible = true }.invoke(a) as Int); idle(400) }
+    private fun cards(a: SettingsActivity) = row(a, WayCardsRow.TITLE) as WayCardsRow
+    private fun turn(a: SettingsActivity, key: Int) { cards(a).requestFocusFromTouch(); idle(200); for (what in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) a.dispatchKeyEvent(KeyEvent(0, 0, what, key, 0, 0, full, 0)); idle(400) }
+    private fun settingsAt(tab: String, s: KeyboardSettings, device: Int): SettingsActivity {
         s.save(context); FaceButtons.code(A, device)
         val a = Robolectric.buildActivity(SettingsActivity::class.java).setup().get(); idle(600)
-        a.tabsForCheck(SettingsActivity::class.java.getDeclaredMethod("getButtonsIndex").apply { isAccessible = true }.invoke(a) as Int); idle(400)
+        goTo(a, tab)
         return a
     }
     private fun row(a: SettingsActivity, name: String) = views(a.window.decorView, SettingRow::class.java).firstOrNull { it.rowTitle == name }
@@ -491,24 +496,24 @@ class TwoStickTest {
 
     @Test fun theSettingsRow() {
         val off = base.copy(twoStick = false)
-        for ((s, device, why) in listOf(Triple(off.copy(split = false), full, "Turn on Split first"), Triple(off, oneStick, "Needs a controller with two sticks"),
+        for ((s, device, why) in listOf(Triple(off, oneStick, "Needs a controller with two sticks"),
             Triple(off.copy(tvMode = TvMode.ON), full, "Not in TV mode"), Triple(off.copy(picture = PictureChoice.VERTICAL), full, "Turn on My handheld has sticks first"))) {
             JobHints.resetForCheck()
-            val a = buttonsTab(s, device); val r = row(a, "Two-stick typing")!!
-            assertTrue("$why: quiet", r is LockedRow); assertTrue("$why, got ${words(r)}", why in words(r)); a.finish(); idle(200)
+            val a = keyboardTab(s, device)
+            assertFalse("$why: can't be picked", WayToType.TWO_STICKS in cards(a).usable); assertTrue("$why, got ${words(cards(a))}", why in words(cards(a))); a.finish(); idle(200)
         }
         JobHints.resetForCheck()
-        val a = buttonsTab(off, full)
-        assertTrue(row(a, "Two-stick typing") is ToggleRow); assertEquals(null, row(a, "Two-stick buttons"))
-        assertTrue(row(a, "Delete") is ButtonMapRow)
-        row(a, "Two-stick typing")!!.performClick(); idle(400)
-        assertTrue("saved", KeyboardSettings.load(context).twoStick)
+        val a = keyboardTab(off, full)
+        assertEquals(null, row(a, "Two-stick buttons"))
+        turn(a, KeyEvent.KEYCODE_DPAD_RIGHT)
+        assertTrue("saved", KeyboardSettings.load(context).let { it.twoStick && it.split })
         assertTrue("its layout can be chosen", row(a, "Two-stick buttons") is ChoiceRow)
+        goTo(a, "getButtonsIndex")
         assertTrue("Delete says where it is now: ${words(row(a, "Delete")!!)}", row(a, "Delete") is LockedRow && "On LB while" in words(row(a, "Delete")!!))
         assertTrue("Cursor left too", "On the D-pad while" in words(row(a, "Cursor left")!!))
         assertTrue("Enter keeps its button, and its row stays live", row(a, "Enter") is ButtonMapRow)
         assertEquals("the combinations follow", "{L3} + {L1}", a.combosCheck().first { it.first == "Undo" }.second)
-        row(a, "Two-stick typing")!!.performClick(); idle(400)
+        goTo(a, "getKeyboardIndex"); turn(a, KeyEvent.KEYCODE_DPAD_LEFT); goTo(a, "getButtonsIndex")
         assertTrue("off again: every row is live", row(a, "Delete") is ButtonMapRow)
         assertTrue("and nothing was mapped", KeyboardSettings.load(context).jobMapFor("full").isDefault)
         a.finish(); idle(200)
@@ -520,9 +525,9 @@ class TwoStickTest {
         FaceButtons.code(A, full); idle(300)
         assertTrue(row(a, "Delete") is LockedRow)
         FaceButtons.code(A, oneStick); idle(300)
-        assertTrue("one stick: the normal buttons", row(a, "Delete") is ButtonMapRow); assertTrue(row(a, "Two-stick typing") is LockedRow)
+        assertTrue("one stick: the normal buttons", row(a, "Delete") is ButtonMapRow)
         FaceButtons.code(A, full); idle(300)
-        assertTrue("two sticks again", row(a, "Delete") is LockedRow); assertTrue(row(a, "Two-stick typing") is ToggleRow)
+        assertTrue("two sticks again", row(a, "Delete") is LockedRow)
         base.copy(split = false).save(context); val b = Robolectric.buildActivity(SettingsActivity::class.java).setup().get(); idle(400)
         listOf(older, a, b).forEach { it.finish() }; idle(200)
     }

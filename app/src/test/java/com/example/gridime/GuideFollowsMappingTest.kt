@@ -80,7 +80,7 @@ class GuideFollowsMappingTest {
         return a
     }
     private fun showPage(a: SettingsActivity, title: String) {
-        val i = SettingsActivity::class.java.getDeclaredMethod(if (title == "Controller") "getControllerIndex" else "getButtonsIndex").apply { isAccessible = true }.invoke(a) as Int
+        val i = SettingsActivity::class.java.getDeclaredMethod("getButtonsIndex").apply { isAccessible = true }.invoke(a) as Int
         assertTrue("a page called $title", i >= 0)
         SettingsActivity::class.java.getDeclaredMethod("showPage", Int::class.java, Int::class.java, Boolean::class.java)
             .apply { isAccessible = true }.invoke(a, i, 0, false)
@@ -94,7 +94,12 @@ class GuideFollowsMappingTest {
         pick(padA)
         // the rows that are on screen (drawn badges), not just what the page would say
         fun job(j: Job) = jobRows(a).first { it.job == j.defaultButton }
-        fun combo(prefix: String) = guideRows(a).first { it.title.startsWith(prefix) }
+        // a combination is under the picture while you're on the row of the job it ends with
+        fun combo(label: String): View {
+            job(Combo.values().first { it.label == label }.then).let { if (!it.hasFocus()) it.requestFocusFromTouch() }; idle(200)
+            return views(views(a.window.decorView, JobLines::class.java).single(), BadgeLineView::class.java)
+                .first { v -> v.partsForCheck.filterIsInstance<HintPart.Text>().any { it.text.trim() == label } }
+        }
         assertEquals("Delete is on LB", listOf(ControllerButton.L1), drawn(job(Job.DELETE)))
         assertEquals("Shift is on Y", listOf(ControllerButton.Y), drawn(job(Job.SHIFT)))
         assertEquals("Symbols is on RB", listOf(ControllerButton.R1), drawn(job(Job.SYMBOLS)))

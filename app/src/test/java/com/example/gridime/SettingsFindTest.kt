@@ -40,7 +40,7 @@ class SettingsFindTest {
         val problems = mutableListOf<String>()
         val clear = Palette.tones.indexOfFirst { it.clear }
         val titles = HashSet<String>()
-        for ((tag, s) in listOf("normal" to base, "retro, clear and swapped" to base.copy(retroUnlocked = true, toneIndex = clear, swapFaceButtons = true))) {
+        for ((tag, s) in listOf("normal" to base, "two sticks" to base.copy(split = true, twoStick = true, picture = PictureChoice.HANDHELD), "retro, clear and swapped" to base.copy(retroUnlocked = true, toneIndex = clear, swapFaceButtons = true))) {
             val a = open(s)
             val index = a.findIndex()
             titles += index.map { it.title.substringBefore(" · ") }
@@ -61,7 +61,7 @@ class SettingsFindTest {
         val a = open(base.copy(toneIndex = clear))
         val index = a.findIndex()
         val cases = listOf("bigger" to "Keyboard size", "transparent" to "Theme", "numbers" to "Number row", "r3" to "Take suggestion", "backspace" to "Delete",
-            "clipboard" to "Remember copied text", "haptics" to "Vibration", "nintendo" to "Your buttons", "split" to "Split",
+            "clipboard" to "Remember copied text", "haptics" to "Vibration", "nintendo" to "Your buttons", "split" to "How you type",
             "accents" to "Hold for accents", "obtainium" to "Get updates automatically", "test" to "Try your buttons",
             // slips and whole questions
             "vibraton" to "Vibration", "keybord size" to "Keyboard size", "how do i make the keys bigger" to "Keyboard size",

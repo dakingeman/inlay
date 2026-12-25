@@ -49,7 +49,7 @@ class FullTestAndKonamiTest {
     private fun open(full: Boolean, picture: PictureChoice = PictureChoice.HANDHELD, style: ButtonStyle = ButtonStyle.XBOX, sticks: Boolean = false): SettingsActivity {
         KeyboardSettings(tutorialDone = true, whatsNewSeen = WhatsNew.VERSION, buttonStyle = style, picture = picture,
             testFullScreen = full, showPreview = false, verticalSticks = sticks).save(context)
-        return Robolectric.buildActivity(SettingsActivity::class.java).setup().get().also { idle(1000) }
+        return Robolectric.buildActivity(SettingsActivity::class.java).setup().get().also { idle(1000); it.tabsForCheck(call(it, "getButtonsIndex") as Int); idle(400) }
     }
 
     private fun fullScreen(name: String, picture: PictureChoice, style: ButtonStyle = ButtonStyle.XBOX, sticks: Boolean = false) {

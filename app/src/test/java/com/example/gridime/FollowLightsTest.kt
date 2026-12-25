@@ -31,7 +31,7 @@ class FollowLightsTest {
     private fun call(n: String) = SettingsActivity::class.java.getDeclaredMethod(n).apply { isAccessible = true }.invoke(a)
     private fun open(full: Boolean = true, picture: PictureChoice = PictureChoice.HANDHELD) {
         KeyboardSettings(tutorialDone = true, whatsNewSeen = WhatsNew.VERSION, picture = picture, testFullScreen = full, showPreview = false).save(RuntimeEnvironment.getApplication())
-        a = Robolectric.buildActivity(SettingsActivity::class.java).setup().get(); idle(1000); call("startButtonTest"); idle(900) }
+        a = Robolectric.buildActivity(SettingsActivity::class.java).setup().get(); idle(1000); a.tabsForCheck(call("getButtonsIndex") as Int); idle(400); call("startButtonTest"); idle(900) }
     private val lights get() = field("followLights") as FollowLights
     private fun press(k: Int, gap: Long = 200) { val t = SystemClock.uptimeMillis(); a.dispatchKeyEvent(KeyEvent(t, t, KeyEvent.ACTION_DOWN, k, 0)); idle(40); a.dispatchKeyEvent(KeyEvent(t, t + 40, KeyEvent.ACTION_UP, k, 0)); idle(gap) }
     private fun shown() = lights.lightsForCheck().first > 0f

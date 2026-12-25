@@ -19,7 +19,7 @@ class WayCardsRow(
     context: Context,
     note: String?,
     chosen: WayToType,
-    private val usable: List<WayToType>,
+    val usable: List<WayToType>,
     fewerKeys: Boolean,
     private val onUnlock: (() -> Unit)?,
     private val onChange: (WayToType) -> Unit

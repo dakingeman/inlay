@@ -17,7 +17,7 @@ import java.time.Duration
 
 /**
  * Nothing was lost in the 1.4 regroup: every row the old Settings had (tabs Device, Look, Typing, Sound & haptics,
- * Button guide, About) is still there, exactly once, on the new tabs (Controller, Buttons, Look, Typing,
+ * Button guide, About) is still there, exactly once, on the new tabs (Keyboard, Buttons, Look, Typing,
  * Sound & haptics, Help), on five kinds of device.
  *
  * [OLD] is the old inventory, one line per row: old tab | old title | the devices that showed it
@@ -100,12 +100,14 @@ class NothingLostTest {
     private companion object {
         /** The Button guide's single-button rows: each is now the job row of the same button (Accents is the Type row's hold, Select everything is Select text pressed twice). */
         val MERGED = setOf("Type", "Delete", "Space", "Shift", "Enter", "Close", "Accents", "Symbols", "Take suggestion",
-            "Cursor left and right", "Select text", "Select everything", "Keyboard size")
+            "Cursor left and right", "Select text", "Select everything", "Keyboard size",
+            // and the combinations, each said on the row of the job it ends with (ButtonsTabTest checks they are)
+            "Capital letter", "Next accent", "Next language", "Jump word left and right", "Undo")
 
         val OLD = """
-Device|Set up Inlay|CHPRV|same|Controller|Set up Inlay
-Device|What you're holding|CHPRV|same|Controller|What you're holding
-Device|Button icons|CHPV|same|Controller|Button icons
+Device|Set up Inlay|CHPRV|moved|Keyboard|Set up Inlay
+Device|What you're holding|CHPRV|moved|Buttons|What you're holding
+Device|Button icons|CHPV|moved|Buttons|Button icons
 Device|Your buttons|CHPV|moved|Buttons|Your buttons
 Device|Try your buttons|CHPRV|moved|Buttons|Try your buttons
 Device|Type button|CHPV|renamed|Buttons|Type
@@ -118,23 +120,23 @@ Device|Symbols button|CHPV|renamed|Buttons|Symbols
 Device|Shift button|CHPV|renamed|Buttons|Shift
 Device|Select text button|CHPV|renamed|Buttons|Select text
 Device|Enter button|CHPV|renamed|Buttons|Enter
-Device|Keyboard size button|CHPV|renamed|Buttons|Keyboard size
+Device|Keyboard size button|CHPV|renamed|Buttons|Change size
 Device|Take suggestion button|CHPV|renamed|Buttons|Take suggestion
-Device|Reset button mapping|CHPV|renamed|Buttons|Reset this controller
-Device|Stick speed|CHPV|same|Controller|Stick speed
-Device|Right stick moves the text cursor|CHPV|same|Controller|Right stick moves the text cursor
-Device|D-pad speed|CHPV|same|Controller|D-pad speed
-Device|TV mode|CHPRV|moved|Look|TV mode
-Device|Hints on keys|CHPV|same|Controller|Hints on keys
+Device|Reset button mapping|CHPV|renamed|Buttons|Put all back
+Device|Stick speed|CHPV|moved|Buttons|Stick speed
+Device|Right stick moves the text cursor|CHPV|moved|Buttons|Right stick moves the text cursor
+Device|D-pad speed|CHPV|moved|Buttons|D-pad speed
+Device|TV mode|CHPRV|moved|Keyboard|TV mode
+Device|Hints on keys|CHPV|moved|Buttons|Hints on keys
 Look|Theme|CHPRV|same|Look|Theme
 Look|Highlight colour|CHPRV|same|Look|Highlight colour
 Look|Custom colour|CHPRV|same|Look|Custom colour
-Look|Keyboard size|CHPRV|same|Look|Keyboard size
-Look|Key layout|CHPRV|same|Look|Key layout
-Look|Top row|CHPRV|same|Look|Top row
-Look|Number row|CHPRV|same|Look|Number row
-Look|Split|CHPRV|same|Look|Split
-Look|Use the full screen height|CHPRV|same|Look|Use the full screen height
+Look|Keyboard size|CHPRV|moved|Keyboard|Keyboard size
+Look|Key layout|CHPRV|moved|Keyboard|Key layout
+Look|Top row|CHPRV|moved|Keyboard|Top row
+Look|Number row|CHPRV|moved|Keyboard|Number row
+Look|Split|CHPRV|renamed|Keyboard|How you type
+Look|Use the full screen height|CHPRV|moved|Keyboard|Use the full screen height
 Look|Key shape|CHPRV|same|Look|Key shape
 Look|Highlight style|CHPRV|same|Look|Highlight style
 Look|Highlight motion|CHPRV|same|Look|Highlight motion
@@ -174,21 +176,21 @@ Button guide|Space|CHPV|merged|Buttons|Space
 Button guide|Shift|CHPV|merged|Buttons|Shift
 Button guide|Enter|CHPV|merged|Buttons|Enter
 Button guide|Close|CHPV|merged|Buttons|Close
-Button guide|Capital letter|CHPV|same|Buttons|Capital letter
+Button guide|Capital letter|CHPV|merged|Buttons|Type
 Button guide|Accents|CHPV|merged|Buttons|Type
-Button guide|Next accent|CHPV|same|Buttons|Next accent
+Button guide|Next accent|CHPV|merged|Buttons|Space
 Button guide|Symbols|CHPV|merged|Buttons|Symbols
-Button guide|Next language|CHPV|same|Buttons|Next language
+Button guide|Next language|CHPV|merged|Buttons|Symbols
 Button guide|Take suggestion|CHPV|merged|Buttons|Take suggestion
 Button guide|Cursor left and right|CHPV|merged|Buttons|Cursor left;Cursor right
 Button guide|Move the text cursor with the stick|CHPV|renamed|Buttons|Move the cursor with the stick
-Button guide|Jump word left and right|CHPV|same|Buttons|Jump word left and right
+Button guide|Jump word left and right|CHPV|merged|Buttons|Cursor left;Cursor right
 Button guide|Jump a whole word with the stick|CHP|renamed|Buttons|Jump a word with the stick
 Button guide|Go to the start or end|CHP|same|Buttons|Go to the start or end
-Button guide|Undo|CHPV|same|Buttons|Undo
+Button guide|Undo|CHPV|merged|Buttons|Delete
 Button guide|Select text|CHPV|merged|Buttons|Select text
 Button guide|Select everything|CHPV|merged|Buttons|Select text
-Button guide|Keyboard size|CHP|merged|Buttons|Keyboard size
+Button guide|Keyboard size|CHP|merged|Buttons|Change size
 About|Turn on Inlay|CHPRV|same|Help|Turn on Inlay
 About|Switch keyboard|CHPRV|renamed|Help|Make Inlay your keyboard
 About|Keyboard doesn't show up?|CHPRV|same|Help|Keyboard doesn't show up?
@@ -203,8 +205,8 @@ About|Source code|CHPRV|same|Help|Source code
 About|Get updates automatically|CHPRV|same|Help|Get updates automatically
 Look|Collection|C|same|Look|Collection
 Look|See-through|CHPRV|same|Look|See-through
-Device|My handheld has sticks|CHPRV|same|Controller|My handheld has sticks
-Device|Arrow speed|R|same|Controller|Arrow speed
+Device|My handheld has sticks|CHPRV|moved|Buttons|My handheld has sticks
+Device|Arrow speed|R|moved|Buttons|Arrow speed
 Button guide|Move the highlight|R|same|Buttons|Move the highlight
 Button guide|Type the highlighted key|R|same|Buttons|Type the highlighted key
 Button guide|On a letter: its accents (é, è, ê…)|R|same|Buttons|On a letter: its accents (é, è, ê…)

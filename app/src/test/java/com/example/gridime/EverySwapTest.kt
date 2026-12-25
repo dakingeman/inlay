@@ -120,18 +120,18 @@ class EverySwapTest {
         base.save(context)
         val a = openButtons(); press(a, KeyEvent.KEYCODE_DPAD_DOWN, small)
         fun row(name: String) = views(a.window.decorView, SettingRow::class.java).first { it.rowTitle == name }
-        for ((name, button) in listOf("Keyboard size" to "L3", "Take suggestion" to "R3")) {
+        for ((name, button) in listOf("Change size" to "L3", "Take suggestion" to "R3")) {
             assertTrue("$name is quiet", row(name) is LockedRow)
             assertTrue(views(row(name), android.widget.TextView::class.java).any { it.text.toString() == "This controller has no $button" })
         }
         press(a, KeyEvent.KEYCODE_DPAD_DOWN, full)
-        for (name in listOf("Keyboard size", "Take suggestion")) assertTrue("$name is live again", row(name) is ButtonMapRow)
+        for (name in listOf("Change size", "Take suggestion")) assertTrue("$name is live again", row(name) is ButtonMapRow)
         a.finish(); idle(200)
         // An upright handheld with no sticks, whose maker's software says it has the buttons anyway
         base.copy(picture = PictureChoice.VERTICAL, verticalSticks = false).save(context)
         val v = openButtons(); press(v, KeyEvent.KEYCODE_DPAD_DOWN, full)
         val quiet = views(v.window.decorView, LockedRow::class.java).filter { r -> views(r, android.widget.TextView::class.java).any { it.text.toString() == "Turn on My handheld has sticks first" } }.map { it.rowTitle }
-        assertTrue("both quiet there too: $quiet", quiet.containsAll(listOf("Keyboard size", "Take suggestion")))
+        assertTrue("both quiet there too: $quiet", quiet.containsAll(listOf("Change size", "Take suggestion")))
         v.finish(); idle(200)
         // The same handheld with a mapping from elsewhere: Space sits on L3. Its row stays live, so Y can have it back
         base.copy(picture = PictureChoice.VERTICAL, verticalSticks = false, buttonRemap = ButtonRemap.of(swapOf(Job.SPACE, L3)).save()).save(context)

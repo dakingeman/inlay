@@ -128,7 +128,9 @@ class LeanKeySizeTest {
                     pagesSeen++
                     val n = normal.getValue(page)
                     val at = "$tag/$page"
-                    if (h.key < n.key - 0.6f) problems += "$at: a key is ${"%.1f".format(h.key)} px tall, a normal one ${"%.1f".format(n.key)}"
+                    // (the two halves stand a hair clear of the screen's edge, taken from their keys so that the keyboard keeps one height in all three ways)
+                    val hair = if (split) 2f * context.resources.displayMetrics.density else 0.6f
+                    if (h.key < n.key - hair) problems += "$at: a key is ${"%.1f".format(h.key)} px tall, a normal one ${"%.1f".format(n.key)}"
                     if (h.tool < n.tool - 0.6f) problems += "$at: the tool strip is ${h.tool} px, normally ${n.tool}"
                     if (h.digit != null && n.digit != null && h.digit < n.digit - 0.6f) problems += "$at: the number row is ${h.digit} px, normally ${n.digit}"
                     // (on a short screen the keyboard may take the share of the height the row it saved frees, so its keys come out bigger, never smaller)
