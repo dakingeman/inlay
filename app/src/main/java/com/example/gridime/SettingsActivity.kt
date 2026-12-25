@@ -2303,8 +2303,9 @@ class SettingsActivity : Activity() {
     private fun startButtonTest() {
         testing = true
         guideShown = emptySet()
-        pictureSlot.visibility = View.GONE
-        listOf(liveCaption, fullCaption).forEach {
+        // Full screen: nothing under the small picture changes, so it's exactly where it was when the big one comes back
+        if (!settings.testFullScreen) pictureSlot.visibility = View.GONE
+        (if (settings.testFullScreen) fullCaption else liveCaption).let {
             it.show("Press any button", if (controls.remote) "Hold Back to stop" else "Hold {B} to stop", settings.shownButtonStyle)
             it.visibility = View.VISIBLE
         }
@@ -2325,17 +2326,17 @@ class SettingsActivity : Activity() {
     private fun endButtonTest() {
         if (!testing) return
         testing = false
-        liveCaption.visibility = View.GONE; fullCaption.visibility = View.GONE
+        liveCaption.visibility = View.GONE          // (the full-screen words keep their room until the big picture has landed: closeFull)
         refreshPictureCaption(); refreshJobLines(currentFocus as? ButtonMapRow)
         guidePicture.held = emptySet(); guidePicture.holding = emptySet(); guidePicture.stickSway = emptyMap(); guidePicture.stickPush = emptyMap()
         konami.reset(); followLights.clear()
         mirrorPicture()
+        refreshControlBar()
         val bringBack = keyboardWasUp; keyboardWasUp = false
         // The picture lands first, then the keyboard slides back up: one movement at a time
         if (bringBack && fullShown) hideFullTestUnderKeyboard()
         else hideFullTest { if (bringBack && !settings.showPreview) togglePreview() }
         scroll.removeCallbacks(stopTest)
-        refreshControlBar()
     }
 
     /** Where the lights that follow the code go: the middle of the pictured screen, or just under the words for a picture without one. */
@@ -2363,7 +2364,7 @@ class SettingsActivity : Activity() {
      * Full screen: the page fades away under a second picture, drawn at the full size (so it's as sharp as the
      * screen allows), that grows out of where the small one is (400 ms, eased in and out). Back the same way.
      * The two drawings are matched exactly (not their boxes, which have different shapes), so nothing jumps at
-     * either end.
+     * either end: every frame, the small end of the way is where the small picture really is at that moment (placeFull).
      */
     private fun showFullTest() {
         fullShown = true
@@ -2371,22 +2372,62 @@ class SettingsActivity : Activity() {
         fullBackdrop.background = Backdrop(settings.activeAccent, false)   // the tour's and What's new's own background
         fullPicture.show(controls.kind, settings.shownButtonStyle, controls.sticks)
         fitFullColumn()
+        sheet.translationZ = 0f
         fullOverlay.visibility = View.VISIBLE
-        fullBackdrop.alpha = 0f; fullPicture.alpha = 0f
-        fullOverlay.post {
-            fullPicture.pivotX = 0f; fullPicture.pivotY = 0f
+        fullPicture.pivotX = 0f; fullPicture.pivotY = 0f
+        fullOverlay.viewTreeObserver.apply { removeOnPreDrawListener(placeFull); addOnPreDrawListener(placeFull) }
+        // Once both have their size, before the first frame is drawn
+        fullOverlay.doOnPreDraw {
+            if (!fullShown) return@doOnPreDraw                             // stopped again already
             // lines and rings grow with the picture, so the big one is the small one made bigger
             val sr = guidePicture.drawnRect(); val br = fullPicture.drawnRect()
             fullPicture.inkScale = if (sr != null && br != null && sr.width() > 0f) br.width() / sr.width() else 1f
-            val m = smallFromFull()
-            if (m != null) {
-                fullPicture.scaleX = m[0]; fullPicture.scaleY = m[0]; fullPicture.translationX = m[1]; fullPicture.translationY = m[2]
-                fullPicture.alpha = 1f; guidePicture.alpha = 0f
-            }
-            fullBackdrop.animate().alpha(1f).setDuration(FULL_TEST_MS).setInterpolator(Design.EASE_STANDARD).start()
-            fullPicture.animate().alpha(1f).scaleX(1f).scaleY(1f).translationX(0f).translationY(0f)
-                .setDuration(FULL_TEST_MS).setInterpolator(Design.EASE_STANDARD).start()
+            fullFlies = smallFromFull() != null; fullFades = false
+            moveFull(1f, FULL_TEST_MS)
+            placeFull.onPreDraw()
         }
+    }
+
+    private var fullAt = 0f                    // 0: exactly over the small picture, 1: full screen
+    private var fullFlies = false              // false: the small one isn't in sight, so the big one fades in place
+    private var fullFades = false              // on its way back behind the keyboard it fades as well
+    private var fullMove: ValueAnimator? = null
+    internal val fullFliesForCheck get() = fullFlies
+
+    /** Before each frame, after its layout: the full-screen picture at [fullAt] of its way from where the small one is now. */
+    private val placeFull = android.view.ViewTreeObserver.OnPreDrawListener {
+        val f = fullAt
+        (if (fullFlies) smallFromFull() else null)?.let { (k, x, y) ->
+            fullPicture.scaleX = k + (1f - k) * f; fullPicture.scaleY = fullPicture.scaleX
+            fullPicture.translationX = x * (1f - f); fullPicture.translationY = y * (1f - f)
+        }
+        fullPicture.alpha = if (fullFlies && !fullFades) 1f else f
+        guidePicture.alpha = if (fullFlies) 0f else 1f
+        fullBackdrop.alpha = f; fullCaption.alpha = f
+        true
+    }
+
+    /** From wherever it is now, so turning round halfway goes on from there. */
+    private fun moveFull(to: Float, ms: Long, then: () -> Unit = {}) {
+        fullMove?.apply { removeAllListeners(); cancel() }
+        fullMove = ValueAnimator.ofFloat(fullAt, to).apply {
+            duration = (ms * kotlin.math.abs(to - fullAt).coerceAtLeast(0.35f)).toLong()
+            interpolator = Design.EASE_STANDARD
+            addUpdateListener { fullAt = it.animatedValue as Float; fullOverlay.invalidate() }
+            addListener(object : android.animation.AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: android.animation.Animator) { placeFull.onPreDraw(); then() }
+            })
+            start()
+        }
+    }
+
+    /** The small picture is exactly where the big one landed: swap in the same frame, then tidy up. */
+    private fun closeFull() {
+        fullOverlay.viewTreeObserver.removeOnPreDrawListener(placeFull)
+        guidePicture.alpha = 1f
+        fullOverlay.visibility = View.GONE; fullCaption.visibility = View.GONE
+        fullPicture.scaleX = 1f; fullPicture.scaleY = 1f; fullPicture.translationX = 0f; fullPicture.translationY = 0f
+        sheet.translationZ = 0f
     }
 
     // ---- Where you are on the page (1.3, Emre, 8 Nov) ---------------------------------------------------------------
@@ -2462,13 +2503,18 @@ class SettingsActivity : Activity() {
 
     /**
      * The scale and offset (pivot at the top left) that put the full-screen drawing exactly over the small one,
-     * or null when the small one isn't on screen (then it simply fades).
+     * or null when the small one isn't wholly in sight (then it simply fades).
      */
     internal fun smallFromFull(): FloatArray? {
         if (!guidePicture.isShown || guidePicture.width <= 0 || fullPicture.width <= 0) return null
         val small = guidePicture.drawnRect() ?: return null
         val big = fullPicture.drawnRect() ?: return null
         val s = IntArray(2); guidePicture.getLocationInWindow(s)
+        // in the page it scrolls: partly under the tabs or past the end, there's no whole picture to fly to
+        if (pictureBlock.parent === content) {
+            val v = IntArray(2); scroll.getLocationInWindow(v)
+            if (s[1] + small.top < v[1] + scroll.paddingTop || s[1] + small.bottom > v[1] + scroll.height) return null
+        }
         // where the full picture sits without any transform: its parent's place plus its own layout position
         val o = IntArray(2); fullColumn.getLocationInWindow(o)
         val fx = o[0] + fullPicture.left; val fy = o[1] + fullPicture.top
@@ -2476,21 +2522,11 @@ class SettingsActivity : Activity() {
         return floatArrayOf(k, s[0] + small.left - fx - big.left * k, s[1] + small.top - fy - big.top * k)
     }
 
-    /** Back to the page; [then] runs once the picture has landed (the keyboard comes back only after that). */
+    /** Back to the page, or with nothing to come back from, straight to [then]. */
     private fun hideFullTest(then: () -> Unit = {}) {
         if (!fullShown) { then(); return }
         fullShown = false
-        val m = smallFromFull()
-        fullBackdrop.animate().alpha(0f).setDuration(FULL_TEST_MS).setInterpolator(Design.EASE_STANDARD).start()
-        fullPicture.animate().apply {
-            if (m != null) { scaleX(m[0]); scaleY(m[0]); translationX(m[1]); translationY(m[2]) } else alpha(0f)
-        }.setDuration(FULL_TEST_MS).setInterpolator(Design.EASE_STANDARD).withEndAction {
-            // the small picture is exactly where the big one landed: swap in the same frame, then tidy up
-            guidePicture.alpha = 1f
-            fullOverlay.visibility = View.GONE
-            fullPicture.scaleX = 1f; fullPicture.scaleY = 1f; fullPicture.translationX = 0f; fullPicture.translationY = 0f
-            then()
-        }.start()
+        moveFull(0f, FULL_TEST_MS, ::closeFull)
     }
 
     /**
@@ -2500,20 +2536,10 @@ class SettingsActivity : Activity() {
      */
     private fun hideFullTestUnderKeyboard() {
         fullShown = false
-        val m = smallFromFull()
         sheet.translationZ = 1f                                   // the keyboard draws in front of the big picture
         if (!settings.showPreview) togglePreview()
-        val ms = Design.MOTION_PANEL
-        fullBackdrop.animate().alpha(0f).setDuration(ms).setInterpolator(Design.EASE_STANDARD).start()
-        fullPicture.animate().apply {
-            if (m != null) { scaleX(m[0]); scaleY(m[0]); translationX(m[1]); translationY(m[2]) }
-            alpha(0f)
-        }.setDuration(ms).setInterpolator(Design.EASE_STANDARD).withEndAction {
-            guidePicture.alpha = 1f
-            fullOverlay.visibility = View.GONE
-            fullPicture.alpha = 1f; fullPicture.scaleX = 1f; fullPicture.scaleY = 1f; fullPicture.translationX = 0f; fullPicture.translationY = 0f
-            sheet.translationZ = 0f
-        }.start()
+        fullFades = true
+        moveFull(0f, Design.MOTION_PANEL, ::closeFull)
     }
 
     /**
