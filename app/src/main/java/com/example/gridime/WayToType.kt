@@ -71,6 +71,7 @@ object WaySign {
 
 /** The quick switch's pill: the three ways side by side, the one in use filled. It only shows; nothing in it can be pressed. */
 class WayPill(context: Context) : View(context) {
+    init { SettingsStyle.init(context) }          // the keyboard runs apart from Settings: its word font may not be loaded yet
     private val dp = resources.displayMetrics.density
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val word = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = Design.TYPE_CAPTION * resources.displayMetrics.scaledDensity; typeface = SettingsStyle.medium }
