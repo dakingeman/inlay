@@ -30,6 +30,7 @@ object JobHints {
      * Only while Settings is in front: the tour and What's new teach on a normal keyboard.
      */
     var twoStick = false
+        get() = field && settings.twoStickLacks(controller) == null       // not with a controller that can't
         set(v) { val before = map; field = v; if (map != before) tell() }
 
     /** The map of the controller in hand, as its buttons work right now. */

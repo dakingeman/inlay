@@ -423,4 +423,17 @@ class TwoStickTest {
         assertTrue("and nothing was mapped", KeyboardSettings.load(context).jobMapFor("full").isDefault)
         a.finish(); idle(200)
     }
+
+    /** Settings on screen while you swap controllers, with an older Settings still closing: the words follow the one in hand, and it settles. */
+    @Test fun settingsFollowsTheControllerInHand() {
+        val older = buttonsTab(base, full); val a = buttonsTab(base, oneStick)          // opened with one stick in hand
+        FaceButtons.code(A, full); idle(300)
+        assertTrue(row(a, "Delete") is LockedRow)
+        FaceButtons.code(A, oneStick); idle(300)
+        assertTrue("one stick: the normal buttons", row(a, "Delete") is ButtonMapRow); assertTrue(row(a, "Two-stick typing") is LockedRow)
+        FaceButtons.code(A, full); idle(300)
+        assertTrue("two sticks again", row(a, "Delete") is LockedRow); assertTrue(row(a, "Two-stick typing") is ToggleRow)
+        base.copy(split = false).save(context); val b = Robolectric.buildActivity(SettingsActivity::class.java).setup().get(); idle(400)
+        listOf(older, a, b).forEach { it.finish() }; idle(200)
+    }
 }

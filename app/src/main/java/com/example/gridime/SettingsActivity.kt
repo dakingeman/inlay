@@ -292,7 +292,6 @@ class SettingsActivity : Activity() {
      * names a button redraws now, the page rebuilt in place in the same frame, the focus kept where it was.
      */
     private val mapInHandChanged: () -> Unit = {
-        JobHints.twoStick.let { was -> twoStickHere().let { if (it != was && !isDestroyed) JobHints.twoStick = it } }   // the controller now in hand may not have two sticks
         // (While Try your buttons runs the page stays put; each press reads the guide's rows afresh, so its words follow anyway)
         if (setup == null && !testing && !rebuilding && !isDestroyed && ::tabs.isInitialized && focusableRows.isNotEmpty()) {
             val waiting = mapping?.rowTitle                      // a row waiting for its button keeps waiting, on the new page
@@ -1968,7 +1967,9 @@ class SettingsActivity : Activity() {
         !settings.split -> "Turn on Split first" to "Split"
         else -> null
     }
-    private fun twoStickHere() = settings.twoStick && twoStickBlocked(controls) == null
+    /** On, and nothing but the controller in hand could stop it (JobHints knows that one, and follows it from press to press). */
+    private fun twoStickHere() = settings.twoStick && settings.split && settings.tvMode != TvMode.ON && controls.sticks && !controls.remote &&
+        SplitRoom.splitPossible(this, settings.language)
 
     /**
      * Two-stick typing (1.4, expert): in Split, each stick moves on its own half and a button on each side types it.
