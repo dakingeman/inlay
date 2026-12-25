@@ -36,7 +36,7 @@ enum class Job(
     CURSOR_LEFT("cursor_left", "Cursor left", "Moves the cursor left. Hold to repeat", KeyEvent.KEYCODE_BUTTON_L1, true, padOnly = true),
     CURSOR_RIGHT("cursor_right", "Cursor right", "Moves the cursor right. Hold to repeat", KeyEvent.KEYCODE_BUTTON_R1, true, padOnly = true),
     SYMBOLS("symbols", "Symbols", "Press for symbols, hold for quick ones", KeyEvent.KEYCODE_BUTTON_L2, true, screenKey = KeyType.LAYER),
-    SHIFT("shift", "Shift", "A capital, twice for caps lock. On symbols, more symbols", KeyEvent.KEYCODE_BUTTON_R2, true, screenKey = KeyType.SHIFT),
+    SHIFT("shift", "Shift", "A capital, caps lock, or more symbols", KeyEvent.KEYCODE_BUTTON_R2, true, screenKey = KeyType.SHIFT),
     SELECT_TEXT("select_text", "Select text", "Starts selecting. Twice selects all", KeyEvent.KEYCODE_BUTTON_SELECT, true, screenTool = Tool.SELECT),
     ENTER("enter", "Enter", "New line, or the app's action (Go, Send)", KeyEvent.KEYCODE_BUTTON_START, true, screenKey = KeyType.ENTER),
     KEYBOARD_SIZE("keyboard_size", "Keyboard size", "Cycles normal, large, largest", KeyEvent.KEYCODE_BUTTON_THUMBL, true,
