@@ -93,31 +93,37 @@ class WayCardsRow(
             // The name stands near the bottom; the picture takes the room over it, as large as fits
             val base = b.bottom - (if (low) 11f else 15f) * d
             val room = base + name.ascent() - b.top
-            val u = minOf(1.28f * d, (b.width() - 22 * d) / 124f, (room - 14 * d) / 60f)
+            val u = minOf(1.28f * d, (b.width() - 22 * d) / 136f, (room - 14 * d) / 60f)
             picture(c, b.centerX(), b.top + room / 2 + 2 * d, u, way, on, can)
             name.color = if (on) SettingsStyle.textPrimary else SettingsStyle.textSecondary
             name.alpha = if (can) 255 else Design.ALPHA_INK_SOFT
             c.drawText(way.label, b.centerX(), base, name)
         }
 
-        /** A small handheld in at most three tones: the screen, the keys as solid blocks, and only the sticks you type with lit. */
+        /**
+         * Only the keyboard, never the thing you hold, so it is true for a controller, a wide and an upright handheld (U25). Solid
+         * keys, and the highlights as they really are: one, or one for each hand. With Fewer keys the bottom row goes.
+         */
         private fun picture(c: Canvas, cx: Float, cy: Float, u: Float, way: WayToType, on: Boolean, can: Boolean) {
-            fun box(l: Float, t: Float, w: Float, h: Float, r: Float, colour: Int) {
+            val key = if (on) Design.WAY_KEYS_ON else if (can) Design.WAY_KEYS else Design.WAY_KEYS_OFF
+            val step = KEY + KEY_GAP; val rows = if (fewerKeys) 2 else 3
+            val top = -(rows * step - KEY_GAP) / 2
+            fun box(l: Float, row: Int, keys: Int, colour: Int) {
                 p.color = colour
-                c.drawRoundRect(cx + l * u, cy + t * u, cx + (l + w) * u, cy + (t + h) * u, r * u, r * u, p)
+                val t = cy + (top + row * step) * u
+                c.drawRoundRect(cx + l * u, t, cx + (l + keys * step - KEY_GAP) * u, t + KEY * u, KEY_RADIUS * u, KEY_RADIUS * u, p)
             }
-            box(-60f, -30f, 120f, 60f, 22f, if (on) Design.WAY_BODY_ON else Design.WAY_BODY)
-            box(-37f, -23f, 74f, 46f, 6f, Design.WAY_SCREEN)
-            val keys = if (on) Design.WAY_KEYS_ON else if (can) Design.WAY_KEYS else Design.WAY_STICK
-            val h = if (fewerKeys) 14f else 21f
-            if (way == WayToType.NORMAL) box(-34f, 20 - h, 68f, h, 3.4f, keys)
-            else { box(-34f, 20 - h, 27f, h, 3.4f, keys); box(7f, 20 - h, 27f, h, 3.4f, keys) }
-            for (side in listOf(-1f, 1f)) {
-                val lit = can && (side < 0 || way == WayToType.TWO_STICKS)
-                p.color = if (lit) SettingsStyle.accent else if (on) Design.WAY_STICK_ON else Design.WAY_STICK
-                if (lit && !on) p.alpha = Design.ALPHA_WAY_LIT
-                c.drawCircle(cx + side * 48.5f * u, cy - 5 * u, 7.6f * u, p)
+            /** Letters [cols] wide from [l], the highlight in column [hot]; under them the space bar, with a key at each end where there's room. */
+            fun half(l: Float, cols: Int, hot: Int) {
+                for (row in 0..1) for (col in 0 until cols) {
+                    box(l + col * step, row, 1, key)
+                    if (can && row == 1 && col == hot) { box(l + col * step, row, 1, if (on) SettingsStyle.accent else Contrast.withAlpha(SettingsStyle.accent, Design.ALPHA_WAY_LIT)) }
+                }
+                if (rows < 3) return
+                if (cols == 3) box(l, 2, 3, key) else { box(l, 2, 1, key); box(l + step, 2, cols - 2, key); box(l + (cols - 1) * step, 2, 1, key) }
             }
+            if (way == WayToType.NORMAL) half(-(6 * step - KEY_GAP) / 2, 6, 2)
+            else { half(-HALVES_APART / 2 - 3 * step + KEY_GAP, 3, 1); half(HALVES_APART / 2, 3, if (way == WayToType.TWO_STICKS) 1 else -1) }
         }
 
         @SuppressLint("ClickableViewAccessibility")          // the row itself is the control a screen reader uses
@@ -129,10 +135,12 @@ class WayCardsRow(
 
     companion object {
         const val TITLE = "How you type"
+        const val ONLY_NORMAL = "Split and Two sticks"
         const val SHORT_SCREEN_DP = 400
         private const val CARD = 146f
         private const val CARD_LOW = 100f
         private const val GAP = 12f
         private const val RADIUS = 14f
+        private const val KEY = 16f; private const val KEY_GAP = 4.5f; private const val KEY_RADIUS = 4.6f; private const val HALVES_APART = 18f
     }
 }

@@ -332,6 +332,7 @@ data class KeyboardSettings(
     val numberRow: Boolean = false,      // a slim row of 1 to 0 above the letters
     val twoStick: Boolean = false,       // 1.4 Two-stick typing: in Split, each stick moves on its own half (never on by default)
     val twoStickPreset: TwoStickPreset = TwoStickPreset.BUMPERS,   // ...and which buttons type each half
+    val spaceCodeMiddle: Boolean = false,  // test builds only: the space bar's language code in the middle instead of at its left (Emre picks)
     val twoStickPoint: Boolean = false,  // test builds only: the sticks point at keys instead of stepping (Emre picks on the Odin)
     val leanKeys: Boolean = false,       // 1.4 Lean keys: keys whose job a button already does are left off the screen (never on by default)
     val split: Boolean = false,          // Split: two windows, one at each side of the screen (wide screens only, never in TV mode)
@@ -485,6 +486,7 @@ data class KeyboardSettings(
             .put(K_TWO_STICK, twoStick)
             .put(K_TWO_STICK_PRESET, twoStickPreset.name)
             .put(K_TWO_STICK_POINT, twoStickPoint)
+            .put(K_SPACE_CODE_MIDDLE, spaceCodeMiddle)
             .put(K_PICTURE, picture.name)
             .put(K_VERTICAL_STICKS, verticalSticks)
             .put(K_SWAP_FACE, swapFaceButtons)
@@ -579,6 +581,7 @@ data class KeyboardSettings(
         private const val K_TWO_STICK = "two_stick"
         private const val K_TWO_STICK_PRESET = "two_stick_preset"
         private const val K_TWO_STICK_POINT = "two_stick_point"
+        private const val K_SPACE_CODE_MIDDLE = "space_code_middle"
         private const val K_PICTURE = "device_picture"
         private const val K_VERTICAL_STICKS = "vertical_sticks"
         private const val K_SWAP_FACE = "swap_face_buttons"
@@ -743,6 +746,7 @@ data class KeyboardSettings(
                 twoStick = p.bool(K_TWO_STICK, d.twoStick),
                 twoStickPreset = enumOr(p.str(K_TWO_STICK_PRESET), d.twoStickPreset),
                 twoStickPoint = p.bool(K_TWO_STICK_POINT, d.twoStickPoint),
+                spaceCodeMiddle = p.bool(K_SPACE_CODE_MIDDLE, d.spaceCodeMiddle),
                 picture = enumOr(p.str(K_PICTURE), d.picture),
                 verticalSticks = p.bool(K_VERTICAL_STICKS, d.verticalSticks),
                 swapFaceButtons = p.bool(K_SWAP_FACE, d.swapFaceButtons),

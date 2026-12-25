@@ -100,6 +100,14 @@ class LockedRowsTest {
         two.finish(); idle(200)
     }
 
+    /** U25: where only Normal can ever work there is no choice to show, just one quiet line that says why. */
+    private fun assertOnlyNormal(s: KeyboardSettings, why: String) {
+        val a = open(s, "Keyboard"); assertTrue(views(a.window.decorView, WayCardsRow::class.java).isEmpty())
+        val line = locked(a, WayCardsRow.ONLY_NORMAL) as LockedRow
+        assertTrue(why in views(line, TextView::class.java).map { it.text.toString() })
+        a.finish(); idle(200)
+    }
+
     /** The cards say in one line why Split and Two sticks can't be picked; A still changes between the ones that can. */
     private fun assertCards(s: KeyboardSettings, says: String?, usable: Int) {
         val a = open(s, "Keyboard"); val cards = locked(a, WayCardsRow.TITLE) as WayCardsRow
@@ -121,8 +129,8 @@ class LockedRowsTest {
         assertCards(base, null, 3)
     }
 
-    @Test @Config(sdk = [34], qualifiers = "w400dp-h700dp-port-xhdpi") fun theCardsSayAnUprightScreenHasNoRoom() =
-        assertCards(base, "Split and Two sticks: Needs a wide screen held sideways", 1)
+    @Test @Config(sdk = [34], qualifiers = "w400dp-h700dp-port-xhdpi") fun anUprightScreenHasNoCards() =
+        assertOnlyNormal(base, "Needs a wide screen held sideways")
 
     @Test fun aHandheldWithoutSticksKeepsItsStickRowsQuiet() {
         val a = open(base.copy(picture = PictureChoice.VERTICAL, verticalSticks = false), "Buttons")

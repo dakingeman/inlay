@@ -3089,27 +3089,34 @@ class KeyGridView(context: Context) : View(context) {
                     return                                  // the chips replace the Y badge
                 }
                 if (accents?.open == true && settings.showHints) return     // the accent hints use the space bar
+                // Which language only matters with more than one: then its short code, and always the line, the space bar's own sign.
+                // After a switch the whole name for a moment (its code where the bar is too small, and in Split over 8 letters:
+                // Emre, 6 Nov), fading into the rest over its last frames.
+                val language = settings.language
+                val quiet = quietInk(ink, seen(bg)); val shows = if (splitOn) apart else 1f
                 val left = languageFlashUntil - SystemClock.uptimeMillis()
-                val showName = settings.showLanguageLabel || left > 0
-                // A flashed name fades into the line over its last moment instead of vanishing in one frame (30 Oct 2026)
-                val nameAlpha = if (settings.showLanguageLabel || left >= Design.MOTION_FADE || !ValueAnimator.areAnimatorsEnabled()) 1f
-                    else Design.EASE_IN.getInterpolation(1f - left.toFloat() / Design.MOTION_FADE).let { 1f - it }
-                fun line(alpha: Float) {
-                    // Clean: just a short line, as in 1.0
-                    iconPaint.color = fade(soft, alpha)
-                    iconPaint.style = Paint.Style.STROKE
-                    canvas.drawLine(cx - rect.width() * 0.12f, cy + s * 0.5f, cx + rect.width() * 0.12f, cy + s * 0.5f, iconPaint)
+                val name = if (left <= 0) null else language.label.takeIf { labelFits(it, rect) && (!splitOn || it.length <= SPLIT_NAME_MAX) } ?: language.short
+                val nameAlpha = if (name == null) 0f else if (left >= Design.MOTION_FADE || !ValueAnimator.areAnimatorsEnabled()) 1f
+                    else 1f - Design.EASE_IN.getInterpolation(1f - left.toFloat() / Design.MOTION_FADE)
+                if (nameAlpha < 1f) {
+                    val code = language.short.takeIf { settings.showLanguageLabel && settings.languages.size > 1 }
+                    val half = rect.width() * 0.12f
+                    textPaint.textSize = u(Design.TYPE_CHIP); applyFont(textPaint, 600)
+                    val codeW = code?.let { textPaint.measureText(it) } ?: 0f
+                    val middle = code != null && (settings.spaceCodeMiddle || rect.left + u(SPACE_CODE_SIDE_DP) + codeW + u(6f) > cx - half)   // a short bar has no room beside the line
+                    if (!middle) {
+                        iconPaint.color = fade(soft, 1f - nameAlpha)
+                        iconPaint.style = Paint.Style.STROKE
+                        canvas.drawLine(cx - half, cy + s * 0.5f, cx + half, cy + s * 0.5f, iconPaint)
+                        logRect(canvas, "spaceline", RectF(cx - half, cy + s * 0.5f - 1, cx + half, cy + s * 0.5f + 1))
+                    }
+                    if (code != null) drawLabel(canvas, code, if (middle) cx else rect.left + u(SPACE_CODE_SIDE_DP) + codeW / 2, cy, fade(quiet, (1f - nameAlpha) * shows),
+                        if (middle) Design.TYPE_KEY_LABEL else Design.TYPE_CHIP, if (middle) 500 else 600)
                 }
-                // The whole name, or its short form on a small space bar (split, upright, Largest): never a bare line
-                // in place of a name that just didn't fit (Emre, 6 Nov: "Svenska · Suomi" in Split)
-                // Split: names over 8 letters go to their code even when they'd squeeze in (Emre, 6 Nov: Українська, Português)
-                val full = settings.language.label.takeIf { labelFits(it, rect) && (!splitOn || it.length <= SPLIT_NAME_MAX) }
-                val name = full ?: settings.language.short.takeIf { labelFits(it, rect) }
-                if (showName && name != null) {
-                    // The language you're typing in, quietly, like phone keyboards do
-                    drawLabel(canvas, name, cx, cy, fade(quietInk(ink, seen(bg)), nameAlpha * (if (splitOn) apart else 1f)), Design.TYPE_KEY_LABEL, 500)
-                    if (nameAlpha < 1f) { line(1f - nameAlpha); postInvalidateOnAnimation() }
-                } else line(1f)
+                if (name != null) {
+                    drawLabel(canvas, name, cx, cy, fade(quiet, nameAlpha * shows), Design.TYPE_KEY_LABEL, 500)
+                    if (nameAlpha < 1f) postInvalidateOnAnimation()
+                }
             }
             KeyType.SHIFT -> if (key.label.isNotEmpty()) drawLabel(canvas, key.label, cx, cy, ink, Design.TYPE_KEY_LABEL, 600) else drawShift(canvas, iconCx, iconCy, iconS, focused, bg, ink)
             KeyType.DELETE -> if (undoOnDelete) drawUndo(canvas, iconCx, iconCy, iconS, ink) else drawBackspace(canvas, iconCx, iconCy, iconS, ink)
@@ -3736,6 +3743,7 @@ private const val TOUCH_REPEAT_FAST_AFTER = 12
 /** Split: the longest language name the space bar shows in full; longer ones show their code (SV · FI, PT, UK). */
 private const val LEARN_LETTERS = 3            // two sticks: what each half types before the first-time row goes
 private const val WAY_NOTE_PAD_DP = 14f; private const val WAY_NOTE_HEIGHT_DP = 58f
+private const val SPACE_CODE_SIDE_DP = 12f
 private const val SPLIT_NAME_MAX = 8
 
 // The light: how many strengths a label has on its way up (each kept once made), and the points the wave's soft edge is drawn through

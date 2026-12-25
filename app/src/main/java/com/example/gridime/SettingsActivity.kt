@@ -1606,10 +1606,13 @@ class SettingsActivity : Activity() {
                 "Each app reopens in its last language", settings.languagePerApp) {
                 update(settings.copy(languagePerApp = it, appLanguages = if (it) settings.appLanguages else ""))
             },
-            ToggleRow(this, "Language on the space bar", "When off, it only flashes after a switch",
+            ToggleRow(this, "Language on the space bar", "With two or more languages. Off, it only shows after a switch",
                 settings.showLanguageLabel) {
                 update(settings.copy(showLanguageLabel = it))
-            }
+            },
+            // Test builds only: both places for the code, to see on the Odin before one is picked
+            if (!packageName.endsWith(".preview")) null else ChoiceRow(this, "Space bar language (test)", "Where the short code stands",
+                listOf("Side", "Middle"), if (settings.spaceCodeMiddle) 1 else 0) { update(settings.copy(spaceCodeMiddle = it == 1)) }
         )),
         Section("Words", listOf(
             ToggleRow(this, "Word suggestions", say(
@@ -1830,7 +1833,7 @@ class SettingsActivity : Activity() {
         val pad = JobHints.controller
         val blocked = WayToType.values().associateWith { it.blocked(this, settings, pad) }
         // Split's reason holds for Two sticks as well, so one line says it for both
-        val why = blocked[WayToType.SPLIT]?.let { "Split and Two sticks" to it } ?: blocked[WayToType.TWO_STICKS]?.let { "Two sticks" to it }
+        val why = blocked[WayToType.SPLIT]?.let { WayCardsRow.ONLY_NORMAL to it } ?: blocked[WayToType.TWO_STICKS]?.let { "Two sticks" to it }
         // This controller lacks the typing buttons of the layout that's picked, but has the other one's: the choice stays in reach
         val otherButtons = c.sticks && !c.remote && settings.twoStickLacks(pad) != null &&
             TwoStickPreset.values().any { settings.copy(twoStickPreset = it).twoStickLacks(pad) == null }
@@ -1838,8 +1841,11 @@ class SettingsActivity : Activity() {
         val now = WayToType.now(this, settings, pad)
         val cards = WayCardsRow(this, why?.let { (who, w) -> "$who: ${w.first}" }, now, WayToType.values().filter { blocked[it] == null },
             fewerKeys(), unlock?.let { u -> { jumpToRow(u) } }) { update(it.on(settings)) }
+        // Only Normal can work here and nothing in Settings changes that (an upright phone, a small screen): no choice of three
+        // to look at first, just one quiet line at the end that says why
+        val onlyNormal = blocked[WayToType.SPLIT]?.takeIf { it.second == null }
         return listOf(
-            Section("", listOf(cards, fewerKeysRow(c) { cards.fewerKeys = fewerKeys() }) + twoStickRows(now == WayToType.TWO_STICKS || otherButtons)),
+            Section("", listOfNotNull(cards.takeIf { onlyNormal == null }, fewerKeysRow(c) { cards.fewerKeys = fewerKeys() }) + twoStickRows(now == WayToType.TWO_STICKS || otherButtons)),
             Section("Size and keys", listOfNotNull(
                 ChoiceRow(this, "Keyboard size", say("Also on the keyboard: press ${t(Job.KEYBOARD_SIZE)}", "How big the keys are"),
                     listOf("Normal", "Large", "Largest"), settings.sizeLevel.coerceIn(0, 2)) {
@@ -1866,7 +1872,8 @@ class SettingsActivity : Activity() {
                 ChoiceRow(this, "TV mode", "Floating keyboard, big text. Auto on TVs",
                     TvMode.values().map { it.label }, settings.tvMode.ordinal) {
                     update(settings.copy(tvMode = TvMode.values()[it]))
-                }
+                },
+                onlyNormal?.let { LockedRow(this, WayCardsRow.ONLY_NORMAL, it.first, "", null) }
             )),
             // Test builds only: a page to type in, so the real keyboard can be tried from here
             Section("Test build", if (!packageName.endsWith(".preview")) emptyList() else listOf(
