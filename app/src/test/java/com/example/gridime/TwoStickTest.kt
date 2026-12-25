@@ -438,6 +438,24 @@ class TwoStickTest {
         down(R2); idle(600); assertEquals(1f, tips(), 0f); up(R2); idle(400); assertEquals(0f, tips(), 0f)
     }
 
+    /** U25: with hints off and a gap too narrow for the note (German), its place is the row above the keys, on its own. */
+    @Test fun theWayBackShowsWithHintsOffInANarrowGap() {
+        for (two in listOf(false, true)) {
+            open(base.copy(language1 = Language.GERMAN, twoStick = two, twoStickPreset = TwoStickPreset.BUMPERS, showHints = false, comboHints = false))
+            down(R2); idle(600); val (chips, note) = grid.tipWordsForCheck()
+            if (note == null) { assertEquals("two sticks $two", 1, chips.size); assertTrue("$chips", if (two) "Normal" in chips[0] else "Two sticks" in chips[0]); assertEquals(1f, grid.tipsRowForCheck(), 0f) }
+            up(R2); idle(500); assertEquals(0f, grid.tipsRowForCheck(), 0f); service.onDestroy()
+        }
+    }
+
+    /** U25: the row invites you to hold Shift and read, so a hold you let go of leaves Shift as it was. A tap still goes round. */
+    @Test fun aLookWithShiftHeldChangesNothing() {
+        open(base.copy(split = false, twoStick = false, autoCaps = true)); val before = grid.shiftOn
+        down(R2); idle(700); up(R2); idle(100); assertEquals(before, grid.shiftOn); assertEquals(if (before) "ONCE" else "OFF", get(grid, "shiftState").toString())
+        val seen = List(3) { tap(R2); idle(120); get(grid, "shiftState").toString() }
+        assertEquals("taps go round", setOf("OFF", "ONCE", "LOCK"), seen.toSet())
+    }
+
     /** U25: with Hints on keys off, holding Shift still says the way back between the halves, and nothing else changes. */
     @Test fun theWayBackShowsWithHintsOff() {
         open(base.copy(twoStickPreset = TwoStickPreset.BUMPERS, showHints = false, comboHints = false))

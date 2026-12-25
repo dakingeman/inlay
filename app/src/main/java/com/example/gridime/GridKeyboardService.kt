@@ -1234,8 +1234,8 @@ class GridKeyboardService : InputMethodService(), KeyGridView.Listener {
         r2LastRelease = SystemClock.uptimeMillis()
         gridView?.setHeldShift(false)
         // Only on the page it began on: with LT pressed in between, it would leave a surprise on the other one.
-        // On the symbols a longer hold was a look at the other line, not a swap.
-        if (r2UsedAsModifier || gridView?.page != r2Page || (gridView?.onSymbols == true && held > SWAP_TAP_MS)) return
+        // A longer hold was a look (at the tips, or the symbols' other line): it leaves Shift as it was.
+        if (r2UsedAsModifier || gridView?.page != r2Page || held > SWAP_TAP_MS) return
         gridView?.cycleShift()
     }
 
@@ -1565,7 +1565,7 @@ class GridKeyboardService : InputMethodService(), KeyGridView.Listener {
         const val TRIGGER_RELEASE = 0.3f
         const val TRIGGER_DEDUPE_MS = 80L
         const val DPAD_LOST = 4
-        /** Shift on the symbols page: let go sooner than this it swaps the line, later it was only a look. */
+        /** Shift let go sooner than this is a tap, later it was only a look. */
         const val SWAP_TAP_MS = 400L
         const val DOUBLE_PRESS_MS = 350L
         const val PREVIEW_CHARS = 60

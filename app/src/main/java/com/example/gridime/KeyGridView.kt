@@ -1384,8 +1384,9 @@ class KeyGridView(context: Context) : View(context) {
     private val focusAnim get() = at.glide
     private val pressScale get() = at.press
     private var comboFade = 0f             // 0 = tool strip, 1 = RT combo chips
-    /** The tips over the tools. With Hints on keys off only the way back shows (U25: it is always written down). */
-    private val tipsFade get() = if (settings.comboHints) comboFade else 0f
+    /** The tips over the tools. With Hints on keys off only the way back shows, here just where the gap has no room for it (U25). */
+    private val tipsFade get() = if (comboFade > 0f && (settings.comboHints || splitOn && wayNote() == null)) comboFade else 0f
+    internal fun tipsRowForCheck() = tipsFade
     private var comboAnim: ValueAnimator? = null
     private val tips = android.os.Handler(android.os.Looper.getMainLooper())
     private val showTips = Runnable { wayNext = nextWay?.invoke(); fadeCombo(true) }
@@ -3150,9 +3151,9 @@ class KeyGridView(context: Context) : View(context) {
     private fun comboChips(): List<List<HintPart>> = listOfNotNull(
         // One rule, "hold Shift and a button does its bigger version". Not here: the capital (the keys already show it) and the
         // accent (holding A does it); both still work, and Buttons lists them. Chips that don't fit are dropped from the end.
-        cursorChip("Jump word"),
-        if (settings.undoCombo) chip(Combo.UNDO, "Undo") else null,
-        if (settings.languages.size > 1) chip(Combo.NEXT_LANGUAGE, "Language") else null,
+        if (settings.comboHints) cursorChip("Jump word") else null,
+        if (settings.comboHints && settings.undoCombo) chip(Combo.UNDO, "Undo") else null,
+        if (settings.comboHints && settings.languages.size > 1) chip(Combo.NEXT_LANGUAGE, "Language") else null,
         wayNext?.takeIf { wayNote() == null }?.let { chip(Combo.SWITCH_WAY, if (splitOn) wayWords(it) else it.label) }
     )
 
