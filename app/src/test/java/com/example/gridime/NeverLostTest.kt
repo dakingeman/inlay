@@ -92,16 +92,15 @@ class NeverLostTest {
     /** The language on the space bar: nothing with one language, a short code with more, and after a switch the name for a moment. */
     private fun space() {
         val shape = "${context.resources.configuration.screenWidthDp}"
-        for (language in Language.values()) for (split in listOf(false, true)) for (size in 0..2) for (middle in listOf(false, true)) {
-            val s = KeyboardSettings(split = split, sizeLevel = size, language1 = language, autoCaps = false, spaceCodeMiddle = middle)
-            val at = "$shape $language split $split size $size middle $middle"
+        for (language in Language.values()) for (split in listOf(false, true)) for (size in 0..2) {
+            val s = KeyboardSettings(split = split, sizeLevel = size, language1 = language, autoCaps = false)
+            val at = "$shape $language split $split size $size"
             fun bars(v: KeyGridView) = v.keyBoxesForCheck().filter { it.second.type == KeyType.SPACE }.map { it.third }.let { bars -> val log = drawn(v)
                 bars.map { b -> log.filter { b.contains(it.second.centerX(), it.second.centerY()) && it.first != "pill" } } }
             for (bar in bars(keyboard(s))) assertEquals("$at: one language, only the line", listOf("spaceline"), bar.map { it.first }.filter { it != "badge" })
             val v = keyboard(s.copy(language2 = if (language == Language.ENGLISH) Language.GERMAN else Language.ENGLISH))
             for (bar in bars(v)) {
                 val code = bar.first { it.first.startsWith("label:") }; assertEquals(at, "label:${language.short}", code.first)
-                if (middle) assertTrue("$at: instead of the line", bar.none { it.first == "spaceline" })
                 bar.filter { it !== code }.forEach { assertTrue("$at: ${it.first} on the code", !RectF.intersects(it.second, code.second)) }
             }
             for (bar in bars(keyboard(s.copy(language2 = Language.GERMAN, showLanguageLabel = false)))) assertEquals("$at: turned off", listOf("spaceline"), bar.map { it.first }.filter { it != "badge" })
@@ -123,7 +122,7 @@ class NeverLostTest {
         drawn(keyboard(de), "normal two languages"); drawn(keyboard(de, held = true, next = WayToType.SPLIT), "normal RT held")
         drawn(keyboard(de.copy(split = true)), "split two languages"); drawn(keyboard(de.copy(split = true), held = true, next = WayToType.TWO_STICKS), "split RT held")
         drawn(keyboard(KeyboardSettings(autoCaps = false)), "normal one language")
-        drawn(keyboard(de.copy(spaceCodeMiddle = true)), "normal two languages, middle"); drawn(keyboard(de.copy(split = true, language1 = Language.values().first { it.short.startsWith("SV") })), "split swedish")
+        drawn(keyboard(de.copy(split = true, language1 = Language.values().first { it.short.startsWith("SV") })), "split swedish")
         val w = (700 * context.resources.displayMetrics.density).toInt()
         val sheet = Bitmap.createBitmap(w, w, Bitmap.Config.ARGB_8888); var y = 0f
         for ((way, lean, usable) in listOf(Triple(WayToType.NORMAL, false, 3), Triple(WayToType.TWO_STICKS, true, 3), Triple(WayToType.NORMAL, false, 1))) {

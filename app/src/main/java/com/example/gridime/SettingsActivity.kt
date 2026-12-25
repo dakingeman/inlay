@@ -1609,10 +1609,7 @@ class SettingsActivity : Activity() {
             ToggleRow(this, "Language on the space bar", "With two or more languages. Off, it only shows after a switch",
                 settings.showLanguageLabel) {
                 update(settings.copy(showLanguageLabel = it))
-            },
-            // Test builds only: both places for the code, to see on the Odin before one is picked
-            if (!packageName.endsWith(".preview")) null else ChoiceRow(this, "Space bar language (test)", "Where the short code stands",
-                listOf("Side", "Middle"), if (settings.spaceCodeMiddle) 1 else 0) { update(settings.copy(spaceCodeMiddle = it == 1)) }
+            }
         )),
         Section("Words", listOf(
             ToggleRow(this, "Word suggestions", say(

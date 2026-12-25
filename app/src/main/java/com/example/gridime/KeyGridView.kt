@@ -3106,7 +3106,7 @@ class KeyGridView(context: Context) : View(context) {
                     val half = rect.width() * 0.12f
                     textPaint.textSize = u(Design.TYPE_CHIP); applyFont(textPaint, 600)
                     val codeW = code?.let { textPaint.measureText(it) } ?: 0f
-                    val middle = code != null && (settings.spaceCodeMiddle || rect.left + u(SPACE_CODE_SIDE_DP) + codeW + u(6f) > cx - half)   // a short bar has no room beside the line
+                    val middle = code != null && rect.left + u(SPACE_CODE_SIDE_DP) + codeW + u(6f) > cx - half   // a short bar has no room beside the line
                     if (!middle) {
                         iconPaint.color = fade(soft, 1f - nameAlpha)
                         iconPaint.style = Paint.Style.STROKE
