@@ -17,6 +17,11 @@ import kotlin.math.sin
  * Each takes its centre and its size `s` (half its width, in pixels); the caller picks the colour.
  */
 object Icons {
+    // One line for the whole icon: the quiet icons are see-through, and two lines crossing came out brighter where they met
+    private val whole = Path()
+    private inline fun one(canvas: Canvas, paint: Paint, make: Path.() -> Unit) { whole.rewind(); whole.make(); canvas.drawPath(whole, paint) }
+    private fun Path.line(x0: Float, y0: Float, x1: Float, y1: Float) { moveTo(x0, y0); lineTo(x1, y1) }
+
     /** Sets [paint] up as an icon line, [unit] pixels per dp (the keyboard passes its own scale). */
     fun line(paint: Paint, unit: Float, colour: Int): Paint = paint.apply {
         style = Paint.Style.STROKE
@@ -48,16 +53,16 @@ object Icons {
     }
 
     fun backspace(canvas: Canvas, cx: Float, cy: Float, s: Float, paint: Paint) {
-        canvas.drawPath(Path().apply {
+        one(canvas, paint) {
             moveTo(cx - s * 1.2f, cy)
             lineTo(cx - s * 0.5f, cy - s * 0.8f)
             lineTo(cx + s * 1.2f, cy - s * 0.8f)
             lineTo(cx + s * 1.2f, cy + s * 0.8f)
             lineTo(cx - s * 0.5f, cy + s * 0.8f)
             close()
-        }, paint)
-        canvas.drawLine(cx, cy - s * 0.35f, cx + s * 0.7f, cy + s * 0.35f, paint)
-        canvas.drawLine(cx + s * 0.7f, cy - s * 0.35f, cx, cy + s * 0.35f, paint)
+            line(cx, cy - s * 0.35f, cx + s * 0.7f, cy + s * 0.35f)
+            line(cx + s * 0.7f, cy - s * 0.35f, cx, cy + s * 0.35f)
+        }
     }
 
     /** Undo: a U-turn arrow pointing back, the shape every major app uses. */
@@ -93,27 +98,32 @@ object Icons {
     /** The clipboard's clock. */
     /** Voice typing: a microphone (a rounded capsule, its cradle and stand), in the clock's and gear's stroke. */
     fun mic(canvas: Canvas, cx: Float, cy: Float, s: Float, paint: Paint) {
-        val w = s * 0.42f; val top = cy - s; val bottom = cy + s * 0.25f
-        canvas.drawRoundRect(cx - w, top, cx + w, bottom, w, w, paint)
-        val cradle = android.graphics.RectF(cx - s * 0.72f, cy - s * 0.55f, cx + s * 0.72f, cy + s * 0.55f)
-        canvas.drawArc(cradle, 20f, 140f, false, paint)
-        canvas.drawLine(cx, cy + s * 0.55f, cx, cy + s, paint)
+        val w = s * 0.32f; val r = s * 0.76f; val mid = cy - s * 0.12f
+        one(canvas, paint) {
+            addRoundRect(cx - w, cy - s, cx + w, cy + s * 0.14f, w, w, Path.Direction.CW)
+            // the cradle keeps clear of the capsule all the way round
+            moveTo(cx + r, mid - s * 0.08f); lineTo(cx + r, mid)
+            arcTo(cx - r, mid - r, cx + r, mid + r, 0f, 180f, false)
+            lineTo(cx - r, mid - s * 0.08f)
+            line(cx, mid + r, cx, cy + s)
+        }
     }
 
     fun clock(canvas: Canvas, cx: Float, cy: Float, s: Float, paint: Paint) {
-        canvas.drawCircle(cx, cy, s, paint)
-        canvas.drawLine(cx, cy, cx, cy - s * 0.55f, paint)
-        canvas.drawLine(cx, cy, cx + s * 0.45f, cy + s * 0.2f, paint)
+        one(canvas, paint) {
+            addCircle(cx, cy, s, Path.Direction.CW)
+            moveTo(cx, cy - s * 0.55f); lineTo(cx, cy); lineTo(cx + s * 0.42f, cy + s * 0.2f)
+        }
     }
 
     /**
-     * Settings: a cog with eight square-cut teeth and a round hole, drawn as one outline, so it reads as a
-     * gear at any size (lines for teeth looked like a sun when small, and the hole closed up).
+     * Settings: a cog with six square-cut teeth and a round hole, drawn as one outline, so it reads as a
+     * gear at any size (lines for teeth looked like a sun when small; eight teeth crowded each other, 1.4).
      */
     fun gear(canvas: Canvas, cx: Float, cy: Float, s: Float, paint: Paint) {
-        val outer = s * 1.0f; val root = s * 0.76f; val teeth = 8
-        val tip = Math.toRadians(9.0); val base = Math.toRadians(13.5)
-        val cog = Path()
+        val outer = s * 1.04f; val root = s * 0.74f; val teeth = 6
+        val tip = Math.toRadians(11.0); val base = Math.toRadians(17.5)
+        val cog = whole.apply { rewind() }
         for (i in 0 until teeth) {
             val a = 2 * PI * i / teeth - PI / 2
             fun pt(r: Float, ang: Double) = (cx + r * cos(ang).toFloat()) to (cy + r * sin(ang).toFloat())
@@ -125,8 +135,8 @@ object Icons {
             cog.arcTo(RectF(cx - root, cy - root, cx + root, cy + root), from, sweep)
         }
         cog.close()
+        cog.addCircle(cx, cy, s * 0.29f, Path.Direction.CW)
         canvas.drawPath(cog, paint)
-        canvas.drawCircle(cx, cy, s * 0.3f, paint)
     }
 
     /**
@@ -153,34 +163,37 @@ object Icons {
     fun select(canvas: Canvas, cx: Float, cy: Float, s: Float, paint: Paint) {
         val beam = cx + s * 0.62f
         // the marked words: a rounded band that stops short of the cursor
-        val r = s * 0.2f
-        canvas.drawRoundRect(RectF(cx - s, cy - s * 0.46f, beam - s * 0.34f, cy + s * 0.46f), r, r, paint)
-        // the text cursor: a beam with short serifs top and bottom
-        canvas.drawLine(beam, cy - s * 0.86f, beam, cy + s * 0.86f, paint)
-        val serif = s * 0.24f
-        canvas.drawLine(beam - serif, cy - s, beam + serif, cy - s, paint)
-        canvas.drawLine(beam - serif, cy + s, beam + serif, cy + s, paint)
+        val r = s * 0.2f; val serif = s * 0.24f
+        one(canvas, paint) {
+            addRoundRect(cx - s, cy - s * 0.46f, beam - s * 0.34f, cy + s * 0.46f, r, r, Path.Direction.CW)
+            // the text cursor: a beam with short serifs top and bottom
+            line(beam, cy - s, beam, cy + s)
+            line(beam - serif, cy - s, beam + serif, cy - s)
+            line(beam - serif, cy + s, beam + serif, cy + s)
+        }
     }
 
     /** Cut: scissors, blades up. */
     fun cut(canvas: Canvas, cx: Float, cy: Float, s: Float, paint: Paint) {
-        val ring = s * 0.3f; val ly = cy + s * 0.62f; val lx = cx - s * 0.45f; val rx = cx + s * 0.45f
-        canvas.drawCircle(lx, ly, ring, paint); canvas.drawCircle(rx, ly, ring, paint)
-        // each blade leaves its ring towards the middle and crosses the other above it
-        canvas.drawLine(lx + ring * 0.6f, ly - ring * 0.8f, cx + s * 0.5f, cy - s, paint)
-        canvas.drawLine(rx - ring * 0.6f, ly - ring * 0.8f, cx - s * 0.5f, cy - s, paint)
+        val ring = s * 0.32f; val ly = cy + s * 0.68f; val lx = cx - s * 0.5f; val rx = cx + s * 0.5f
+        one(canvas, paint) {
+            addCircle(lx, ly, ring, Path.Direction.CW); addCircle(rx, ly, ring, Path.Direction.CW)
+            // each blade leaves its ring towards the middle and crosses the other above it
+            line(lx + ring * 0.6f, ly - ring * 0.8f, cx + s * 0.55f, cy - s)
+            line(rx - ring * 0.6f, ly - ring * 0.8f, cx - s * 0.55f, cy - s)
+        }
     }
 
     /** Copy: two sheets, the copy in front; the one behind shows only where it isn't covered. */
     fun copy(canvas: Canvas, cx: Float, cy: Float, s: Float, paint: Paint) {
-        val r = s * 0.2f; val gap = paint.strokeWidth * 1.4f
-        val front = RectF(cx - s * 0.48f, cy - s * 0.52f, cx + s * 0.82f, cy + s)
-        val back = RectF(cx - s * 0.82f, cy - s, cx + s * 0.48f, cy + s * 0.52f)
-        canvas.save()
-        canvas.clipOutRect(RectF(front).apply { inset(-gap, -gap) })
-        canvas.drawRoundRect(back, r, r, paint)
-        canvas.restore()
-        canvas.drawRoundRect(front, r, r, paint)
+        val r = s * 0.22f; val x0 = cx - s * 0.92f; val x1 = cx + s * 0.34f; val y0 = cy - s; val y1 = cy + s * 0.36f
+        one(canvas, paint) {
+            addRoundRect(cx - s * 0.34f, cy - s * 0.36f, cx + s * 0.92f, cy + s, r, r, Path.Direction.CW)
+            // the sheet behind: an open line round its three clear corners
+            moveTo(x0 + r, y1); quadTo(x0, y1, x0, y1 - r)
+            lineTo(x0, y0 + r); quadTo(x0, y0, x0 + r, y0)
+            lineTo(x1 - r, y0); quadTo(x1, y0, x1, y0 + r)
+        }
     }
 
     /** Paste: a clipboard, its clip at the top, a sheet's two lines on it. */

@@ -158,7 +158,22 @@ class KeyGridView(context: Context) : View(context) {
     val voiceAvailable get() = settings.voiceKey
     /** Checks: the top row's tools, left to right (the preview must match the real keyboard). */
     internal fun toolsForCheck(): List<Tool?> = toolRow.map { it.tool }
-    private val toolRow: List<Key> get() = Layouts.toolRow(settings.selectAllButton, if (showWords) words else emptyList(), splitOn, voiceAvailable)
+    private val toolRow: List<Key> get() = Layouts.toolRow(settings.selectAllButton, if (showWords) words else emptyList(), splitOn, voiceAvailable,
+        if (toolsOnColumns) settings.language.columns else 0)
+    /** The top row stands on the letters' columns wherever "Copy" (with its icon, when icons and words show) fits one without shrinking. */
+    private val toolsOnColumns: Boolean get() {
+        if (columnsOf !== settings || columnsWidth != width || columnsScale != scale || columnsMode != (if (splitOn) 1 else if (tv) 2 else 0) + 3 * toolStyle) {
+            columnsOf = settings; columnsWidth = width; columnsScale = scale; columnsMode = (if (splitOn) 1 else if (tv) 2 else 0) + 3 * toolStyle
+            val column = (if (splitOn) splitUnit else contentWidth() / Layouts.UNITS) * Layouts.UNITS / settings.language.columns
+            columnsFit = column >= u(if (toolStyle == 2) TOOL_COLUMN_ICON_DP else TOOL_COLUMN_DP)
+        }
+        return columnsFit
+    }
+    private var columnsOf: KeyboardSettings? = null
+    private var columnsWidth = 0
+    private var columnsScale = 0f
+    private var columnsMode = 0
+    private var columnsFit = false
     private var letterRows = Layouts.letterRows(KeyLayout.GRID)
     private var symbolRows = Layouts.symbolRows(KeyLayout.GRID)
     // Lean keys: how many rows of full keys this box's pages have (3 when every page folds, else 4; null: not lean).
@@ -537,7 +552,7 @@ class KeyGridView(context: Context) : View(context) {
     private fun allRows(): List<List<Key>> {
         val now = rowsNow
         now[0] = settings; now[1] = layer; now[2] = letterRows; now[3] = symbolRows; now[4] = clips; now[5] = leanRows
-        now[6] = splitOn; now[7] = if (showWords) words else null; now[8] = field
+        now[6] = splitOn; now[7] = if (showWords) words else null; now[8] = field; now[9] = toolsOnColumns
         var same = keptRows.isNotEmpty()
         for (i in now.indices) if (now[i] !== rowsFrom[i]) { rowsFrom[i] = now[i]; same = false }
         if (!same) keptRows = makeRows()
@@ -550,8 +565,8 @@ class KeyGridView(context: Context) : View(context) {
         rows.forEachIndexed { r, row -> row.indices.forEach { c -> if (keyRect(r, row, c) != makeKeyRect(r, row, c)) return "the place of key $r, $c" } }
         return null
     }
-    private val rowsNow = arrayOfNulls<Any>(9)
-    private val rowsFrom = arrayOfNulls<Any>(9)
+    private val rowsNow = arrayOfNulls<Any>(10)
+    private val rowsFrom = arrayOfNulls<Any>(10)
     private var keptRows: List<List<Key>> = emptyList()
 
     private fun makeRows(): List<List<Key>> {
@@ -1305,6 +1320,8 @@ class KeyGridView(context: Context) : View(context) {
         val ICON_TOOLS = setOf(Tool.SELECT, Tool.CUT, Tool.COPY, Tool.PASTE)
         /** A top-row icon's half size, against the words' text size: about a capital letter's height. */
         const val ICON_TO_TEXT = 0.52f
+        const val TOOL_COLUMN_DP = 46f       // a letter column this wide holds the top row's longest word ("Copy") at full size
+        const val TOOL_COLUMN_ICON_DP = 70f  // ...and with its icon
         /** The least time a word suggestion is on show before the tour takes it (a reader sees where it came from). */
         const val WORD_SEEN_MS = 600L
         const val LANGUAGE_FLASH_MS = 1400L
@@ -2851,9 +2868,10 @@ class KeyGridView(context: Context) : View(context) {
             else -> soft
         }
         when (key.tool) {
-            Tool.HISTORY -> drawClock(canvas, cx, cy, s * 0.95f, colour)
-            Tool.SETTINGS -> drawGear(canvas, cx, cy, s * 0.95f, colour)
-            Tool.VOICE -> Icons.mic(canvas, cx, cy, s * 0.95f, icon(colour))
+            // the same size as the icons for Select, Cut, Copy and Paste
+            Tool.HISTORY -> drawClock(canvas, cx, cy, u(Design.TYPE_KEY_LABEL) * ICON_TO_TEXT, colour)
+            Tool.SETTINGS -> drawGear(canvas, cx, cy, u(Design.TYPE_KEY_LABEL) * ICON_TO_TEXT, colour)
+            Tool.VOICE -> Icons.mic(canvas, cx, cy, u(Design.TYPE_KEY_LABEL) * ICON_TO_TEXT, icon(colour))
             Tool.WORD -> {
                 // A suggested word, in your letter font. The first one sits on a key with its RS badge;
                 // the others are plain, softer text.

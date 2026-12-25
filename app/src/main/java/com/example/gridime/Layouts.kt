@@ -50,8 +50,13 @@ object Layouts {
      * The tool strip. While a word is being typed, [words] (most likely first) take the place
      * of Cut / Copy / Paste. Always three slots, so one or two words keep their normal size.
      */
-    /** [voice]: a voice typing app is there to hand off to (1.3): a microphone joins the icons on the right. */
-    fun toolRow(selectAllButton: Boolean, words: List<String> = emptyList(), split: Boolean = false, voice: Boolean = false): List<Key> {
+    /**
+     * [voice]: a voice typing app is there to hand off to (1.3): a microphone joins the icons on the right.
+     * [columns]: how many columns the letters have. The tools stand on them (1.4), so each is right above the keys below it.
+     * 0: a column is too narrow for a word here, so the words get the shares of the row that they need instead.
+     */
+    fun toolRow(selectAllButton: Boolean, words: List<String> = emptyList(), split: Boolean = false, voice: Boolean = false, columns: Int = 0): List<Key> {
+        if (columns > 0) return toolColumns(selectAllButton, words, split, voice, columns)
         if (split) return splitToolRow(selectAllButton, words, voice)
         val select = Key(KeyType.TOOL, "Select", if (selectAllButton) 1.7f else 1.9f, Tool.SELECT, ControllerButton.SELECT)
         val tail = listOfNotNull(
@@ -86,6 +91,27 @@ object Layouts {
                 Key(KeyType.TOOL, "Paste", 3.8f - give, Tool.PASTE)
             ) + tail
         }
+    }
+
+    /** The tool strip on the letters' columns: Select two (its badge needs one), Cut, Copy and each icon one, Paste the rest. */
+    private fun toolColumns(selectAllButton: Boolean, words: List<String>, split: Boolean, voice: Boolean, columns: Int): List<Key> {
+        val column = UNITS / columns
+        fun tool(label: String, wide: Int, tool: Tool, hint: ControllerButton? = null) = Key(KeyType.TOOL, label, wide * column, tool, hint)
+        fun word(i: Int, wide: Float) = words.getOrNull(i)?.let { Key(KeyType.TOOL, it, wide * column, Tool.WORD, if (i == 0) ControllerButton.R3 else null, best = i == 0) }
+            ?: Key(KeyType.GAP, weight = wide * column)
+        val tail = listOfNotNull(if (voice) tool("", 1, Tool.VOICE) else null, tool("", 1, Tool.HISTORY), tool("", 1, Tool.SETTINGS))
+        // Split: the left window has this many columns (an odd one goes to the right, as with the letters)
+        val left = columns / 2
+        if (words.isNotEmpty()) {
+            val select = tool("Select", 2, Tool.SELECT, ControllerButton.SELECT)
+            if (split) return listOf(select, word(0, left - 2f)) + (1..2).map { word(it, (columns - left - tail.size) / 2f) } + tail
+            return listOf(select) + (0..2).map { word(it, (columns - 2 - tail.size) / 3f) } + tail
+        }
+        val all = if (selectAllButton) 1 else 0
+        val edit = if (split && left - all >= 6) 2 else 1           // six columns in a window: two each
+        val select = if (split) left - all - 2 * edit else 2
+        return listOfNotNull(tool("Select", select, Tool.SELECT, ControllerButton.SELECT), if (selectAllButton) tool("All", 1, Tool.SELECT_ALL) else null,
+            tool("Cut", edit, Tool.CUT), tool("Copy", edit, Tool.COPY), tool("Paste", columns - select - all - 2 * edit - tail.size, Tool.PASTE)) + tail
     }
 
     /**

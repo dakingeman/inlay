@@ -20,6 +20,18 @@ import org.robolectric.annotation.GraphicsMode
 class KeptRowsTest {
     private val base = KeyboardSettings(tutorialDone = true, whatsNewSeen = WhatsNew.VERSION, picture = PictureChoice.HANDHELD, wordSuggestions = true)
 
+    /** One redraw throws away little memory, whatever the layout: 50 KB (Split 500) became about 10 (40). A redraw that works the rows out again shows here. */
+    @Test fun aRedrawStaysLight() {
+        val mx = java.lang.management.ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean; val id = Thread.currentThread().id
+        val host = Robolectric.buildActivity(android.app.Activity::class.java).setup().get()
+        for ((s, most) in listOf(base to 20, base.copy(numberRow = true) to 20, base.copy(leanKeys = true) to 20, base.copy(toneIndex = 101) to 20, base.copy(split = true) to 60, base.copy(split = true, twoStick = true) to 60)) {
+            val v = KeyGridView(host); v.applySettings(s.forControls(Controls.of(host, s))); v.measure(View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY), 0); v.layout(0, 0, 1920, v.measuredHeight)
+            val pic = android.graphics.Picture(); fun frame() { v.draw(pic.beginRecording(v.width, v.height)); pic.endRecording() }
+            repeat(100) { frame() }; val a = mx.getThreadAllocatedBytes(id); repeat(100) { frame() }; val kb = (mx.getThreadAllocatedBytes(id) - a) / 102400
+            org.junit.Assert.assertTrue("numbers=${s.numberRow} lean=${s.leanKeys} split=${s.split} theme=${s.toneIndex}: $kb KB a redraw, at most $most", kb <= most)
+        }
+    }
+
     @Test fun neverOutOfDate() {
         val host = Robolectric.buildActivity(android.app.Activity::class.java).setup().get()
         val v = KeyGridView(host)
