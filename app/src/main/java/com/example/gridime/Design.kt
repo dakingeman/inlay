@@ -270,6 +270,7 @@ object Design {
     const val MOTION_FADE = 140L       // hint chips appearing
     /** Landscape screens at least this wide put things side by side (small 4:3 handhelds are about 480). */
     const val WIDE_MIN_DP = 440
+    const val PILL_STAY_MS = 1500L     // the quick switch's pill, from the last switch until it goes
     const val MOTION_CONTROL = 200L    // switches, option pickers, tabs
     const val MOTION_PAGE = 160L       // settings page change (the new page comes up from 40 %, never from blank)
     const val MOTION_PANEL = 260L      // keyboard preview sliding in and out

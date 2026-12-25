@@ -78,5 +78,6 @@ enum class Combo(val label: String, val held: Job, val then: Job) {
     JUMP_WORD_RIGHT("Jump word right", Job.SHIFT, Job.CURSOR_RIGHT),
     NEXT_LANGUAGE("Next language", Job.SHIFT, Job.SYMBOLS),
     QUICK_SYMBOL("Quick symbol", Job.SYMBOLS, Job.TYPE),
+    SWITCH_WAY("Switch how you type", Job.SHIFT, Job.KEYBOARD_SIZE),
     ;
 }

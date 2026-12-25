@@ -362,6 +362,69 @@ class TwoStickTest {
         }
     }
 
+    // ---- The quick switch: Shift held + Change size -------------------------------------------------------------------
+
+    private fun way() = KeyboardSettings.load(context).let { if (!it.split) "Normal" else if (it.twoStick) "Two sticks" else "Split" }
+    /** Holds Shift (a trigger as real ones do: a button and a signal), presses Change size [times] times, lets go. The ways it went through. */
+    private fun switch(map: JobMap, times: Int): List<String> {
+        val shift = map.buttonFor(Job.SHIFT)!!; val size = map.buttonFor(Job.KEYBOARD_SIZE)!!
+        val axis = mapOf(L2 to MotionEvent.AXIS_LTRIGGER, R2 to MotionEvent.AXIS_RTRIGGER)[shift]
+        down(shift); axis?.let { move(it to 1f) }; idle(60)
+        val seen = List(times) { tap(size); layOut(); move(); way() }
+        up(shift); axis?.let { move(it to 0.6f); move(it to 0f) }; idle(120); move(); layOut()
+        return seen
+    }
+
+    @Test fun shiftHeldAndChangeSizeGoesRoundTheThreeWays() {
+        for (preset in TwoStickPreset.values()) {
+            open(base.copy(split = false, twoStick = false, twoStickPreset = preset))
+            assertEquals("${preset.label}: round and back, Shift held all along", listOf("Split", "Two sticks", "Normal", "Split"), switch(JobMap.DEFAULT, 4))
+            assertEquals("nothing typed", emptyList<String>(), sent); assertFalse("no Shift left on", grid.shiftOn)
+            assertEquals("and the size stayed", 0, KeyboardSettings.load(context).sizeLevel)
+            assertEquals(listOf("Two sticks"), switch(JobMap.DEFAULT, 1)); assertTrue(grid.twoStickOn)
+            val typing = JobMap.halfButtons(preset); val (l, r) = key(false) to key(true)
+            tap(typing[0]); tap(typing[1]); assertEquals("${preset.label}: and it types with both hands at once", listOf(l, r), sent); sent.clear()
+            val two = KeyboardSettings.load(context).twoStickMapFor("full")
+            assertEquals("and back from there, on its own buttons", listOf("Normal", "Split", "Two sticks", "Normal"), switch(two, 4))
+            assertFalse(grid.twoStickOn); assertEquals(emptyList<String>(), sent)
+            tap(X); assertEquals("X deletes again", listOf(DEL), sent)
+            service.onDestroy()
+        }
+    }
+
+    /** Only what can be used here: one stick has two ways, TV mode one. Without Shift the button still changes the size. */
+    @Test fun theSwitchSkipsWhatCantBeUsed() {
+        open(base.copy(split = false, twoStick = false), oneStick)
+        assertEquals(listOf("Split", "Normal", "Split"), switch(JobMap.DEFAULT, 3))
+        open(base.copy(split = false, twoStick = false, tvMode = TvMode.ON))
+        assertEquals(listOf("Normal", "Normal"), switch(JobMap.DEFAULT, 2)); assertEquals(emptyList<String>(), sent); assertFalse(grid.shiftOn)
+        tap(L3); assertEquals(1, KeyboardSettings.load(context).sizeLevel); assertEquals("Normal", way())
+    }
+
+    /** Whatever was moved where, on both two-stick layouts. */
+    @Test fun theSwitchFollowsEverySwap() {
+        val jobs = Job.MAPPABLE
+        for (a in jobs) for (b in jobs) if (a.ordinal < b.ordinal && (a in SWITCHERS || b in SWITCHERS)) for (preset in TwoStickPreset.values()) {
+            val map = JobMap.DEFAULT.with(a, b.defaultButton!!); val where = "${a.label} and ${b.label} swapped, ${preset.label}"
+            open(base.copy(split = false, twoStick = false, twoStickPreset = preset).withJobMap(map, "full"))
+            assertEquals(where, listOf("Split", "Two sticks"), switch(map, 2)); assertEquals(where, emptyList<String>(), sent)
+            assertEquals(where, listOf("Normal", "Split", "Two sticks", "Normal"), switch(KeyboardSettings.load(context).twoStickMapFor("full"), 4))
+            assertEquals(where, emptyList<String>(), sent); assertFalse(where, grid.shiftOn); assertEquals(where, "LETTERS", grid.layerForCheck())
+            service.onDestroy()
+        }
+    }
+
+    /** Triggers type: Shift is the left stick's click, under the same thumb as the D-pad. Symbols held jumps a word instead. */
+    @Test fun symbolsHeldAndTheDpadJumpsAWord() {
+        for ((s, symbols) in listOf(base to Y, bumpers to L2)) {
+            open(s); down(symbols); idle(60); tap(KeyEvent.KEYCODE_DPAD_LEFT); idle(60); up(symbols); idle(60)
+            assertTrue("a whole word, not one letter: $sent", "key ${KeyEvent.KEYCODE_DPAD_LEFT}" !in sent)
+            assertEquals("and back on the letters", "LETTERS", grid.layerForCheck())
+            tap(KeyEvent.KEYCODE_DPAD_LEFT); assertEquals("without Symbols: one letter", 1, sent.count { it == "key ${KeyEvent.KEYCODE_DPAD_LEFT}" })
+            service.onDestroy()
+        }
+    }
+
     /** Where the right stick is, from what real controllers report (Android's own key layout files). */
     @Test fun findingTheRightStick() {
         val z = MotionEvent.AXIS_Z; val rz = MotionEvent.AXIS_RZ; val rx = MotionEvent.AXIS_RX; val ry = MotionEvent.AXIS_RY
@@ -463,4 +526,6 @@ class TwoStickTest {
         base.copy(split = false).save(context); val b = Robolectric.buildActivity(SettingsActivity::class.java).setup().get(); idle(400)
         listOf(older, a, b).forEach { it.finish() }; idle(200)
     }
+
+    private companion object { val SWITCHERS = setOf(Job.SHIFT, Job.KEYBOARD_SIZE, Job.SYMBOLS, Job.DELETE) }
 }

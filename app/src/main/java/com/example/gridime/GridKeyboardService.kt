@@ -132,6 +132,7 @@ class GridKeyboardService : InputMethodService(), KeyGridView.Listener {
     private var lastL2Time = 0L
     private var r2Held = false
     private var r2UsedAsModifier = false
+    private var switchingWay = false           // the way to type was just switched, and Shift is still held
     private var ltHeld = false                 // LT down: a key typed meanwhile makes it a quick symbol
     private var ltUsed = false
     private var r2LastRelease = 0L
@@ -218,6 +219,7 @@ class GridKeyboardService : InputMethodService(), KeyGridView.Listener {
             view.applySettings(settings.forControls(Controls.of(this@GridKeyboardService, settings)))
             view.setClips(history.all, history.pinnedCount)
             view.onClipsClosed = { settleClipRemoval() }
+            wayPill?.dismiss(); wayPill = null
             gridView = view
             updateClipPreview()
             view.setTvMode(tvModeActive())
@@ -330,6 +332,7 @@ class GridKeyboardService : InputMethodService(), KeyGridView.Listener {
     override fun onFinishInputView(finishingInput: Boolean) {
         super.onFinishInputView(finishingInput)
         userWords.save()
+        wayPill?.dismiss()
         resetHeldInputs()
         exitSelectMode(collapse = false)
     }
@@ -432,6 +435,7 @@ class GridKeyboardService : InputMethodService(), KeyGridView.Listener {
         hatDy = 0
         r2Held = false
         ltHeld = false
+        switchingWay = false
         rightTriggerDown = false
         leftTriggerDown = false
         movedTriggersDown.clear()
@@ -956,6 +960,10 @@ class GridKeyboardService : InputMethodService(), KeyGridView.Listener {
 
     /** Two-stick typing starts or stops with what's on the screen and in your hands: whatever was held is let go, and the buttons change jobs. */
     private fun followTwoStick() {
+        // Mid-switch: the buttons keep their jobs until the Shift that began it is let go (a trigger all the way back up),
+        // so round again works, and a trigger still down never types as the half it is about to become
+        if (switchingWay && (r2Held || leftTriggerDown || rightTriggerDown || movedTriggersDown.isNotEmpty())) return
+        switchingWay = false
         val now = gridView?.twoStickOn == true
         if (now == twoStick) return
         twoStick = now
@@ -1058,7 +1066,7 @@ class GridKeyboardService : InputMethodService(), KeyGridView.Listener {
             KeyEvent.KEYCODE_BUTTON_L2 -> if (first) onL2()
             KeyEvent.KEYCODE_BUTTON_R2 -> if (first) r2Down()
             KeyEvent.KEYCODE_BUTTON_SELECT -> if (first) onSelectButton()
-            KeyEvent.KEYCODE_BUTTON_THUMBL -> if (first) cycleSize()
+            KeyEvent.KEYCODE_BUTTON_THUMBL -> if (first) { if (r2Held) switchWay() else cycleSize() }
             KeyEvent.KEYCODE_BUTTON_START -> if (first) {
                 feedback.confirm()
                 onEnter()
@@ -1231,6 +1239,26 @@ class GridKeyboardService : InputMethodService(), KeyGridView.Listener {
         settings.save(this)
         gridView?.applySettings(settings.forControls(Controls.of(this@GridKeyboardService, settings)))
         feedback.on()
+    }
+
+    private var wayPill: WayPillWindow? = null
+
+    /** Shift held + Change size: Normal, Split, Two sticks, round again, past what can't be used here. Saved, like the cards in Settings. */
+    private fun switchWay() {
+        val grid = gridView ?: return
+        r2UsedAsModifier = true
+        val saved = KeyboardSettings.load(this)
+        val usable = WayToType.usable(this, saved, JobHints.controller)
+        val now = WayToType.now(this, saved, JobHints.controller)
+        val next = usable[(usable.indexOf(now) + 1) % usable.size]
+        if (next == now) feedback.back() else {
+            switchingWay = true
+            settings = next.on(saved)
+            settings.save(this)
+            grid.applySettings(settings.forControls(Controls.of(this, settings)))
+            feedback.on()
+        }
+        (wayPill ?: WayPillWindow(grid).also { wayPill = it }).show(next, usable, settings.activeAccent)
     }
 
     // =====================================================================
@@ -1419,8 +1447,9 @@ class GridKeyboardService : InputMethodService(), KeyGridView.Listener {
         if (rightDx != 0 && !selecting && atTextEdge(rightDx)) return
         feedback.move()
         when {
-            rightDx != 0 -> if (r2Held) {
-                r2UsedAsModifier = true
+            // In two-stick Shift can be the left stick's own click, under the D-pad's thumb: Symbols held jumps a word too
+            rightDx != 0 -> if (r2Held || (twoStick && ltHeld)) {
+                if (r2Held) r2UsedAsModifier = true else ltUsed = true
                 jumpWord(rightDx)
             } else moveCursor(rightDx)
             selecting || !multiLine() -> {
