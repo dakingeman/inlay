@@ -35,7 +35,7 @@ object SettingsFind {
         "Stick speed" to "joystick fast slow move speed",
         "Right stick moves the text cursor" to "cursor caret joystick right stick fix typo mistake correct",
         "TV mode" to "floating television tv docked couch big screen small box",
-        "Hints on keys" to "badges hints labels corners combo tips rt chips shortcuts",
+        "Button hints" to "on keys badges labels corners combo combos tips rt chips shortcuts",
         "Theme" to "colours dark light black oled clear transparent see through background",
         "Collection" to "retro secret themes",
         "See-through" to "transparent clear opacity see through keyboard background app behind",

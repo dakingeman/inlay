@@ -15,9 +15,9 @@
 - **Enter shows what it will do.** In a search box it's a magnifying glass, and it changes for Go, Send, Next and Done. In a normal box it's still the new line arrow.
 
 **Changed**
-- **Settings is calmer.** Each tab keeps the few settings you use most. The rest sits one step deeper, behind a row that says what's set there, and B goes back a step. Nothing was taken out.
+- **Settings is calmer.** Each tab keeps the few settings you use most. The rest sits one step deeper, behind a row that says what's set there, and B goes back a step, to the very row you left. One step in, the top of the screen says where you are and where back leads. Nothing was taken out.
 - **Fewer keys says where the missing keys went.** The first few times, the row above the keys names the buttons for Space, Delete, Enter, ?123 and Shift.
-- **Settings has new places.** The tabs are Keyboard, Buttons, Look, Typing, Sound & haptics and Help. Size, layout and the top row moved from Look to Keyboard; everything about your controller is under Buttons. Find still knows the old names.
+- **Settings has new places.** The tabs are Keyboard, Buttons, Look, Typing, Sound & haptics and Help. Size, layout and the top row moved from Look to Keyboard; everything about your controller is under Buttons. Hints on keys is now Button hints, right on the Buttons tab: Off, Buttons or All. Find still knows the old names.
 - **The top row lines up with the letters.** Each tool, word and icon stands above a column of keys, in Split too, and its icons are redrawn as one even family.
 - **The Wallpaper theme takes after your wallpaper.** It used to be close to grey whatever the wallpaper. Now the keys carry its colour, deep and dark, and the highlight can match it. If you use this theme it will look different; a highlight colour you picked stays. Android 12 and newer.
 - **Holding RT shows three tips instead of five**: Jump word, Undo and how to change the way you type (and Language, when you have more than one). They wait a moment, so a quick capital never flashes them. RT + A and RT + Y work as before, and holding RT just to read them no longer switches capitals on.
@@ -28,9 +28,10 @@
 
 **Fixes**
 - **No double space after a suggested word.** Taking a word adds a space, and pressing Space out of habit added a second one. That one press is now ignored.
-- **On small phones, words fit again.** The tour's title no longer loses its top, and "Buttons and combos" no longer spills out of its button.
+- **On small phones, words fit again.** The tour's title no longer loses its top, and long choices no longer spill out of their button.
 - **No job lands on a button your controller doesn't have.** On a controller without stick clicks, moving Change size or Take suggestion could leave another job, such as Space, on a button that isn't there. Those two rows now stay quiet and say why, a mapping brought over from another controller is put right, and Fewer keys keeps the key of any job without a button.
 - **The right stick works on controllers whose triggers are plain buttons**, such as the Switch Pro Controller. Inlay didn't recognise their right stick, so it couldn't move the text cursor.
+- **Your handheld is called by its own name.** Some handhelds' built-in buttons call themselves an Xbox Wireless Controller, and Settings repeated it.
 - **Two-screen handhelds no longer open in TV mode.** On the AYN Thor and the AYANEO Pocket DS, TV mode on Automatic took the second built-in screen for a TV and showed the small floating keyboard. Now only a screen outside the device counts. Thanks to Griizly (#5) for the report, and to btd1337 (#7, #8) for tracking down the cause and sending the Pocket DS's screen details.
 - **Android's thin home line no longer covers the keys.** With gesture navigation and the full screen height on, the line at the very bottom lay over the bottom row and the language on the space bar. The keys now stop just above it, in every way of typing.
 

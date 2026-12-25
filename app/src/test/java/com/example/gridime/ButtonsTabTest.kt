@@ -163,7 +163,7 @@ class ButtonsTabTest {
     }
 
     @Test fun theHeaderNamesTheControllerInHand() {
-        val a = open(base.copy(picture = PictureChoice.HANDHELD), door = null)
+        val a = open(base.copy(picture = PictureChoice.CONTROLLER), door = null)
         fun header() = views(content(a), PageHeader::class.java).single().title
         assertEquals("Buttons for your controller", header())
         val words = views(content(a), TextView::class.java).map { it.text.toString() }
@@ -173,6 +173,22 @@ class ButtonsTabTest {
         press(a, KeyEvent.KEYCODE_DPAD_DOWN, device = 12)
         assertEquals("another controller picked up: its name, even with the same buttons", "Buttons for Test Pad Two", header())
         a.finish(); idle(200)
+    }
+
+    /** The Odin 2 Portal's own buttons call themselves "Xbox Wireless Controller" (read off the device, 25 Dec 2026). */
+    @Test fun aHandheldIsCalledByItsOwnName() {
+        fun header(s: KeyboardSettings): String { val a = open(s, door = null); ButtonRoles.setupFor(11); press(a, KeyEvent.KEYCODE_DPAD_DOWN)
+            return views(content(a), PageHeader::class.java).single().title.also { a.finish(); idle(200) } }
+        val name = ButtonRoles.nameFor; val model = android.os.Build.MODEL
+        try {
+            ButtonRoles.nameFor = { "Xbox Wireless Controller" }
+            assertEquals("a real controller on a phone keeps its name", "Buttons for Xbox Wireless Controller", header(base.copy(picture = PictureChoice.AUTO)))
+            assertEquals("a handheld Inlay doesn't know: nothing it can't be sure of", "Buttons for your controller", header(base.copy(picture = PictureChoice.HANDHELD)))
+            org.robolectric.shadows.ShadowBuild.setModel("Odin2 Portal")
+            for (n in 0..1) { DevicePicture.padsForCheck = n; for (p in listOf(PictureChoice.AUTO, PictureChoice.HANDHELD)) assertEquals("Buttons for Odin2 Portal", header(base.copy(picture = p))) }
+            DevicePicture.padsForCheck = 2
+            assertEquals("a second controller is connected: it could be either", "Buttons for your controller", header(base.copy(picture = PictureChoice.AUTO)))
+        } finally { ButtonRoles.nameFor = name; DevicePicture.padsForCheck = null; org.robolectric.shadows.ShadowBuild.setModel(model) }
     }
 
     @Test fun movedJobsCarryTheMarkAndResetWakesUp() {

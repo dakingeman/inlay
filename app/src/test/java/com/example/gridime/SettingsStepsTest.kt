@@ -1,0 +1,84 @@
+package com.example.gridime
+
+import android.os.Looper
+import android.os.SystemClock
+import android.view.KeyEvent
+import android.view.View
+import android.view.ViewTreeObserver
+import android.widget.ScrollView
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import java.time.Duration
+
+/** Going into a deeper page and back out: the way there, not only where it ends (Emre, 25 Dec 2026: "the highlight … starts at the very top … and then it jumps"). */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], qualifiers = "w835dp-h469dp-land-368dpi")
+class SettingsStepsTest {
+    private fun idle(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
+    @After fun reset() { JobHints.resetForCheck() }
+    private val base = KeyboardSettings(tutorialDone = true, whatsNewSeen = WhatsNew.VERSION, showPreview = false, picture = PictureChoice.HANDHELD, language2 = Language.GERMAN)
+    private fun open(s: KeyboardSettings): SettingsActivity {
+        s.save(RuntimeEnvironment.getApplication()); return Robolectric.buildActivity(SettingsActivity::class.java).setup().get().also { idle(800) }
+    }
+    private fun field(a: SettingsActivity, n: String) = SettingsActivity::class.java.getDeclaredField(n).apply { isAccessible = true }.get(a)
+    @Suppress("UNCHECKED_CAST") private fun rows(a: SettingsActivity) = field(a, "focusableRows") as List<SettingRow>
+    private fun press(a: SettingsActivity, code: Int) {
+        val t = SystemClock.uptimeMillis()
+        a.dispatchKeyEvent(KeyEvent(t, t, KeyEvent.ACTION_DOWN, code, 0)); idle(40)
+        a.dispatchKeyEvent(KeyEvent(t, t + 40, KeyEvent.ACTION_UP, code, 0)); idle(500)
+    }
+
+    /** B lights the row you came from and no other row on the way, and the page is where you left it. */
+    private fun backIsSteady(s: KeyboardSettings, back: Int) {
+        val a = open(s); val scroll = field(a, "scroll") as ScrollView
+        for (p in 0 until 6) for (d in a.doorsForCheck(p)) {
+            a.tabsForCheck(p); idle(300)
+            rows(a).first { it.rowTitle == d }.requestFocusFromTouch(); idle(600)
+            val at = scroll.scrollY
+            press(a, KeyEvent.KEYCODE_DPAD_CENTER)
+            val lit = mutableListOf<String>()
+            val listen = ViewTreeObserver.OnGlobalFocusChangeListener { _: View?, now: View? -> (now as? SettingRow)?.let { lit += it.rowTitle } }
+            scroll.viewTreeObserver.addOnGlobalFocusChangeListener(listen)
+            press(a, back)
+            scroll.viewTreeObserver.removeOnGlobalFocusChangeListener(listen)
+            assertEquals("the only row lit on the way back from $d", listOf(d), lit)
+            assertEquals("the page is where it was before $d", at, scroll.scrollY)
+        }
+        a.finish(); idle(200)
+    }
+    private fun words(a: SettingsActivity) = (field(a, "tabs") as TabBar).stepForCheck
+    private fun bar(a: SettingsActivity) = ControlBar::class.java.getDeclaredField("groups").apply { isAccessible = true }.get(field(a, "controlBar")).toString()
+
+    /** One layer in, the top bar and the bottom bar both say where back leads, and it can be pressed there too. */
+    @Test fun aDeeperPageSaysWhereYouAre() {
+        for (s in listOf(base, base.copy(picture = PictureChoice.REMOTE))) {
+            val a = open(s); val bar = field(a, "tabs") as TabBar
+            for ((p, tab) in listOf("Keyboard", "Buttons", "Look", "Typing", "Sound & haptics", "Help").withIndex()) for (d in a.doorsForCheck(p)) {
+                a.tabsForCheck(p); idle(300); assertEquals("a tab shows the tabs", null, words(a))
+                a.tabsForCheck(p, d); idle(500); assertEquals(tab to d, words(a)); assertTrue(bar(a), "To $tab" in bar(a) || "Back to $tab" in bar(a))
+                bar.draw(android.graphics.Canvas(android.graphics.Bitmap.createBitmap(bar.width, bar.height, android.graphics.Bitmap.Config.ARGB_8888)))
+                val r = bar.backRectForCheck; val t = SystemClock.uptimeMillis()
+                for (w in 0..1) bar.dispatchTouchEvent(android.view.MotionEvent.obtain(t, t, w, r.centerX(), r.centerY(), 0))
+                idle(500); assertEquals("a tap on it goes back", null, words(a)); assertEquals(null, field(a, "currentDoor"))
+                a.tabsForCheck(p, d); idle(300); press(a, KeyEvent.KEYCODE_DPAD_UP); assertTrue("Up from the first row reaches it", bar.hasFocus())
+                press(a, KeyEvent.KEYCODE_DPAD_CENTER); assertEquals("and A goes back", null, field(a, "currentDoor"))
+                assertEquals("to the row you came from", d, (a.window.decorView.findFocus() as? SettingRow)?.rowTitle)
+            }
+            a.finish(); idle(200)
+        }
+    }
+
+    @Test fun backIsSteadyOnTheOdin() = backIsSteady(base, KeyEvent.KEYCODE_BUTTON_B)
+    @Test fun backIsSteadyWithTheKeyboardUp() = backIsSteady(base.copy(showPreview = true), KeyEvent.KEYCODE_BUTTON_B)
+    @Test @Config(sdk = [34], qualifiers = "w480dp-h312dp-land-xhdpi") fun backIsSteadyOnASmallScreen() = backIsSteady(base.copy(picture = PictureChoice.AUTO), KeyEvent.KEYCODE_BUTTON_B)
+    @Test @Config(sdk = [34], qualifiers = "w411dp-h891dp-port-xxhdpi") fun backIsSteadyOnAPhone() = backIsSteady(base.copy(picture = PictureChoice.AUTO), KeyEvent.KEYCODE_BUTTON_B)
+    @Test @Config(sdk = [34], qualifiers = "w960dp-h540dp-land-television-xhdpi") fun backIsSteadyWithARemote() = backIsSteady(base.copy(picture = PictureChoice.REMOTE), KeyEvent.KEYCODE_BACK)
+}

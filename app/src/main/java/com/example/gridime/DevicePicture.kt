@@ -171,6 +171,12 @@ object DevicePicture {
         return Triple(if (squarish(context)) DeviceKind.VERTICAL else DeviceKind.WIDE, null, name)
     }
 
+    /** The handheld's own name, while its built-in buttons are the only ones there; null when another controller could be in use. */
+    fun handheldInHand(context: Context): String? = if ((padsForCheck ?: InputDevice.getDeviceIds().count { id ->
+            InputDevice.getDevice(id)?.supportsSource(InputDevice.SOURCE_GAMEPAD) == true }) > 1) null else knownHandheld(context)?.third
+    /** For a check: how many controllers Android lists. */
+    internal var padsForCheck: Int? = null
+
     private fun squarish(context: Context): Boolean {
         val m = context.resources.displayMetrics
         val ratio = max(m.widthPixels, m.heightPixels).toFloat() / min(m.widthPixels, m.heightPixels)

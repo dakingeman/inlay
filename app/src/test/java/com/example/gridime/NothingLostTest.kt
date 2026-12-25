@@ -128,7 +128,7 @@ Device|Stick speed|CHPV|moved|Buttons|Stick speed
 Device|Right stick moves the text cursor|CHPV|moved|Buttons|Right stick moves the text cursor
 Device|D-pad speed|CHPV|moved|Buttons|D-pad speed
 Device|TV mode|CHPRV|moved|Keyboard|TV mode
-Device|Hints on keys|CHPV|moved|Buttons|Hints on keys
+Device|Hints on keys|CHPV|moved|Buttons|Button hints
 Look|Theme|CHPRV|same|Look|Theme
 Look|Highlight colour|CHPRV|same|Look|Highlight colour
 Look|Custom colour|CHPRV|same|Look|Custom colour

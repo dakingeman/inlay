@@ -99,8 +99,7 @@ class SectionHeader(context: Context, title: String) : TextView(context) {
  * A page's own title, for a page that is about one thing in hand ("Buttons for AYN Odin 2"), with one quiet line of
  * gist under it. Starts where the row titles start, like the section labels.
  */
-/** [over]: the tab a door's page belongs to, small above its title. */
-class PageHeader(context: Context, title: String, note: String = "", over: String = "") : LinearLayout(context) {
+class PageHeader(context: Context, title: String, note: String = "") : LinearLayout(context) {
     private val name = TextView(context)
     private val line = TextView(context)
 
@@ -110,7 +109,6 @@ class PageHeader(context: Context, title: String, note: String = "", over: Strin
         setPadding(((Design.CARD_INSET + Design.SPACE_L) * dp).roundToInt(), (Design.SPACE_L * dp).roundToInt(), ((Design.CARD_INSET + Design.SPACE_L) * dp).roundToInt(), 0)
         name.apply { text = title; textSize = Design.TYPE_TITLE; typeface = SettingsStyle.medium; setTextColor(SettingsStyle.textPrimary) }
         line.apply { text = note; textSize = Design.TYPE_CAPTION; setTextColor(SettingsStyle.textSecondary); setLineSpacing(0f, Design.LINE_CAPTION) }
-        if (over.isNotEmpty()) addView(TextView(context).apply { text = over; textSize = Design.TYPE_CAPTION; setTextColor(SettingsStyle.textSecondary) })
         addView(name, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
         if (note.isNotEmpty()) addView(line, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { topMargin = (Design.SPACE_XS * dp).roundToInt() })
     }
@@ -170,6 +168,70 @@ class TabBar(
         set(v) { field = v; invalidate() }
     var onKeyboard: () -> Unit = {}
     var onDown: () -> Unit = {}
+    var onBack: () -> Unit = {}
+
+    /**
+     * One layer in: the tabs step aside for "‹ Buttons" (press it, or B) and the page's own name, and come back with you.
+     * It stays there however far the page scrolls, and with the keyboard up it folds away like the tabs.
+     */
+    private var step: Pair<String, String>? = null
+    private var shownStep: Pair<String, String>? = null
+    /** 0 = the tabs, 1 = the way back. */
+    private var stepIn = 0f
+    private var stepAnim: ValueAnimator? = null
+    private val backRect = RectF()
+    private val name = android.text.TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = SettingsStyle.medium }
+    /** What the bar says one layer in: where back leads and the page's name (for the checks: null while the tabs show). */
+    internal val stepForCheck get() = step
+    internal val backRectForCheck get() = backRect
+
+    fun deeper(to: Pair<String, String>?) {
+        if (to == step) return
+        step = to; if (to != null) shownStep = to
+        stepAnim?.cancel()
+        val end = if (to != null) 1f else 0f
+        if (!isLaidOut || stepIn == end) { stepIn = end; invalidate(); return }
+        stepAnim = ValueAnimator.ofFloat(stepIn, end).apply {
+            duration = Design.MOTION_PAGE; interpolator = Design.EASE_OUT
+            addUpdateListener { stepIn = it.animatedValue as Float; invalidate() }
+            start()
+        }
+    }
+
+    /** "‹ Buttons" in a pill like the tabs', then the page's name. Where there isn't room for both the name goes first. */
+    private fun drawStep(canvas: Canvas, alpha: Float) {
+        val (back, page) = shownStep ?: return
+        val layer = if (alpha < 1f) canvas.saveLayerAlpha(0f, 0f, width.toFloat(), height.toFloat(), (255 * alpha).roundToInt()) else -1
+        val cy = height / 2f; val left = Design.SPACE_XL * dp + (1f - stepIn) * 12f * dp
+        val end = width - Design.SPACE_L * dp - (if (remote) tabHeight * 1.3f else findWidth()) - Design.SPACE_M * dp
+        val chevron = 6f * dp
+        fun pill(word: Boolean) = if (word) tabPad * 2 + chevron + Design.SPACE_S * dp + text.measureText(back) else tabHeight * 1.2f
+        name.textSize = android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP, Design.TYPE_TITLE, resources.displayMetrics)
+        fun room(word: Boolean) = end - left - pill(word) - Design.SPACE_M * dp
+        val word = name.measureText(page) <= room(true)
+        if (!word && name.measureText(page) > room(false)) name.textSize *= (room(false) / name.measureText(page)).coerceIn(0.7f, 1f)
+        backRect.set(left, cy - tabHeight / 2f, left + pill(word), cy + tabHeight / 2f)
+        fill.color = SettingsStyle.surface
+        canvas.drawRoundRect(backRect, tabHeight / 2f, tabHeight / 2f, fill)
+        val x = if (word) backRect.left + tabPad else backRect.centerX() - chevron / 2f
+        ring.color = SettingsStyle.textPrimary; ring.strokeWidth = 2f * dp; ring.strokeCap = Paint.Cap.ROUND
+        canvas.drawLine(x + chevron, cy - chevron, x, cy, ring); canvas.drawLine(x, cy, x + chevron, cy + chevron, ring)
+        ring.strokeCap = Paint.Cap.BUTT
+        if (word) {
+            text.color = SettingsStyle.textPrimary; text.alpha = 255; text.textAlign = Paint.Align.LEFT
+            canvas.drawText(back, x + chevron + Design.SPACE_S * dp, cy - (text.descent() + text.ascent()) / 2f, text)
+            text.textAlign = Paint.Align.CENTER
+        }
+        name.color = SettingsStyle.textPrimary
+        val fits = android.text.TextUtils.ellipsize(page, name, room(word).coerceAtLeast(0f), android.text.TextUtils.TruncateAt.END)
+        canvas.drawText(fits, 0, fits.length, backRect.right + Design.SPACE_M * dp, cy - (name.descent() + name.ascent()) / 2f, name)
+        if (hasFocus() && focusSlot < titles.size) {
+            ring.color = SettingsStyle.accent; ring.strokeWidth = Design.STROKE_FOCUS * dp
+            val g = ring.strokeWidth / 2f; val r = tabHeight / 2f - g
+            canvas.drawRoundRect(backRect.left + g, backRect.top + g, backRect.right - g, backRect.bottom - g, r, r, ring)
+        }
+        if (layer >= 0) canvas.restoreToCount(layer)
+    }
     /**
      * A controller: Find sits at the top right, "{START} Find", where people look for search (Emre, 5 Nov 2026).
      * It moved up from the bottom bar, which also lost "{L1} {R1} Sections" since the badges here say it.
@@ -201,6 +263,13 @@ class TabBar(
 
     override fun onKeyDown(keyCode: Int, event: android.view.KeyEvent): Boolean {
         val last = if (remote) titles.size else titles.lastIndex
+        // One layer in the bar holds the way back (and a remote's keyboard key), no tabs to step through
+        if (step != null) when (keyCode) {
+            android.view.KeyEvent.KEYCODE_DPAD_LEFT -> { focusSlot = selected; invalidate(); return true }
+            android.view.KeyEvent.KEYCODE_DPAD_RIGHT -> { if (remote) focusSlot = titles.size; invalidate(); return true }
+            android.view.KeyEvent.KEYCODE_DPAD_CENTER, android.view.KeyEvent.KEYCODE_ENTER, android.view.KeyEvent.KEYCODE_BUTTON_A ->
+                if (focusSlot < titles.size) { if (event.repeatCount == 0) onBack(); return true }
+        }
         when (keyCode) {
             android.view.KeyEvent.KEYCODE_DPAD_LEFT -> if (focusSlot > 0) { focusSlot--; if (focusSlot < titles.size) onTap(focusSlot) }
             android.view.KeyEvent.KEYCODE_DPAD_RIGHT -> if (focusSlot < last) { focusSlot++; if (focusSlot < titles.size) onTap(focusSlot) }
@@ -350,9 +419,17 @@ class TabBar(
     override fun onDraw(canvas: Canvas) {
         layoutTabs()
         val c = collapse
-        val ringGap = 3.5f * dp + 2.5f * dp
         // Words, badges and rings belong to the full tabs: they're gone in the first third of the fold
         val chrome = (1f - c / 0.35f).coerceIn(0f, 1f)
+        val aside = stepIn * chrome          // how far the tabs have stepped aside for the way back
+        if (aside < 1f) drawTabs(canvas, c, chrome * (1f - stepIn), aside)
+        if (aside > 0f) drawStep(canvas, aside)
+        drawEnds(canvas, chrome)
+    }
+
+    private fun drawTabs(canvas: Canvas, c: Float, chrome: Float, aside: Float) {
+        val ringGap = 3.5f * dp + 2.5f * dp
+        val layer = if (aside > 0f) canvas.saveLayerAlpha(0f, 0f, width.toFloat(), height.toFloat(), (255 * (1f - aside)).roundToInt()) else -1
         canvas.save()
         canvas.clipRect(clipLeft - ringGap, 0f, clipRight + ringGap, height.toFloat())
         fill.color = SettingsStyle.blend(SettingsStyle.surface, SettingsStyle.track, c)
@@ -433,7 +510,11 @@ class TabBar(
             fade.shader = android.graphics.LinearGradient(x1 - 2f * dp - fw, 0f, x1 - 2f * dp, 0f, clear, bg, android.graphics.Shader.TileMode.CLAMP)
             canvas.drawRect(x1 - 2f * dp - fw, 0f, x1, height.toFloat(), fade)
         }
+        if (layer >= 0) canvas.restoreToCount(layer)
+    }
 
+    /** What sits at the ends: the shoulder badges and Find, or a remote's keyboard key. */
+    private fun drawEnds(canvas: Canvas, chrome: Float) {
         val cy = height / 2f
         if (chrome <= 0f) return
         val layer = if (chrome < 1f) canvas.saveLayerAlpha(0f, 0f, width.toFloat(), height.toFloat(), (255 * chrome).roundToInt()) else -1
@@ -445,10 +526,14 @@ class TabBar(
             canvas.drawRoundRect(keyRect, tabHeight / 2f, tabHeight / 2f, fill)
             Icons.keyboard(canvas, keyRect.centerX(), cy, 8f * dp, Icons.line(ring, dp, SettingsStyle.textSecondary), fill)
         } else {
-            // Shoulder button badges at each end
-            painter.draw(canvas, ControllerButton.L1, Design.SPACE_L * dp, cy)
-            val fw = if (findKey) findWidth() + Design.SPACE_L * dp else 0f
-            painter.draw(canvas, ControllerButton.R1, width - Design.SPACE_L * dp - fw - painter.width(ControllerButton.R1), cy)
+            // Shoulder button badges at each end of the tabs, and gone with them
+            if (stepIn < 1f) {
+                val shoulders = if (stepIn > 0f) canvas.saveLayerAlpha(0f, 0f, width.toFloat(), height.toFloat(), (255 * (1f - stepIn)).roundToInt()) else -1
+                painter.draw(canvas, ControllerButton.L1, Design.SPACE_L * dp, cy)
+                val fw = if (findKey) findWidth() + Design.SPACE_L * dp else 0f
+                painter.draw(canvas, ControllerButton.R1, width - Design.SPACE_L * dp - fw - painter.width(ControllerButton.R1), cy)
+                if (shoulders >= 0) canvas.restoreToCount(shoulders)
+            }
             if (findKey) {
                 // Find: a quiet pill like a tab, its button first, then the word
                 val right = width - Design.SPACE_L * dp
@@ -490,6 +575,7 @@ class TabBar(
 
     override fun onTouchEvent(e: MotionEvent): Boolean {
         if (e.actionMasked == MotionEvent.ACTION_UP && findKey && !remote && findRect.contains(e.x, e.y)) { onFind(); return true }
+        if (e.actionMasked == MotionEvent.ACTION_UP && step != null && collapse < 0.5f) { if (backRect.contains(e.x, e.y)) onBack(); return true }
         if (e.actionMasked == MotionEvent.ACTION_UP) {
             tabRects.indexOfFirst { it.contains(e.x, e.y) }.takeIf { it >= 0 }?.let { onTap(it) }
         }
@@ -509,6 +595,7 @@ class ControlBar(context: Context) : View(context) {
         color = SettingsStyle.textSecondary
     }
     private var groups: List<List<HintPart>> = emptyList()
+    private var shortLast: List<HintPart>? = null
     private val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG)
 
     /**
@@ -518,9 +605,11 @@ class ControlBar(context: Context) : View(context) {
     var dots: Pair<Int, Int>? = null
         set(v) { field = v; invalidate() }
 
-    fun show(style: ButtonStyle, hints: List<String>) {
+    /** [short]: the last hint in fewer words, for where the whole line has no room. */
+    fun show(style: ButtonStyle, hints: List<String>, short: String? = null) {
         painter.style = style
         groups = hints.map { HintText.parse(it) }
+        shortLast = short?.let { HintText.parse(it) }
         invalidate()
     }
 
@@ -540,6 +629,7 @@ class ControlBar(context: Context) : View(context) {
         val dotsW = dots?.let { (n, _) -> (n - 1) * (8f + Design.SPACE_XS) * dp + (24f + Design.SPACE_XL) * dp } ?: 0f
         val room = width - 2 * Design.SPACE_L * dp - dotsW
         if (total() > room) gap = Design.SPACE_L * dp
+        shortLast?.let { if (total() > room) shown = shown.dropLast(1) + listOf(it) }
         while (shown.size > 1 && total() > room) shown = shown.filterIndexed { i, _ -> i != shown.size - 2 }
         val d = dots
         var x = (width - total()) / 2f

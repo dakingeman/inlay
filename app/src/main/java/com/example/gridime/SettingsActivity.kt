@@ -17,6 +17,7 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.Toast
+import androidx.core.view.doOnPreDraw
 import kotlin.math.roundToInt
 
 /**
@@ -120,10 +121,12 @@ class SettingsActivity : Activity() {
     private inner class DoorRow(title: String, hint: String, value: String? = null, val build: () -> List<Section>) :
         SettingRow(this@SettingsActivity, title, hint) {
         init { setControl(DoorValueView(context, value)) }
-        override fun activate() { slideFrom = 1; feedback.space(); showPage(currentPage, focusIndex = 0, animate = true, door = rowTitle) }
+        override fun activate() { slideFrom = 1; feedback.space(); val at = scroll.scrollY; showPage(currentPage, focusIndex = 0, animate = true, door = rowTitle); leftAt = at }
     }
     /** The door that's open, by its name; null on the tab itself. */
     private var currentDoor: String? = null
+    /** Where the tab was scrolled to when you went through a door: B puts it back exactly there. */
+    private var leftAt: Int? = null
 
     /** The rows of a tab, or of the page behind one of its doors (null when the tab has no such door right now). */
     private fun sectionsOf(index: Int, door: String? = null): List<Section>? {
@@ -586,6 +589,7 @@ class SettingsActivity : Activity() {
             remote = controls.remote
             onKeyboard = { togglePreview() }
             onDown = { focusableRows.firstOrNull()?.requestFocus() }
+            onBack = { goBack() }
             findKey = !controls.remote
             onFind = { openFind() }
             // While the tabs have the focus they stay in view, even with the keyboard up
@@ -627,9 +631,6 @@ class SettingsActivity : Activity() {
                 val top = scrollY + paddingTop + edge
                 val bottom = scrollY + height - edge
                 if (rect.top >= top && rect.bottom <= bottom) return 0
-                // A page behind a door opens with its name in view: its first row comes up only as far as it must
-                if (currentDoor != null && rect.height() <= bottom - top && focusableRows.firstOrNull()?.hasFocus() == true)
-                    return (rect.bottom - height + edge).coerceAtLeast(0) - scrollY
                 val room = bottom - top
                 val delta = if (rect.height() > room) {
                     if (rect.top < top) rect.top - top else rect.bottom - bottom   // taller than the view: its nearer edge
@@ -842,6 +843,8 @@ class SettingsActivity : Activity() {
     }
 
     private fun refreshControlBar() {
+        // One layer in, the tabs step aside for the way back and the page's name (Emre, 25 Dec 2026: "it should be obvious")
+        tabs.deeper(currentDoor?.let { backTo()!! to it })
         if (testing) {
             controlBar.show(settings.shownButtonStyle, listOf("Testing your buttons", if (controls.remote) "Hold Back · Stop" else "Hold {B} · Stop"))
             return
@@ -852,7 +855,7 @@ class SettingsActivity : Activity() {
             return
         }
         if (controls.remote) {
-            controlBar.show(settings.shownButtonStyle, listOf("Ring · Move, up for sections", "OK · Select", if (currentDoor != null) "Back · Go back" else "Back · Close"))
+            controlBar.show(settings.shownButtonStyle, listOf(if (currentDoor != null) "Ring · Move" else "Ring · Move, up for sections", "OK · Select", backTo()?.let { "Back · To $it" } ?: "Back · Close"), short = backTo()?.let { "Back · Go back" })
             return
         }
         // The tabs at the top show {L1} {R1} and {START} Find. With the keyboard up they fold into a thin line,
@@ -866,10 +869,13 @@ class SettingsActivity : Activity() {
                 "{A} Select",
                 if (up) "{START} Find" else null,
                 if (movedRow() != null) (if (swapOn(movedRow()?.job) != null) "{X} Undo" else "{X} Put back") else if (up) "{Y} Hide keyboard" else "{Y} Show keyboard",
-                if (currentDoor != null || cameFrom != null) "{B} Back" else "{B} Close"
-            )
+                backTo()?.let { "{B} Back to $it" } ?: "{B} Close"
+            ), short = backTo()?.let { "{B} Back" }
         )
     }
+
+    /** The name of the page B goes back to; null on a tab, where B closes Settings. */
+    private fun backTo(): String? = cameFrom?.let { (page, door, _) -> door ?: pages[page].title } ?: currentDoor?.let { pages[currentPage].title }
 
     /** The job row you're on, when it isn't on its own button: X puts it back. */
     private fun movedRow() = (focusableRows.firstOrNull { it.hasFocus() } as? ButtonMapRow)?.takeIf { (it.moved || swapOn(it.job) != null) && mapping == null }
@@ -886,15 +892,16 @@ class SettingsActivity : Activity() {
     private fun goBack() {
         cameFrom?.let { (page, door, row) ->
             feedback.back(); slideFrom = -1
-            showPage(page, focusIndex = 0, animate = true, door = door)
-            focusableRows.firstOrNull { it.rowTitle == row }?.requestFocus()
+            showPage(page, focusIndex = 0, animate = true, door = door, on = row)
             return
         }
         val door = currentDoor ?: return close()
         feedback.back()
         slideFrom = -1
-        showPage(currentPage, focusIndex = 0, animate = true, door = null)
-        focusableRows.firstOrNull { it.rowTitle == door }?.requestFocus()
+        val at = leftAt
+        showPage(currentPage, focusIndex = 0, animate = true, door = null, on = door)
+        // before the page's first frame, so it opens where you left it
+        if (at != null && !settings.showPreview) scroll.doOnPreDraw { scroll.scrollTo(0, at) }
     }
 
     /** The row that brought you to the page you're on (its tab, door and name): B goes back to it once. Any other way on forgets it. */
@@ -902,13 +909,18 @@ class SettingsActivity : Activity() {
     private var rebuilding = false
     private var slideFrom = 1
 
-    /** Shows a tab, or the page behind one of its [door]s. A page rebuilt in place (a setting changed) keeps the door it's behind. */
-    private fun showPage(index: Int, focusIndex: Int, animate: Boolean, door: String? = if (index == currentPage) currentDoor else null) {
+    /**
+     * Shows a tab, or the page behind one of its [door]s. A page rebuilt in place (a setting changed) keeps the door it's behind.
+     * The highlight goes straight to the row named [on], or else to [focusIndex]: never to one row and then another, since
+     * the first one's ring would be seen fading out (Emre, 25 Dec 2026: "that jumping I don't like").
+     */
+    private fun showPage(index: Int, focusIndex: Int, animate: Boolean, door: String? = if (index == currentPage) currentDoor else null, on: String? = null) {
         rebuilding = true
+        val onTabs = tabs.hasFocus()          // asked first: taking the old rows away can hand the focus to the tabs
         val behind = door?.let { sectionsOf(index, it) }
         val sections = behind ?: sectionsOf(index)!!
         val opened = door.takeIf { behind != null }
-        if (index != currentPage || opened != currentDoor) { atMystery = false; clue = 0; lastSwap = null; putBack = null; cameFrom = null }
+        if (index != currentPage || opened != currentDoor) { atMystery = false; clue = 0; lastSwap = null; putBack = null; cameFrom = null; leftAt = null }
         currentPage = index
         currentDoor = opened
         tabs.select(index)
@@ -923,9 +935,7 @@ class SettingsActivity : Activity() {
 
         // Buttons names the controller in hand, above its picture
         buttonsHeader = null
-        if (opened != null) content.addView(PageHeader(this, opened, over = pages[index].title),
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        else if (index == buttonsIndex && !controls.remote) {
+        if (opened == null && index == buttonsIndex && !controls.remote) {
             buttonsHeader = PageHeader(this, buttonsTitle())
                 .also { content.addView(it, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)) }
         }
@@ -954,7 +964,10 @@ class SettingsActivity : Activity() {
         if (animate) scroll.scrollTo(0, 0)
         muteSystemSounds(content)
         // Moving through the tabs (a remote): the focus stays on them; otherwise the page's row takes it
-        if (!tabs.hasFocus()) rows.getOrNull(focusIndex.coerceIn(0, rows.lastIndex.coerceAtLeast(0)))?.requestFocus()
+        if (!onTabs || on != null) {
+            (rows.firstOrNull { it.rowTitle == on } ?: rows.getOrNull(focusIndex.coerceIn(0, rows.lastIndex.coerceAtLeast(0))))?.requestFocus()
+            content.jumpDrawablesToCurrentState()          // its ring is there in the page's first frame
+        }
         rebuilding = false
         refreshControlBar()
         // Keyboard up: the new page's row sits above it too (once the page has its size)
@@ -2028,12 +2041,6 @@ class SettingsActivity : Activity() {
                         else settings.copy(buttonStyle = ButtonStyle.values()[it - lead], themeIcons = false))
                 } },
                 if (c.remote) null else yourButtonsRow(),
-                // Button badges and combo tips are about a controller's buttons: a remote has none. One choice, since the
-                // tips only make sense with the badges on (two switches said that less clearly)
-                if (c.remote) null else ChoiceRow(this, "Hints on keys", "Button badges on the keys. Combos adds tips while you hold ${t(Job.SHIFT)}",
-                    listOf("Off", "Buttons", "Buttons and combos"), if (!settings.showHints) 0 else if (settings.comboHints) 2 else 1) {
-                    update(settings.copy(showHints = it > 0, comboHints = it == 2))
-                },
                 ChoiceRow(this, TEST_WHERE_ROW, "Beside the settings, or the whole screen",
                     listOf("In the page", "Full screen"), if (settings.testFullScreen) 1 else 0) { update(settings.copy(testFullScreen = it == 1)) }
             ))
@@ -2086,7 +2093,13 @@ class SettingsActivity : Activity() {
         // A remote has one speed to set: a row, not a door with one row behind it
         if (c.remote) return listOf(Section("", listOf(yours, tryRow) + sticksPage().flatMap { it.rows }), Section("TV remote", remoteGuide()))
         val moved = settings.jobMapFor(JobHints.controller).let { map -> Job.MAPPABLE.count { map.buttonFor(it) != it.defaultButton } }
-        return listOf(Section("", listOf(yours, tryRow,
+        // On the tab itself, not behind a door: Emre looked for it and couldn't find it (25 Dec 2026). One choice, since the
+        // tips while you hold Shift only make sense with the badges on (two switches said that less clearly)
+        val hints = ChoiceRow(this, "Button hints", "Shown on the keys. All adds tips while you hold ${t(Job.SHIFT)}",
+            listOf("Off", "Buttons", "All"), if (!settings.showHints) 0 else if (settings.comboHints) 2 else 1) {
+            update(settings.copy(showHints = it > 0, comboHints = it == 2))
+        }
+        return listOf(Section("", listOf(yours, tryRow, hints,
             DoorRow(WHAT_BUTTONS_DO, "See them all, move any of them", if (moved == 0) "Standard" else "$moved moved", this::jobsPage),
             DoorRow("Sticks and D-pad", "How fast they move, and the text cursor", STICK_LABELS[if (c.sticks) settings.stickSpeed else settings.dpadSpeed], this::sticksPage))))
     }
@@ -2173,8 +2186,13 @@ class SettingsActivity : Activity() {
             else "${aside.joinToString(" and ") { it.label }} move${if (aside.size == 1) "s" else ""} to ${aside.joinToString(" and ") { buttonName(two.buttonFor(it)!!) }}"
     }
 
-    /** "Buttons for AYN Odin 2": the controller in hand, by the name it gives itself, or "your controller". */
-    private fun buttonsTitle() = "Buttons for ${ButtonRoles.nameOf(JobHints.controller) ?: "your controller"}"
+    /**
+     * "Buttons for Odin2 Portal": a handheld Inlay knows, by its own name. Its built-in buttons can't be trusted to say what
+     * they are (the Odin 2 Portal's call themselves "Xbox Wireless Controller"), so a controller's name for itself shows only
+     * where you're holding a controller; anything less sure is "your controller".
+     */
+    private fun buttonsTitle() = "Buttons for ${DevicePicture.handheldInHand(this)
+        ?: (if (controls.kind == DeviceKind.CONTROLLER) ButtonRoles.nameOf(JobHints.controller) else null) ?: "your controller"}"
     private var buttonsHeader: PageHeader? = null
 
 

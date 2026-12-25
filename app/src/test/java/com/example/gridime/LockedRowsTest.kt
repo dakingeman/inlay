@@ -159,7 +159,7 @@ class LockedRowsTest {
     @Test fun onlyWhatTheDeviceCannotDoStaysAway() {
         val remote = open(base.copy(picture = PictureChoice.REMOTE), "Buttons")
         val titles = rows(remote).map { it.rowTitle }
-        for (gone in listOf("Stick speed", "Right stick moves the text cursor", "Button icons", "Hints on keys")) assertFalse("a remote has no $gone", gone in titles)
+        for (gone in listOf("Stick speed", "Right stick moves the text cursor", "Button icons", "Button hints")) assertFalse("a remote has no $gone", gone in titles)
         remote.finish(); idle(200)
         val buttons = open(base.copy(picture = PictureChoice.REMOTE), "Buttons")
         assertTrue("and nothing to map", views(buttons.window.decorView, ButtonMapRow::class.java).isEmpty())
