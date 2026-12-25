@@ -76,6 +76,19 @@ class SettingsStepsTest {
         }
     }
 
+    /** In and out, at every step: the old words are gone before the new ones come, in every frame. */
+    @Test fun theTabsAndTheWayBackNeverOverlap() {
+        val a = open(base); val bar = field(a, "tabs") as TabBar
+        val canvas = android.graphics.Canvas(android.graphics.Bitmap.createBitmap(bar.width, bar.height, android.graphics.Bitmap.Config.ARGB_8888))
+        rows(a).first { it.rowTitle == a.doorsForCheck(0).first() }.requestFocusFromTouch(); idle(500)
+        for ((code, end) in listOf(KeyEvent.KEYCODE_DPAD_CENTER to "step", KeyEvent.KEYCODE_BUTTON_B to "tabs")) {
+            val t = SystemClock.uptimeMillis(); a.dispatchKeyEvent(KeyEvent(t, t, KeyEvent.ACTION_DOWN, code, 0))
+            repeat(60) { idle(4); bar.draw(canvas); assertTrue("both drawn: ${bar.drawnForCheck}", bar.drawnForCheck.size <= 1) }
+            a.dispatchKeyEvent(KeyEvent(t, t + 240, KeyEvent.ACTION_UP, code, 0)); idle(200); bar.draw(canvas); assertEquals(listOf(end), bar.drawnForCheck.toList())
+        }
+        a.finish(); idle(200)
+    }
+
     @Test fun backIsSteadyOnTheOdin() = backIsSteady(base, KeyEvent.KEYCODE_BUTTON_B)
     @Test fun backIsSteadyWithTheKeyboardUp() = backIsSteady(base.copy(showPreview = true), KeyEvent.KEYCODE_BUTTON_B)
     @Test @Config(sdk = [34], qualifiers = "w480dp-h312dp-land-xhdpi") fun backIsSteadyOnASmallScreen() = backIsSteady(base.copy(picture = PictureChoice.AUTO), KeyEvent.KEYCODE_BUTTON_B)

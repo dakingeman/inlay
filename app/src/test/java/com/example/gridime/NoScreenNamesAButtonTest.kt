@@ -29,6 +29,7 @@ class NoScreenNamesAButtonTest {
             "{START} Find" to "Settings' bottom bar",
             "{Y} Hide keyboard" to "Settings' bottom bar",
             "\"{B} Close\"" to "Settings' bottom bar",
+            "\"{B} Back" to "Settings' bottom bar, one layer in",
             "{X} Undo" to "the Buttons list: Settings' own X takes back the change just made, whatever the keyboard's X does",
         ),
         "TutorialActivity.kt" to listOf(

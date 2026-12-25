@@ -184,6 +184,8 @@ class TabBar(
     /** What the bar says one layer in: where back leads and the page's name (for the checks: null while the tabs show). */
     internal val stepForCheck get() = step
     internal val backRectForCheck get() = backRect
+    /** What the last frame drew: the tabs, the way back, never both. */
+    internal val drawnForCheck = mutableListOf<String>()
 
     fun deeper(to: Pair<String, String>?) {
         if (to == step) return
@@ -200,6 +202,7 @@ class TabBar(
 
     /** "‹ Buttons" in a pill like the tabs', then the page's name. Where there isn't room for both the name goes first. */
     private fun drawStep(canvas: Canvas, alpha: Float) {
+        drawnForCheck += "step"
         val (back, page) = shownStep ?: return
         val layer = if (alpha < 1f) canvas.saveLayerAlpha(0f, 0f, width.toFloat(), height.toFloat(), (255 * alpha).roundToInt()) else -1
         val cy = height / 2f; val left = Design.SPACE_XL * dp + (1f - stepIn) * 12f * dp
@@ -214,9 +217,8 @@ class TabBar(
         fill.color = SettingsStyle.surface
         canvas.drawRoundRect(backRect, tabHeight / 2f, tabHeight / 2f, fill)
         val x = if (word) backRect.left + tabPad else backRect.centerX() - chevron / 2f
-        ring.color = SettingsStyle.textPrimary; ring.strokeWidth = 2f * dp; ring.strokeCap = Paint.Cap.ROUND
+        Icons.line(ring, dp, SettingsStyle.textPrimary)
         canvas.drawLine(x + chevron, cy - chevron, x, cy, ring); canvas.drawLine(x, cy, x + chevron, cy + chevron, ring)
-        ring.strokeCap = Paint.Cap.BUTT
         if (word) {
             text.color = SettingsStyle.textPrimary; text.alpha = 255; text.textAlign = Paint.Align.LEFT
             canvas.drawText(back, x + chevron + Design.SPACE_S * dp, cy - (text.descent() + text.ascent()) / 2f, text)
@@ -421,13 +423,16 @@ class TabBar(
         val c = collapse
         // Words, badges and rings belong to the full tabs: they're gone in the first third of the fold
         val chrome = (1f - c / 0.35f).coerceIn(0f, 1f)
-        val aside = stepIn * chrome          // how far the tabs have stepped aside for the way back
-        if (aside < 1f) drawTabs(canvas, c, chrome * (1f - stepIn), aside)
-        if (aside > 0f) drawStep(canvas, aside)
+        // How far the tabs have stepped aside. One goes before the other comes, so their words never lie over each other
+        drawnForCheck.clear()
+        val aside = stepIn * chrome; val gone = (2f * aside).coerceAtMost(1f); val come = (2f * aside - 1f).coerceAtLeast(0f)
+        if (gone < 1f) drawTabs(canvas, c, chrome * (1f - stepIn), gone)
+        if (come > 0f) drawStep(canvas, come)
         drawEnds(canvas, chrome)
     }
 
     private fun drawTabs(canvas: Canvas, c: Float, chrome: Float, aside: Float) {
+        drawnForCheck += "tabs"
         val ringGap = 3.5f * dp + 2.5f * dp
         val layer = if (aside > 0f) canvas.saveLayerAlpha(0f, 0f, width.toFloat(), height.toFloat(), (255 * (1f - aside)).roundToInt()) else -1
         canvas.save()
@@ -527,8 +532,8 @@ class TabBar(
             Icons.keyboard(canvas, keyRect.centerX(), cy, 8f * dp, Icons.line(ring, dp, SettingsStyle.textSecondary), fill)
         } else {
             // Shoulder button badges at each end of the tabs, and gone with them
-            if (stepIn < 1f) {
-                val shoulders = if (stepIn > 0f) canvas.saveLayerAlpha(0f, 0f, width.toFloat(), height.toFloat(), (255 * (1f - stepIn)).roundToInt()) else -1
+            if (stepIn < 0.5f) {
+                val shoulders = if (stepIn > 0f) canvas.saveLayerAlpha(0f, 0f, width.toFloat(), height.toFloat(), (255 * (1f - 2f * stepIn)).roundToInt()) else -1
                 painter.draw(canvas, ControllerButton.L1, Design.SPACE_L * dp, cy)
                 val fw = if (findKey) findWidth() + Design.SPACE_L * dp else 0f
                 painter.draw(canvas, ControllerButton.R1, width - Design.SPACE_L * dp - fw - painter.width(ControllerButton.R1), cy)
