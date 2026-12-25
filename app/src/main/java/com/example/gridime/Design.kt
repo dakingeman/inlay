@@ -234,6 +234,21 @@ object Design {
     const val MOTION_PRESS = 110L      // key squeeze and release
     const val PRESS_SQUEEZE = 0.92f    //   a pressed key shrinks to this, then springs back over MOTION_PRESS (no overshoot)
     const val PRESS_SQUEEZE_WRAP = 0.94f //   the gentler squeeze when the highlight wraps round to the other edge
+    // The keyboard's light (1.4): letters and colours light up, keys stay where they are. Nothing overshoots, a press ends it at once.
+    const val LIGHT_OPEN = 230L        // opening: letters and icons from faint to full
+    const val LIGHT_OPEN_HEAD = 30f    //   already this far into the curve (LIGHT_OPEN + this long) in the first frame
+    const val LIGHT_REOPEN = 400L      //   closed and opened again within this: no light
+    const val LIGHT_KEY = 100L         // the symbols page: one key's label lights up in this long
+    const val LIGHT_REACH = 100L       //   and the key furthest from ?123 starts this much later
+    const val LIGHT_KEY_FROM = 0.5f    //   from this strength
+    const val LIGHT_WAVE = 460L        // a new theme spreads from the highlighted key
+    const val LIGHT_WAVE_EDGE = 190f   //   with an edge this soft (design units)
+    val EASE_WAVE: Interpolator get() = PathInterpolator(0.3f, 0.1f, 0.25f, 1f)
+    // A chunky key (the themes with a lip) goes down onto its lip and stays there while it's held
+    const val KEY_DOWN_MIN = 45L       // down at least this long
+    const val KEY_UP = 220L            // coming back up, critically damped at KEY_UP_STIFFNESS: 99.8 % there by then
+    const val KEY_UP_STIFFNESS = 1500f
+    const val KEY_DOWN_SHADE = 0x1A    // 10 % darker down there
     const val MOTION_FADE = 140L       // hint chips appearing
     /** Landscape screens at least this wide put things side by side (small 4:3 handhelds are about 480). */
     const val WIDE_MIN_DP = 440

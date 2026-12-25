@@ -337,7 +337,12 @@ class GridKeyboardService : InputMethodService(), KeyGridView.Listener {
     override fun onWindowHidden() {
         super.onWindowHidden()
         resetHeldInputs()
+        gridView?.finishLight()
+        windowUp = false; hiddenAt = SystemClock.uptimeMillis()
     }
+    // The letters light up only when the keyboard really comes up: not for the next text box, nor when it blinks away and back
+    private var windowUp = false
+    private var hiddenAt = -Design.LIGHT_REOPEN
 
     // =====================================================================
     // USE THE FULL SCREEN HEIGHT (1.3, idea from Odin KB; FullHeight.kt): Android 13+'s empty band under the keyboard
@@ -351,6 +356,8 @@ class GridKeyboardService : InputMethodService(), KeyGridView.Listener {
     override fun onWindowShown() {
         super.onWindowShown()
         applyFullHeight()
+        if (!windowUp && SystemClock.uptimeMillis() - hiddenAt >= Design.LIGHT_REOPEN) gridView?.lightUp()
+        windowUp = true
     }
 
     private fun applyFullHeight() {
@@ -411,6 +418,7 @@ class GridKeyboardService : InputMethodService(), KeyGridView.Listener {
     private fun resetHeldInputs() {
         settleClipRemoval()
         gridView?.resetAccents()
+        gridView?.liftKeys()
         stopNav()
         deleteRepeater.stop()
         cursorRepeater.stop()
@@ -1007,6 +1015,9 @@ class GridKeyboardService : InputMethodService(), KeyGridView.Listener {
         if (grid == null || !isInputViewShown) return super.onKeyDown(rawCode, event)
         // Held buttons repeat on our own timers, so Android's repeats are ignored
         val first = event.repeatCount == 0
+        // Any press ends the keyboard's light at once. (The triggers may come a second time, as a signal, just after the
+        // page they opened began to light up: setHeldShift and toggleLayer end it for them.)
+        if (first && keyCode != KeyEvent.KEYCODE_BUTTON_L2 && keyCode != KeyEvent.KEYCODE_BUTTON_R2) grid.finishLight()
 
         // Accents open: any button except the D-pad, A and B types what's showing, then does its usual job
         if (first && grid.isAccentsOpen() && keyCode !in ACCENT_KEYS) grid.commitAccents()

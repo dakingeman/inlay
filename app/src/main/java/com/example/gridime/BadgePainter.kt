@@ -138,6 +138,10 @@ class BadgePainter(private val dp: Float) {
         return box.right
     }
 
+    /** How strongly badges and chips show: the keyboard's letters lighting up (null: full). */
+    var strength: android.graphics.ColorFilter? = null
+        set(v) { if (field !== v) { field = v; for (p in arrayOf(fill, ring, label, glyph, chipFill, chipEdge)) p.colorFilter = v } }
+
     /** Draws with the left edge at [left], vertically centred on [centerY]. Returns the right edge. */
     fun draw(canvas: Canvas, button: ControllerButton, left: Float, centerY: Float, presses: Int = 1, edged: Boolean = true): Float =
         drawShown(canvas, shownAs(button), left, centerY, presses, edged)

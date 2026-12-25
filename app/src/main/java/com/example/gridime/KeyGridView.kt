@@ -150,7 +150,7 @@ class KeyGridView(context: Context) : View(context) {
     }
 
     override fun onAttachedToWindow() { super.onAttachedToWindow(); JobHints.listen(mapChanged) }
-    override fun onDetachedFromWindow() { JobHints.unlisten(mapChanged); super.onDetachedFromWindow() }
+    override fun onDetachedFromWindow() { JobHints.unlisten(mapChanged); finishLight(); liftKeys(); super.onDetachedFromWindow() }
 
     /** The tool strip: word suggestions take the place of Cut / Copy / Paste while a word is being typed. */
     /** The microphone comes from the settings alone, so every keyboard drawn (the real one, Settings' preview, the tour)
@@ -247,6 +247,7 @@ class KeyGridView(context: Context) : View(context) {
             s.leanKeys != settings.leanKeys || s.twoStick != settings.twoStick
         val heightChanged = s.numberRow != settings.numberRow || s.split != settings.split
         resetAccents()
+        val oldLook = if (s.toneIndex != settings.toneIndex && !clear && !s.tone.clear && opening == 1f && isShown && width > 0 && lightMoves(s)) picture() else null
         settings = s
         val tone = s.tone
         clear = tone.clear
@@ -291,6 +292,7 @@ class KeyGridView(context: Context) : View(context) {
         if (layoutChanged || sizeChanged) preferredCentre = null
         focusReady = false
         eachFocus { settle() }           // the highlight was on a key Lean keys just took off: it moves to the nearest one
+        oldLook?.let { spreadFrom(it) }
         invalidate()
     }
 
@@ -402,6 +404,8 @@ class KeyGridView(context: Context) : View(context) {
         val ghost = RectF(); var ghostAlpha = 0f; var ghostAnim: ValueAnimator? = null
         var glide: ValueAnimator? = null
         var press = 1f; var pressAnim: ValueAnimator? = null
+        /** A chunky key: how far down it is (1: on its lip), and what holds it there. */
+        var down = 0f; var downBy: HeldBy? = null; var downAt = 0L; var upAnim: ValueAnimator? = null
     }
     private val leftFocus = Focus()
     private val rightFocus = Focus()
@@ -547,7 +551,7 @@ class KeyGridView(context: Context) : View(context) {
     fun releaseHalf(right: Boolean) = releaseA(by = if (right) HeldBy.RIGHT else HeldBy.LEFT)
 
     /** What a press on a key is held with. Only that one's release ends the hold (in two-stick the next key goes down before the last comes up). */
-    enum class HeldBy { TYPE, LEFT, RIGHT }
+    enum class HeldBy { TYPE, LEFT, RIGHT, TOUCH }
     private var heldBy = HeldBy.TYPE
     /** The highlight the held letter (or its open accents) belongs to. */
     private var heldFocus: Focus? = null
@@ -742,7 +746,7 @@ class KeyGridView(context: Context) : View(context) {
         val rows = allRows()
         val key = rows[selRow][selCol]
         if (holdsTool(key)) { startToolHold(key); return }       // the settings key waits: a tap opens Settings, a hold the keyboard picker
-        val typed = press(key)
+        val typed = press(key, by)
         if (typed == null || !settings.holdAccents || key.type != KeyType.CHAR) return
         // ".com" in web and email boxes: its endings, each in a cell two columns wide
         val wide = typed == ".com"
@@ -771,6 +775,7 @@ class KeyGridView(context: Context) : View(context) {
     /** A released. */
     /** A let go ([remote]: OK on a TV remote, where the accents stay open to choose with the arrows). */
     fun releaseA(remote: Boolean = false, by: HeldBy = HeldBy.TYPE) {
+        letUp(by)
         if (by != heldBy) return                  // the other hand has typed since: its hold goes on
         onDemoInput?.invoke("A", false)
         aHeld = false
@@ -1411,6 +1416,7 @@ class KeyGridView(context: Context) : View(context) {
         val f = at                         // each frame below belongs to this highlight, whichever is in use by then
         val to = targetRect()
         val from = RectF(focusRect)
+        if (from != to) lift(f)            // off a chunky key: it's up again at once
         focusAnim?.cancel()
 
         val now = SystemClock.uptimeMillis()
@@ -1471,9 +1477,10 @@ class KeyGridView(context: Context) : View(context) {
         }
     }
 
-    private fun pulse(from: Float = Design.PRESS_SQUEEZE) {
+    private fun pulse(from: Float = Design.PRESS_SQUEEZE, by: HeldBy? = null) {
         if (quiet) return
         val f = at
+        if (from == Design.PRESS_SQUEEZE && lipHeight > 0f && selRow > 0 && ValueAnimator.areAnimatorsEnabled()) return pushDown(f, by)
         f.pressAnim?.cancel()
         f.pressAnim = ValueAnimator.ofFloat(from, 1f).apply {
             duration = Design.MOTION_PRESS
@@ -1484,6 +1491,138 @@ class KeyGridView(context: Context) : View(context) {
             }
             start()
         }
+    }
+
+    // =====================================================================
+    // THE KEYBOARD'S LIGHT AND THE CHUNKY KEYS (1.4)
+    // Light moves, keys don't: letters light up as the keyboard opens and as the page changes, a new theme spreads over
+    // the old one. The only thing that moves is a chunky key, because it's pressed. Any press ends them in that frame.
+    // =====================================================================
+    private var opening = 1f; private var openAnim: ValueAnimator? = null
+    private var pageLight: PageLight? = null; private var pageAnim: ValueAnimator? = null
+    private var wave: Wave? = null; private var waveAnim: ValueAnimator? = null
+
+    /** A page's labels lighting up from ([x], [y]); the ones in [still] were there before and don't change. */
+    private class PageLight(val x: Float, val y: Float, val far: Float, val still: Set<RectF>) { var ms = 0f }
+    /** The theme before, as a picture, giving way from ([x], [y]). */
+    private class Wave(val old: android.graphics.Bitmap, val x: Float, val y: Float) {
+        var at = 0f
+        val paint = Paint(); val shader = android.graphics.BitmapShader(old, android.graphics.Shader.TileMode.CLAMP, android.graphics.Shader.TileMode.CLAMP)
+    }
+
+    private fun lightMoves(s: KeyboardSettings = settings) = !quiet && s.motion != HighlightMotion.INSTANT && ValueAnimator.areAnimatorsEnabled()
+    private fun play(ms: Long, ease: android.animation.TimeInterpolator?, frame: (Float) -> Unit) = ValueAnimator.ofFloat(0f, 1f).apply {
+        duration = ms; interpolator = ease
+        addUpdateListener { frame(it.animatedValue as Float); invalidate() }
+        start()
+    }
+    private fun farthest(x: Float, y: Float) = kotlin.math.hypot(max(x, width - x), max(y, height - y))
+
+    /** The keyboard's window opens: keys and highlight are there, letters and icons go from faint to full. */
+    fun lightUp() {
+        if (clear || !lightMoves()) return
+        openAnim?.cancel()
+        openAnim = play(Design.LIGHT_OPEN, null) {
+            val x = ((it * Design.LIGHT_OPEN + Design.LIGHT_OPEN_HEAD) / (Design.LIGHT_OPEN + Design.LIGHT_OPEN_HEAD)).coerceIn(0f, 1f)
+            opening = if (it >= 1f) 1f else x * x * x * (x * (6f * x - 15f) + 10f)
+        }
+    }
+
+    /** The keys of the page showing, by place: what [lightPage] compares the next one with. */
+    private fun pageKeys(): Map<RectF, Key>? = if (!lightMoves() || width == 0) null else HashMap<RectF, Key>().also { m ->
+        allRows().let { rows -> rows.forEachIndexed { r, row -> row.forEachIndexed { c, key -> m[keyRect(r, row, c)] = key } } } }
+    /** A new page: the labels that changed light up, from the ?123 key outwards (or your highlight, where Lean keys has hidden it). */
+    private fun lightPage(before: Map<RectF, Key>?) {
+        if (before == null) return
+        val from = RectF(targetRect()); val still = HashSet<RectF>()
+        allRows().let { rows -> rows.forEachIndexed { r, row -> row.forEachIndexed { c, key ->
+            val rect = keyRect(r, row, c)
+            if (r == 0 || before[rect] == key) still += rect
+            if (key.type == KeyType.LAYER) from.set(rect)
+        } } }
+        val light = PageLight(from.centerX(), from.centerY(), farthest(from.centerX(), from.centerY()), still)
+        pageLight = light
+        pageAnim = play(Design.LIGHT_KEY + Design.LIGHT_REACH, null) {
+            light.ms = it * (Design.LIGHT_KEY + Design.LIGHT_REACH); if (it >= 1f) pageLight = null
+        }
+    }
+
+    /** How strongly a key's label shows now. */
+    private fun labelLight(rect: RectF, focused: Boolean): Float {
+        val p = pageLight
+        if (p == null || focused || rect in p.still) return opening
+        val t = (p.ms - Design.LIGHT_REACH * kotlin.math.hypot(rect.centerX() - p.x, rect.centerY() - p.y) / p.far) / Design.LIGHT_KEY
+        return opening * lerp(Design.LIGHT_KEY_FROM, 1f, easeOut.getInterpolation(t.coerceIn(0f, 1f)))
+    }
+    /** Everything drawn on the keys from here on, at this strength: the paints' own, so no picture layer is needed. */
+    private fun inkAt(strength: Float) {
+        val step = (strength * LIGHT_STEPS).roundToInt()
+        val f = if (step >= LIGHT_STEPS) null else lightSteps[step] ?: android.graphics.PorterDuffColorFilter(
+            Contrast.withAlpha(Color.BLACK, 255 * step / LIGHT_STEPS), android.graphics.PorterDuff.Mode.DST_IN).also { lightSteps[step] = it }
+        if (f === badges.strength) return
+        textPaint.colorFilter = f; iconPaint.colorFilter = f; hintPaint.colorFilter = f; fillPaint.colorFilter = f; badges.strength = f
+    }
+    private val lightSteps = arrayOfNulls<android.graphics.ColorFilter>(LIGHT_STEPS)
+
+    /** The keyboard as it looks this moment. */
+    private fun picture() = android.graphics.Bitmap.createBitmap(width, height, android.graphics.Bitmap.Config.ARGB_8888).also { onDraw(Canvas(it)) }
+    private fun spreadFrom(old: android.graphics.Bitmap) {
+        waveAnim?.cancel()
+        val from = targetRect(); val w = Wave(old, from.centerX(), from.centerY())
+        wave = w
+        waveAnim = play(Design.LIGHT_WAVE, Design.EASE_WAVE) { w.at = it; if (it >= 1f) wave = null }
+    }
+    /** The old theme over the new one, cut away by a soft circle that grows from the highlighted key. One rectangle, no layer. */
+    private fun drawWave(canvas: Canvas) {
+        val w = wave ?: return
+        if (w.old.width != width || w.old.height != height) { wave = null; return }       // the keyboard changed size meanwhile
+        val edge = u(Design.LIGHT_WAVE_EDGE); val front = max(1f, w.at * (farthest(w.x, w.y) + edge)); val inner = max(0f, front - edge)
+        val at = FloatArray(WAVE_STOPS) { (inner + (front - inner) * it / (WAVE_STOPS - 1)) / front }
+        val mask = IntArray(WAVE_STOPS) { val t = ((at[it] * front - front + edge) / edge).coerceIn(0f, 1f); Contrast.withAlpha(Color.BLACK, (255 * t * t * (3 - 2 * t)).roundToInt()) }
+        w.paint.shader = android.graphics.ComposeShader(w.shader, android.graphics.RadialGradient(w.x, w.y, front, mask, at, android.graphics.Shader.TileMode.CLAMP), android.graphics.PorterDuff.Mode.DST_IN)
+        canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), w.paint)
+    }
+
+    /** A press: whatever is still lighting up is done, in this frame. Keys being held stay down. */
+    fun finishLight() {
+        if (quiet) return
+        for (a in arrayOf(openAnim, pageAnim, waveAnim)) if (a?.isStarted == true) a.end()
+        for (f in arrayOf(leftFocus, rightFocus)) if (f.downBy == null) lift(f)
+    }
+
+    /** For the checks: what is still lighting up, spreading or down. */
+    internal fun lightForCheck() = listOfNotNull("opening $opening".takeIf { opening < 1f }, "page".takeIf { pageLight != null }, "wave".takeIf { wave != null },
+        "left key down".takeIf { leftFocus.down > 0f }, "right key down".takeIf { rightFocus.down > 0f })
+    /** The theme's lip under its keys (0: flat keys). */
+    private val lipHeight get() = if ((look?.lip ?: 0) != 0) u(Design.RETRO_LIP_DP) else 0f
+    /** [f]'s key goes down onto its lip, and stays while [by] holds it (null: a tap). */
+    private fun pushDown(f: Focus, by: HeldBy?) {
+        if (by == null && f.downBy != null) return             // a repeat while it's held
+        f.upAnim?.cancel()
+        f.down = 1f; f.downBy = by; f.downAt = SystemClock.uptimeMillis()
+        if (by == null) comeUp(f)
+        invalidate()
+    }
+    private fun letUp(by: HeldBy) { for (f in arrayOf(leftFocus, rightFocus)) if (f.downBy == by) comeUp(f) }
+    private fun comeUp(f: Focus) {
+        f.downBy = null
+        val speed = kotlin.math.sqrt(Design.KEY_UP_STIFFNESS)
+        f.upAnim = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = Design.KEY_UP; interpolator = null
+            startDelay = max(0L, Design.KEY_DOWN_MIN - (SystemClock.uptimeMillis() - f.downAt))
+            addUpdateListener { val t = it.animatedValue as Float; val x = speed * t * Design.KEY_UP / 1000f
+                f.down = if (t >= 1f) 0f else (1f + x) * kotlin.math.exp(-x); invalidate() }
+            start()
+        }
+    }
+    private fun lift(f: Focus) { if (f.down == 0f) return; f.upAnim?.cancel(); f.down = 0f; f.downBy = null; invalidate() }
+    /** Every key up, whatever held it (the keyboard closes, or a controller goes). */
+    fun liftKeys() { lift(leftFocus); lift(rightFocus) }
+    /** How far down the key at ([r], [c]) is, in pixels. */
+    private fun downAt(r: Int, c: Int): Float {
+        if (leftFocus.down == 0f && rightFocus.down == 0f) return 0f
+        val f = if (at.row == r && at.col == c) at else if (halves) (if (at === leftFocus) rightFocus else leftFocus).takeIf { it.row == r && it.col == c } else null
+        return (f?.down ?: 0f) * lipHeight
     }
 
     private fun fadeCombo(show: Boolean) {
@@ -1543,6 +1682,7 @@ class KeyGridView(context: Context) : View(context) {
             moveFocusQuietly(dx, dy)
             return
         }
+        finishLight()
         demoMove(dx, dy)
         val a = accents
         if (a != null && a.open) {
@@ -1741,6 +1881,7 @@ class KeyGridView(context: Context) : View(context) {
     /** R2 held: capitals on the keys, and the RT combos fade in over the tool strip. */
     fun setHeldShift(on: Boolean) {
         if (heldShift == on) return
+        if (on) finishLight()
         onDemoInput?.invoke("RT", on)
         heldShift = on
         if (settings.comboHints) fadeCombo(on) else comboFade = 0f
@@ -1782,6 +1923,8 @@ class KeyGridView(context: Context) : View(context) {
         if (!fromKey) onDemoInput?.invoke("LT", null)
         val foci = if (twoStickOn) listOf(leftFocus, rightFocus) else listOf(at)
         val centres = foci.map { f -> on(f) { clampFocus(); centreOf(allRows()[selRow], selCol) } }
+        if (!fromKey) finishLight()                       // (the ?123 key's own press has, and it may be on its way down)
+        val before = pageKeys()
         layer = when (layer) {
             // Text boxes: letters <-> symbols. Number boxes go round all three:
             // number pad -> letters -> symbols -> number pad, so every character is reachable.
@@ -1797,6 +1940,7 @@ class KeyGridView(context: Context) : View(context) {
             if (twoStickOn) settle()
             animateFocus()
         } }
+        lightPage(before)
     }
 
     // Quick symbols (1.3, MaestroLiendre): hold LT, press A on a symbol, let go, and you're back on your letter, like
@@ -1812,6 +1956,7 @@ class KeyGridView(context: Context) : View(context) {
         val from = quickFrom ?: return
         quickFrom = null
         if (!used || layer == from.first || layer == Layer.CLIPS) return
+        finishLight(); val before = pageKeys()
         layer = from.first
         feedback?.off()
         from.second.forEach { (f, row, col) -> on(f) {
@@ -1820,6 +1965,7 @@ class KeyGridView(context: Context) : View(context) {
             preferredCentre = null
             animateFocus()
         } }
+        lightPage(before)
     }
     internal fun layerForCheck() = layer.name
 
@@ -1915,9 +2061,10 @@ class KeyGridView(context: Context) : View(context) {
     }
 
     /** Presses a key. Returns the text it typed (letters, symbols and digits), otherwise null. */
-    private fun press(key: Key): String? {
+    private fun press(key: Key, by: HeldBy? = null): String? {
         if (key.type == KeyType.GAP) return null
-        pulse()
+        finishLight()
+        pulse(by = by)
         when (key.type) {
             KeyType.CHAR, KeyType.DIGIT -> {
                 feedback?.key()
@@ -2246,8 +2393,9 @@ class KeyGridView(context: Context) : View(context) {
             row.forEachIndexed { c, key ->
                 val bg = backgroundFor(key) ?: return@forEachIndexed
                 fillPaint.color = if (r == 0) fade(bg, stripAlpha) else bg
-                val rect = keyRect(r, row, c)
-                drawKeyShape(canvas, rect, fillPaint.color, r == 0, stripAlpha, jewel = isJewel(key, bg))
+                val down = downAt(r, c)
+                val rect = keyRect(r, row, c).let { if (down > 0f) RectF(it).apply { top += down } else it }
+                drawKeyShape(canvas, rect, fillPaint.color, r == 0, stripAlpha, jewel = isJewel(key, bg), down = down)
                 // Key borders: on every key, but not on tool-strip buttons (they have no key shape), except the first word
                 if (colEdge != 0 && (key.type != KeyType.TOOL || key.best)) {
                     ringPaint.color = if (r == 0) fade(colEdge, stripAlpha) else colEdge
@@ -2297,7 +2445,9 @@ class KeyGridView(context: Context) : View(context) {
             row.forEachIndexed { c, key ->
                 // (the empty clipboard's note is never lit, so its words keep the colour that reads on the ground)
                 val focused = key.type != KeyType.EMPTY && drawn.any { it.row == r && it.col == c && !(highlightHidden && it === heldFocus) }
-                val rect = keyRect(r, row, c)
+                val place = keyRect(r, row, c); val down = downAt(r, c)
+                val rect = if (down > 0f) RectF(place).apply { offset(0f, down / 2f) } else place    // centred on what shows of the key
+                inkAt(labelLight(place, focused))
                 if (focused && style == HighlightStyle.LIFT) {
                     // Lift: the content moves out with the lifted key by exactly the same step, so badges stay
                     // inside it on every key width (scaling made the space bar's badge overshoot, 28 Oct 2026)
@@ -2309,6 +2459,7 @@ class KeyGridView(context: Context) : View(context) {
             }
             if (layerSaved >= 0) canvas.restoreToCount(layerSaved)
         }
+        inkAt(1f)
 
         // 3b. NEW: the accents, over a dimmed keyboard
         drawAccentLayer(canvas, rows)
@@ -2347,6 +2498,7 @@ class KeyGridView(context: Context) : View(context) {
         drawGuide(canvas, rows, badges = false)
         if (splitClip >= 0) { canvas.restoreToCount(splitClip); splitClip = -1 }
         drawGuide(canvas, rows, badges = true)
+        drawWave(canvas)
     }
 
     /**
@@ -2509,25 +2661,26 @@ class KeyGridView(context: Context) : View(context) {
      * One key's background. Plain themes: a rounded key. Retro looks add a soft shadow under it (white tiles), a
      * darker lip along its bottom (chunky old buttons) and a glossy top half.
      */
-    private fun drawKeyShape(canvas: Canvas, rect: RectF, colour: Int, strip: Boolean, stripAlpha: Float, jewel: Boolean = false) {
+    private fun drawKeyShape(canvas: Canvas, rect: RectF, colour: Int, strip: Boolean, stripAlpha: Float, jewel: Boolean = false, down: Float = 0f) {
         val l = look
         if (l == null || strip) { canvas.drawRoundRect(rect, corner, corner, fillPaint); return }
         if (l.shadow) {
             fillPaint.color = Design.RETRO_SHADOW
             canvas.drawRoundRect(rect.left, rect.top + u(2f), rect.right, rect.bottom + u(2f), corner, corner, fillPaint)
         }
+        val lip = u(Design.RETRO_LIP_DP) - down          // pushed down, that much less of it shows
         if (l.lip != 0) {
             fillPaint.color = Contrast.over(Contrast.withAlpha(Color.BLACK, Design.RETRO_LIP_SHADE), colour)
             canvas.drawRoundRect(rect, corner, corner, fillPaint)
             fillPaint.color = colour
-            canvas.drawRoundRect(rect.left, rect.top, rect.right, rect.bottom - u(Design.RETRO_LIP_DP), corner, corner, fillPaint)
+            canvas.drawRoundRect(rect.left, rect.top, rect.right, rect.bottom - lip, corner, corner, fillPaint)
         } else { fillPaint.color = colour; canvas.drawRoundRect(rect, corner, corner, fillPaint) }
         if (l.gloss != 0) {
             fillPaint.color = l.gloss
             val inset = u(2f); val bottom = rect.top + rect.height() * 0.48f
             canvas.drawRoundRect(rect.left + inset, rect.top + inset, rect.right - inset, bottom, corner - inset, corner - inset, fillPaint)
         }
-        val face = faceRect.apply { set(rect); if (l.lip != 0) bottom -= u(Design.RETRO_LIP_DP) }
+        val face = faceRect.apply { set(rect); if (l.lip != 0) bottom -= lip }
         if (jewel && l.flatJewel) {
             // Flat, but blended: the jewel's light as one soft glow from the middle, fading out well before the edge
             // (Emre, 5 Nov: the lighter block inside a rim looked like shapes stacked on each other)
@@ -2641,7 +2794,8 @@ class KeyGridView(context: Context) : View(context) {
         val grow = if (lifting) liftGrow(focusRect) else 0f
         val hw = focusRect.width() / 2f * pressScale + grow
         val hh = focusRect.height() / 2f * pressScale + grow
-        val pill = RectF(cx - hw, cy - hh, cx + hw, cy + hh)
+        val down = at.down * lipHeight
+        val pill = RectF(cx - hw, cy - hh + down, cx + hw, cy + hh)
         logRect(canvas, "pill", pill)
         val r = min(radius + grow, pill.height() / 2f)
 
@@ -2681,6 +2835,10 @@ class KeyGridView(context: Context) : View(context) {
                 canvas.drawRoundRect(cx - barW / 2, barY - barH, cx + barW / 2, barY, barH, barH, fillPaint)
             }
             else -> Unit
+        }
+        if (down > 0f) {                                 // down in its well there's a little less light
+            fillPaint.color = Contrast.withAlpha(Color.BLACK, (Design.KEY_DOWN_SHADE * at.down).roundToInt())
+            canvas.drawRoundRect(pill, r, r, fillPaint)
         }
         // See-through: the app behind can be any colour, even white. A dark hairline on the highlight's own
         // edge (a two-tone edge) keeps it standing out on light and dark alike (ClearThemeTest)
@@ -3321,6 +3479,7 @@ class KeyGridView(context: Context) : View(context) {
     }
 
     override fun onTouchEvent(e: MotionEvent): Boolean {
+        if (e.actionMasked == MotionEvent.ACTION_UP || e.actionMasked == MotionEvent.ACTION_CANCEL) letUp(HeldBy.TOUCH)
         if (e.actionMasked == MotionEvent.ACTION_UP) { stopTouchRepeat(); endToolHold(); return true }
         if (e.actionMasked == MotionEvent.ACTION_CANCEL) { stopTouchRepeat(); removeCallbacks(toolHold); heldTool = null; return true }
         if (e.actionMasked != MotionEvent.ACTION_DOWN) return true
@@ -3347,7 +3506,7 @@ class KeyGridView(context: Context) : View(context) {
                     goTo(r, c)
                     animateFocus(snap = true)
                     if (holdsTool(rows[r][c])) { startToolHold(rows[r][c]); return true }
-                    press(rows[r][c])
+                    press(rows[r][c], HeldBy.TOUCH)
                     if (rows[r][c].type == KeyType.DELETE) startTouchRepeat(rows[r][c])
                     return true
                 }
@@ -3393,6 +3552,10 @@ private const val TOUCH_REPEAT_FAST_AFTER = 12
 
 /** Split: the longest language name the space bar shows in full; longer ones show their code (SV · FI, PT, UK). */
 private const val SPLIT_NAME_MAX = 8
+
+// The light: how many strengths a label has on its way up (each kept once made), and the points the wave's soft edge is drawn through
+private const val LIGHT_STEPS = 64
+private const val WAVE_STOPS = 7
 
 /** The tour's guide badge, against the keys' own corner badges. */
 private const val GUIDE_BADGE = 2.3f
