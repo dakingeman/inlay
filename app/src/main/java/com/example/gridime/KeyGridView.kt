@@ -331,18 +331,19 @@ class KeyGridView(context: Context) : View(context) {
     }
 
     private var lastFontWeight = 400
-    private val weightedFonts = HashMap<Pair<Typeface, Int>, Typeface>()
+    private val weightedFonts = HashMap<Typeface, android.util.SparseArray<Typeface>>()
     private val fontMaker = Paint()
 
     /** The font at this weight, built the first time it's needed and then reused. */
-    private fun weighted(base: Typeface, weight: Int): Typeface =
-        weightedFonts.getOrPut(base to weight) {
-            fontMaker.fontVariationSettings = null
-            fontMaker.typeface = base
-            fontMaker.fontVariationSettings = "'wght' $weight"
-            val derived = fontMaker.typeface
-            if (derived != null && derived !== base) derived else buildWeighted(base, weight) ?: base
-        }
+    private fun weighted(base: Typeface, weight: Int): Typeface {
+        val made = weightedFonts.getOrPut(base) { android.util.SparseArray() }
+        made.get(weight)?.let { return it }
+        fontMaker.fontVariationSettings = null
+        fontMaker.typeface = base
+        fontMaker.fontVariationSettings = "'wght' $weight"
+        val derived = fontMaker.typeface
+        return (if (derived != null && derived !== base) derived else buildWeighted(base, weight) ?: base).also { made.put(weight, it) }
+    }
 
     /** Backup route for Android versions where a Paint keeps the weight to itself. */
     private fun buildWeighted(base: Typeface, weight: Int): Typeface? = runCatching {
@@ -529,7 +530,31 @@ class KeyGridView(context: Context) : View(context) {
     internal fun halfRectForCheck(right: Boolean) = RectF((if (right) rightFocus else leftFocus).rect)
     internal fun activeIsRightForCheck() = at === rightFocus
 
+    /**
+     * The rows on screen now. Everything that draws, moves or presses asks for them, many times in one redraw, so they're
+     * worked out once and kept until one of the things they're made from is another one ([rowsFrom]).
+     */
     private fun allRows(): List<List<Key>> {
+        val now = rowsNow
+        now[0] = settings; now[1] = layer; now[2] = letterRows; now[3] = symbolRows; now[4] = clips; now[5] = leanRows
+        now[6] = splitOn; now[7] = if (showWords) words else null; now[8] = field
+        var same = keptRows.isNotEmpty()
+        for (i in now.indices) if (now[i] !== rowsFrom[i]) { rowsFrom[i] = now[i]; same = false }
+        if (!same) keptRows = makeRows()
+        return keptRows
+    }
+    /** Checks: what's kept is what working it out again gives. Null when it is, else what's out of date. */
+    internal fun keptIsStaleForCheck(): String? {
+        val rows = allRows()
+        if (rows != makeRows()) return "rows"
+        rows.forEachIndexed { r, row -> row.indices.forEach { c -> if (keyRect(r, row, c) != makeKeyRect(r, row, c)) return "the place of key $r, $c" } }
+        return null
+    }
+    private val rowsNow = arrayOfNulls<Any>(9)
+    private val rowsFrom = arrayOfNulls<Any>(9)
+    private var keptRows: List<List<Key>> = emptyList()
+
+    private fun makeRows(): List<List<Key>> {
         val body = (if (hasNumberRow) listOf(Layouts.numberRow()) else emptyList()) + when (layer) {
             Layer.LETTERS -> letterRows
             Layer.SYMBOLS -> symbolRows
@@ -2014,7 +2039,23 @@ class KeyGridView(context: Context) : View(context) {
         return RectF(contentLeft() - pad, contentTop - pad, contentLeft() + contentWidth() + pad, bodyTop + bodyHeight + pad)
     }
 
+    /** Where a key is. Kept until the rows, the size or the place change; the answer is shared, so never change it (copy it first). */
     private fun keyRect(r: Int, row: List<Key>, col: Int): RectF {
+        val rows = allRows()
+        if (rows.getOrNull(r) !== row) return makeKeyRect(r, row, col)
+        if (rectsOf !== rows || rectsWidth != width || rectsScale != scale || rectsTv != tv) {
+            keptRects = rows.mapIndexed { i, keys -> keys.indices.map { makeKeyRect(i, keys, it) } }
+            rectsOf = rows; rectsWidth = width; rectsScale = scale; rectsTv = tv
+        }
+        return keptRects[r][col]
+    }
+    private var keptRects: List<List<RectF>> = emptyList()
+    private var rectsOf: List<List<Key>>? = null
+    private var rectsWidth = 0
+    private var rectsScale = 0f
+    private var rectsTv = false
+
+    private fun makeKeyRect(r: Int, row: List<Key>, col: Int): RectF {
         val unit = if (splitOn) splitUnit else contentWidth() / Layouts.UNITS
         val origin = if (splitOn) splitKeysLeft(right = false) else contentLeft()
         val x = origin + keyLeftUnits(row, col) * unit
@@ -2861,8 +2902,7 @@ class KeyGridView(context: Context) : View(context) {
     /** Whether every tool's word fits beside its icon in this row (then [toolStyle] 2 shows them). */
     private fun toolWordsFit(sizeDp: Float): Boolean {
         val row = allRows().firstOrNull() ?: return false
-        val state = "${row.size}|$width|$scale|${settings.font}|${settings.showHints}|$sizeDp"
-        toolWordsFitCache?.let { (k, f) -> if (k == state) return f }
+        if (toolWordsFor.same(row, width, scale, sizeDp)) return toolWordsFor.answer > 0f
         val paint = Paint(textPaint).apply { textSize = u(sizeDp) }; applyFont(paint, 500)
         val s = paint.textSize * ICON_TO_TEXT; val gap = u(Design.BADGE_TEXT_GAP + 3f)
         val fits = row.withIndex().all { (c, key) ->
@@ -2870,10 +2910,17 @@ class KeyGridView(context: Context) : View(context) {
             val badgeRoom = key.hint?.takeIf { settings.showHints }?.let { badges.width(it) + badgeInset + u(Design.BADGE_TEXT_GAP) } ?: 0f
             2 * s + gap + paint.measureText(key.label) <= keyRect(0, row, c).width() - 2 * u(5f) - badgeRoom
         }
-        toolWordsFitCache = state to fits
+        toolWordsFor.keep(row, width, scale, sizeDp, if (fits) 1f else 0f)
         return fits
     }
-    private var toolWordsFitCache: Pair<String, Boolean>? = null
+    private val toolWordsFor = Fit()
+
+    /** A size worked out for a row at a width and a scale, kept until one of those is another one. The row stands for the settings and the page too: they make new rows. */
+    private class Fit {
+        var answer = 0f; private var row: Any? = null; private var width = 0; private var scale = 0f; private var size = 0f
+        fun same(r: Any, w: Int, s: Float, z: Float) = row === r && width == w && scale == s && size == z
+        fun keep(r: Any, w: Int, s: Float, z: Float, a: Float) { row = r; width = w; scale = s; size = z; answer = a }
+    }
 
     /** The top row's tools as words (0, as always), icons (1) or icons and words (2). */
     var toolStyle = 0
@@ -2929,8 +2976,7 @@ class KeyGridView(context: Context) : View(context) {
      */
     private fun toolFit(): Float {
         val row = allRows().firstOrNull() ?: return 1f
-        val state = "${row.size}|${width}|$scale|${settings.font}|${settings.showHints}|$selecting"
-        toolFitCache?.let { (k, f) -> if (k == state) return f }
+        if (toolFor.same(row, width, scale, 0f)) return toolFor.answer
         val paint = Paint(textPaint).apply { textSize = u(Design.TYPE_KEY_LABEL) }
         applyFont(paint, 500)
         var f = 1f
@@ -2943,10 +2989,10 @@ class KeyGridView(context: Context) : View(context) {
             if (w > room && w > 0f) f = min(f, room / w)
         }
         f = max(f, TOOL_MIN_FIT)
-        toolFitCache = state to f
+        toolFor.keep(row, width, scale, 0f, f)
         return f
     }
-    private var toolFitCache: Pair<String, Float>? = null
+    private val toolFor = Fit()
 
     private fun drawClip(canvas: Canvas, key: Key, rect: RectF, ink: Int) {
         val pad = u(10f)
@@ -3026,8 +3072,8 @@ class KeyGridView(context: Context) : View(context) {
      */
     private fun letterFit(sizeDp: Float, keyW: Float): Float {
         if (keyW <= 0f) return 1f
-        val state = "$sizeDp|${keyW.toInt()}|$layer|$shiftState|$heldShift|${settings.language}|${settings.font}|${settings.letterWeight}|$scale"
-        letterFitCache?.let { (k, f) -> if (k == state) return f }
+        val kept = if (capitals) capitalsFor else lettersFor
+        if (kept.same(allRows(), keyW.toInt(), scale, sizeDp)) return kept.answer
         val paint = Paint(textPaint).apply { textSize = u(sizeDp); style = Paint.Style.FILL }
         applyFont(paint, 400 + settings.letterWeight * 25)
         val stroke = if (customFont == null) settings.letterWeight * 0.1f * dp * scale else 0f
@@ -3037,10 +3083,11 @@ class KeyGridView(context: Context) : View(context) {
         } ?: 0f
         val room = keyW - 2 * u(LETTER_SIDE_DP)
         val f = if (widest > room && widest > 0f) room / widest else 1f
-        letterFitCache = state to f
+        kept.keep(allRows(), keyW.toInt(), scale, sizeDp, f)
         return f
     }
-    private var letterFitCache: Pair<String, Float>? = null
+    private val lettersFor = Fit()
+    private val capitalsFor = Fit()
 
     /**
      * Hyperlegible has no Cyrillic letters (and no ₺ ₽ ₴). For those, switch to Inter,
