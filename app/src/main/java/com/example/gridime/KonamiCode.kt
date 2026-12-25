@@ -38,12 +38,15 @@ class KonamiCode(private val context: Context, private val onFound: () -> Unit) 
             key == CODE[0] && !mashing -> 1
             else -> 0
         }
+        onStep(step)
         if (step == 0) return
         try { feel(step) } catch (e: Throwable) { android.util.Log.e(TAG, "buzz failed", e); onProblem("buzz: $e") }
         try { play(step) } catch (e: Throwable) { android.util.Log.e(TAG, "sound failed", e); onProblem("sound: $e") }
         if (step == CODE.size) { step = 0; onFound() }
     }
 
+    /** How many are right so far, told after every press (0: a slip). */
+    var onStep: (Int) -> Unit = {}
     fun release(key: String) { down -= key }
     /** Test builds show what went wrong (a buzz or sound the device refused), instead of failing silently. */
     var onProblem: (String) -> Unit = {}

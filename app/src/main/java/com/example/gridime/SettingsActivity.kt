@@ -71,8 +71,9 @@ class SettingsActivity : Activity() {
     private var keyboardWasUp = false
     // The Konami Code's reward (on the device's screen, or lifted out of it)
     private lateinit var secretScreen: SecretScreen
+    private lateinit var followLights: FollowLights
     private val lookIndex get() = pages.indexOfFirst { it.title == "Look" }
-    private val konami by lazy { KonamiCode(this) { secretFound() }.also { k -> k.buzz = { settings.vibration }
+    private val konami by lazy { KonamiCode(this) { secretFound() }.also { k -> k.buzz = { settings.vibration }; k.onStep = followLights::follow
         k.loudness = {
             val am = getSystemService(android.media.AudioManager::class.java)
             val silent = am != null && am.ringerMode != android.media.AudioManager.RINGER_MODE_NORMAL
@@ -726,6 +727,8 @@ class SettingsActivity : Activity() {
                 addView(fullColumn, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
             }
             addView(fullOverlay, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+            followLights = FollowLights(context).apply { importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO; place = ::lightsPlace }
+            addView(followLights, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
             secretScreen = SecretScreen(context).apply { visibility = View.INVISIBLE; importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO }
             addView(secretScreen, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         }
@@ -1772,8 +1775,7 @@ class SettingsActivity : Activity() {
             GuideRow(this, "${Job.TYPE.label} · the highlighted key", t(Job.TYPE)),
             GuideRow(this, "${Job.DELETE.label} · hold to speed up", t(Job.DELETE)),
             GuideRow(this, Job.SPACE.label, t(Job.SPACE)),
-            GuideRow(this, "${Job.SHIFT.label} · tap twice for caps lock", t(Job.SHIFT)),
-            GuideRow(this, "More symbols · on the symbols page", t(Job.SHIFT)),
+            GuideRow(this, "${Job.SHIFT.label} · tap twice for caps lock. On the symbols, more symbols", t(Job.SHIFT)),
             GuideRow(this, "${Job.ENTER.label} · Search · Go", t(Job.ENTER)),
             GuideRow(this, "${Job.CLOSE.label} · the keyboard, select mode or the clipboard", t(Job.CLOSE))
         )
@@ -2053,6 +2055,7 @@ class SettingsActivity : Activity() {
             it.visibility = View.VISIBLE
         }
         guidePicture.held = emptySet(); guidePicture.holding = emptySet(); guidePicture.stickSway = emptyMap(); guidePicture.stickPush = emptyMap()
+        followLights.accent = settings.activeAccent; followLights.clear()
         konami.reset(); konami.prepare()
         konami.strength = settings.labBuzzStrength; konami.style = settings.labBuzzStyle
         // The preview keyboard would cover the picture: it steps aside for the test and comes back after
@@ -2071,7 +2074,7 @@ class SettingsActivity : Activity() {
         liveCaption.visibility = View.GONE; fullCaption.visibility = View.GONE
         pictureCaption.visibility = View.VISIBLE; refreshPictureCaption()
         guidePicture.held = emptySet(); guidePicture.holding = emptySet(); guidePicture.stickSway = emptyMap(); guidePicture.stickPush = emptyMap()
-        konami.reset()
+        konami.reset(); followLights.clear()
         mirrorPicture()
         val bringBack = keyboardWasUp; keyboardWasUp = false
         // The picture lands first, then the keyboard slides back up: one movement at a time
@@ -2079,6 +2082,20 @@ class SettingsActivity : Activity() {
         else hideFullTest { if (bringBack && !settings.showPreview) togglePreview() }
         scroll.removeCallbacks(stopTest)
         refreshControlBar()
+    }
+
+    /** Where the lights that follow the code go: the middle of the pictured screen, or just under the words for a picture without one. */
+    private fun lightsPlace(): android.graphics.RectF? {
+        val d = IntArray(2); dock.getLocationInWindow(d); val l = IntArray(2)
+        val picture = if (fullShown) fullPicture else guidePicture
+        picture.screenInView()?.let { s -> picture.getLocationInWindow(l); return s.apply { offset((l[0] - d[0]).toFloat(), (l[1] - d[1]).toFloat()) } }
+        val words = if (fullShown) fullCaption else liveCaption
+        words.getLocationInWindow(l)
+        // the words' own bottom, not their slot's (that one keeps room for the longest words)
+        val bottom = l[1] - d[1] + (0 until words.childCount).maxOf { words.getChildAt(it).bottom }
+        val left = (l[0] - d[0]).toFloat(); val half = Design.LIGHTS_DP * resources.displayMetrics.density
+        val y = minOf(bottom + px(Design.SPACE_M) + half, dock.height - half - px(Design.SPACE_XS))
+        return android.graphics.RectF(left, y - half, left + words.width, y + half)
     }
 
     /** The full-screen picture shows exactly what the small one shows. */
@@ -2280,6 +2297,7 @@ class SettingsActivity : Activity() {
     }
     private var revealing = false
     private fun reveal(screen: android.graphics.RectF?, picture: DevicePictureView, inDock: (View, android.graphics.RectF) -> android.graphics.RectF) {
+        followLights.leave()
         try {
             if (screen != null) secretScreen.showOn(inDock(fullPicture, screen))
             else secretScreen.liftOut(picture.drawnRect()?.let { inDock(picture, it) })

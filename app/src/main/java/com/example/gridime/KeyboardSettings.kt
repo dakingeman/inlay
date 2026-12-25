@@ -189,11 +189,11 @@ object Palette {
             edge = Color.parseColor("#26FFFFFF"), clear = true),
         // 1.4: two line-drawn themes with their own highlight, the first ones outside the Retro collection to have one
         Tone("Blueprint", Color.parseColor("#0A1A30"), Color.parseColor("#0D2140"), Color.parseColor("#142D54"), edge = Color.parseColor("#4E78AE"),
-            ownHighlight = Color.parseColor("#F2F6FF"), ownStyle = HighlightStyle.SOLID,
-            look = RetroLook(RetroLook.Pattern.GRID, Color.parseColor("#11284C"), shape = KeyShape.SHARP)),
+            ownHighlight = Design.BLUEPRINT_HIGHLIGHT, ownStyle = HighlightStyle.SOLID,
+            look = RetroLook(RetroLook.Pattern.GRID, Design.BLUEPRINT_GRID, shape = KeyShape.SHARP)),
         Tone("Terminal", Color.parseColor("#0A0703"), Color.parseColor("#120D05"), Color.parseColor("#1C1407"), edge = Color.parseColor("#7A5418"),
-            ownHighlight = Color.parseColor("#FFB43A"), ownStyle = HighlightStyle.SOLID,
-            look = RetroLook(RetroLook.Pattern.NONE, 0, shape = KeyShape.SHARP, inks = KeyType.values().associateWith { Color.parseColor("#FFB43A") }))
+            ownHighlight = Design.TERMINAL_AMBER, ownStyle = HighlightStyle.SOLID,
+            look = RetroLook(RetroLook.Pattern.NONE, 0, shape = KeyShape.SHARP, inks = KeyType.values().associateWith { Design.TERMINAL_AMBER }))
     )
 
     /** Where Wallpaper sits: after all the others. */

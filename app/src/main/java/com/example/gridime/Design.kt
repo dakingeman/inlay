@@ -87,6 +87,9 @@ object Design {
     const val SECRET_DIM_ALPHA = 158                           // the page behind a lifted-out screen
     const val SECRET_SCANLINE_ALPHA = 48
     /** The retro themes' lips: the darker edge under each chunky key (the reward's pixel versions use them too). */
+    val BLUEPRINT_HIGHLIGHT: Int = Color.parseColor("#F2F6FF")     // white pencil
+    val BLUEPRINT_GRID: Int = Color.parseColor("#11284C")          // the drawing paper's lines
+    val TERMINAL_AMBER: Int = Color.parseColor("#FFB43A")          // letters and highlight
     val RETRO_BRICK_LIP: Int = Color.parseColor("#A2A2A0")
     val RETRO_INDIGO_LIP: Int = Color.parseColor("#3A3468")
     val RETRO_JEWEL_LIP: Int = Color.parseColor("#070807")
@@ -249,6 +252,13 @@ object Design {
     const val KEY_UP = 220L            // coming back up, critically damped at KEY_UP_STIFFNESS: 99.8 % there by then
     const val KEY_UP_STIFFNESS = 1500f
     const val KEY_DOWN_SHADE = 0x1A    // 10 % darker down there
+    // Try your buttons: ten small lights that follow the hidden code (FollowLights)
+    const val LIGHTS_IN = 420L; const val LIGHTS_OUT = 300L; const val LIGHTS_ONE = 200L   // all of them coming and going, one of them changing
+    const val LIGHTS_DRAIN = 28L       // a slip: they go out right to left, this far apart
+    const val LIGHTS_LINGER = 1600L    //   and stay faint this long before they fade
+    const val LIGHTS_DP = 4.2f         // half a light, or less so that all ten (41 of these) keep to LIGHTS_WIDTH of the screen
+    const val LIGHTS_WIDTH = 0.74f
+    const val LIGHTS_REST = 0.24f      // an unlit one, against a lit one
     const val MOTION_FADE = 140L       // hint chips appearing
     /** Landscape screens at least this wide put things side by side (small 4:3 handhelds are about 480). */
     const val WIDE_MIN_DP = 440
