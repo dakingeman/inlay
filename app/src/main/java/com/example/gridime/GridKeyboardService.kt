@@ -135,6 +135,8 @@ class GridKeyboardService : InputMethodService(), KeyGridView.Listener {
     private var ltHeld = false                 // LT down: a key typed meanwhile makes it a quick symbol
     private var ltUsed = false
     private var r2LastRelease = 0L
+    private var r2Since = 0L
+    private var r2Page: String? = null         // the page Shift went down on
 
     private var lastSpaceTime = 0L
     private var lastField: FieldKind? = null
@@ -1193,6 +1195,8 @@ class GridKeyboardService : InputMethodService(), KeyGridView.Listener {
         if (SystemClock.uptimeMillis() - r2LastRelease < TRIGGER_DEDUPE_MS) return
         gridView?.commitAccents()
         r2Held = true
+        r2Since = SystemClock.uptimeMillis()
+        r2Page = gridView?.page
         r2UsedAsModifier = false
         gridView?.setHeldShift(true)
     }
@@ -1201,9 +1205,13 @@ class GridKeyboardService : InputMethodService(), KeyGridView.Listener {
     private fun r2Up() {
         if (!r2Held) return
         r2Held = false
+        val held = SystemClock.uptimeMillis() - r2Since
         r2LastRelease = SystemClock.uptimeMillis()
         gridView?.setHeldShift(false)
-        if (!r2UsedAsModifier) gridView?.cycleShift()
+        // Only on the page it began on: with LT pressed in between, it would leave a surprise on the other one.
+        // On the symbols a longer hold was a look at the other line, not a swap.
+        if (r2UsedAsModifier || gridView?.page != r2Page || (gridView?.onSymbols == true && held > SWAP_TAP_MS)) return
+        gridView?.cycleShift()
     }
 
     /** L3: normal -> large -> largest -> normal. */
@@ -1491,6 +1499,8 @@ class GridKeyboardService : InputMethodService(), KeyGridView.Listener {
         const val TRIGGER_PRESS = 0.45f
         const val TRIGGER_RELEASE = 0.3f
         const val TRIGGER_DEDUPE_MS = 80L
+        /** Shift on the symbols page: let go sooner than this it swaps the line, later it was only a look. */
+        const val SWAP_TAP_MS = 400L
         const val DOUBLE_PRESS_MS = 350L
         const val PREVIEW_CHARS = 60
         const val SIZE_COUNT = 3          // Normal, Large, Largest

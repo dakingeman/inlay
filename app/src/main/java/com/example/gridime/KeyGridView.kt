@@ -175,7 +175,13 @@ class KeyGridView(context: Context) : View(context) {
     private var columnsMode = 0
     private var columnsFit = false
     private var letterRows = Layouts.letterRows(KeyLayout.GRID)
-    private var symbolRows = Layouts.symbolRows(KeyLayout.GRID)
+    // The symbols page, with the numbers on its first line or with the symbols that have no other place
+    private var numbersPage = Layouts.symbolRows(KeyLayout.GRID)
+    private var extrasPage = numbersPage
+    /** A tap on Shift's button (or its key there) swapped the line; leaving the page puts the numbers back. */
+    private var more = false
+    /** Holding Shift shows the other line for as long as it's held, like capitals on the letters. The number row shows both already. */
+    private val symbolRows: List<List<Key>> get() = if (!settings.numberRow && more != heldShift) extrasPage else numbersPage
     // Lean keys: how many rows of full keys this box's pages have (3 when every page folds, else 4; null: not lean).
     // Every page of the box keeps it, so the keyboard never jumps; a key is never shorter than a normal one.
     private var leanRows: Int? = null
@@ -216,16 +222,17 @@ class KeyGridView(context: Context) : View(context) {
         val before = leanRows
         val kind = if (settings.smartKeys) field else FieldKind.TEXT
         val letters = Layouts.letterRows(settings.layout, settings.language, kind)
-        val symbols = Layouts.symbolRows(settings.layout, settings.language, settings.numberRow)
         val hidden = leanHidden()
+        val (symbols, extras) = listOf(false, true).map { Layouts.symbolRows(settings.layout, settings.language, settings.numberRow, more = it, swapKey = KeyType.SHIFT !in hidden) }
         if (hidden.isEmpty()) {
-            letterRows = letters; symbolRows = symbols; leanRows = null
+            letterRows = letters; numbersPage = symbols; extrasPage = extras; leanRows = null
         } else {
             val column = Layouts.UNITS / settings.language.columns
             leanEndingMin = endingMinUnits()
             val three = !numeric && Layouts.lean(letters, hidden, column).folded && Layouts.lean(symbols, hidden, symbols = true).folded
             Layouts.lean(letters, hidden, column, fold = three, endingMin = leanEndingMin).let { letterRows = it.rows }
-            Layouts.lean(symbols, hidden, fold = three, symbols = true).let { symbolRows = it.rows }
+            numbersPage = Layouts.lean(symbols, hidden, fold = three, symbols = true).rows
+            extrasPage = Layouts.lean(extras, hidden, fold = three, symbols = true).rows
             leanRows = if (three) 3 else 4
         }
         return before != leanRows
@@ -376,6 +383,9 @@ class KeyGridView(context: Context) : View(context) {
     // STATE
     // =====================================================================
     private var layer = Layer.LETTERS
+        set(v) { if (v != field) more = false; field = v }
+    /** The page showing: a tap on Shift only counts on the page it began on. */
+    internal val page: String get() = layer.name
     private var layerBeforeClips = Layer.LETTERS
     private var shiftState = ShiftState.OFF
     /** The tour: whether the next letter comes out as a capital. */
@@ -1500,7 +1510,7 @@ class KeyGridView(context: Context) : View(context) {
     fun <T> dryRun(block: () -> T): T {
         if (quiet) return block()          // already inside one: carry on from where it is
         val row = selRow; val col = selCol; val centre = preferredCentre
-        val was = Triple(layer, layerBeforeClips, shiftState)
+        val was = Triple(layer, layerBeforeClips, shiftState); val wasMore = more
         val sel = selecting to selectedCount
         val (fb, ls, demoIn) = Triple(feedback, listener, onDemoInput)
         // Presses are walked through too (a ?123 press changes where the next key is), silently
@@ -1508,7 +1518,7 @@ class KeyGridView(context: Context) : View(context) {
         quiet = true
         try { return block() } finally {
             selRow = row; selCol = col; preferredCentre = centre
-            layer = was.first; layerBeforeClips = was.second; shiftState = was.third
+            layer = was.first; layerBeforeClips = was.second; shiftState = was.third; more = wasMore
             selecting = sel.first; selectedCount = sel.second
             feedback = fb; listener = ls; onDemoInput = demoIn
             quiet = false
@@ -1705,6 +1715,11 @@ class KeyGridView(context: Context) : View(context) {
     /** RT, or the Shift key itself ([fromKey]: that's the key being pressed, not RT). */
     fun cycleShift(fromKey: Boolean = false) {
         if (!fromKey) onDemoInput?.invoke("RT", null)
+        if (layer == Layer.SYMBOLS && !settings.numberRow) {
+            more = !more
+            if (more) feedback?.on() else feedback?.off()
+            invalidate()
+        }
         if (layer != Layer.LETTERS) return
         shiftState = when (shiftState) {
             ShiftState.OFF -> ShiftState.ONCE.also { feedback?.on() }
@@ -2564,7 +2579,7 @@ class KeyGridView(context: Context) : View(context) {
             key.tool == Tool.HISTORY && layer == Layer.CLIPS -> colAccentSoft
             else -> null
         }
-        KeyType.SHIFT -> when (shiftLook) {
+        KeyType.SHIFT -> if (key.label.isNotEmpty()) specials[KeyType.LAYER] ?: colSpecialKey else when (shiftLook) {
             ShiftState.OFF -> specials[KeyType.SHIFT] ?: colSpecialKey
             ShiftState.ONCE -> colAccentSoft
             ShiftState.LOCK -> colAccent
@@ -2788,7 +2803,7 @@ class KeyGridView(context: Context) : View(context) {
                     if (nameAlpha < 1f) { line(1f - nameAlpha); postInvalidateOnAnimation() }
                 } else line(1f)
             }
-            KeyType.SHIFT -> drawShift(canvas, iconCx, iconCy, iconS, focused, bg, ink)
+            KeyType.SHIFT -> if (key.label.isNotEmpty()) drawLabel(canvas, key.label, cx, cy, ink, Design.TYPE_KEY_LABEL, 600) else drawShift(canvas, iconCx, iconCy, iconS, focused, bg, ink)
             KeyType.DELETE -> if (undoOnDelete) drawUndo(canvas, iconCx, iconCy, iconS, ink) else drawBackspace(canvas, iconCx, iconCy, iconS, ink)
             KeyType.ENTER -> drawEnter(canvas, iconCx, iconCy, iconS, ink)
             KeyType.TOOL -> drawTool(canvas, key, rect, s, focused, bg, ink, soft)

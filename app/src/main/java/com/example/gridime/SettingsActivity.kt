@@ -1772,6 +1772,7 @@ class SettingsActivity : Activity() {
             GuideRow(this, "${Job.DELETE.label} · hold to speed up", t(Job.DELETE)),
             GuideRow(this, Job.SPACE.label, t(Job.SPACE)),
             GuideRow(this, "${Job.SHIFT.label} · tap twice for caps lock", t(Job.SHIFT)),
+            GuideRow(this, "More symbols · on the symbols page", t(Job.SHIFT)),
             GuideRow(this, "${Job.ENTER.label} · Search · Go", t(Job.ENTER)),
             GuideRow(this, "${Job.CLOSE.label} · the keyboard, select mode or the clipboard", t(Job.CLOSE))
         )

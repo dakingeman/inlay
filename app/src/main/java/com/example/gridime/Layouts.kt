@@ -220,16 +220,30 @@ object Layouts {
     /** The optional number row: a slim bar of 1 to 0 above the letters (and the symbols). */
     fun numberRow(): List<Key> = "1234567890".map { Key(KeyType.DIGIT, it.toString()) }
 
-    /** With the number row on, the numbers are already on top, so the symbols page brings extra symbols instead. */
-    fun symbolRows(layout: KeyLayout, language: Language = Language.ENGLISH, numberRow: Boolean = false): List<List<Key>> {
+    /**
+     * With the number row on, the numbers are already on top, so the symbols page brings extra symbols instead.
+     * [more]: the page as Shift swaps it, with the extra symbols where the numbers were. [swapKey]: with a key for it
+     * (not when a button does it and Lean keys leaves its key off, nor with the number row, which shows both already).
+     */
+    fun symbolRows(layout: KeyLayout, language: Language = Language.ENGLISH, numberRow: Boolean = false, more: Boolean = false, swapKey: Boolean = false): List<List<Key>> {
         val space = if (layout == KeyLayout.GRID) 4f else 5f
         val side = if (layout == KeyLayout.GRID) 2f else 1.5f
         return listOf(
-            if (numberRow) chars("~`|\\{}[]<>") else chars("1234567890"),
+            if (numberRow) chars("~`|\\{}[]<>") else if (more) chars("~^|\\{}[]<>") else chars("1234567890"),
             chars("@#\$%&-+()/"),
             chars("*\"':;!?=" + language.currency) + delete(1f),
-            bottomRow(language.lettersKey, space, side)
+            bottomRow(language.lettersKey, space, side).let { if (swapKey && !numberRow) withSwapKey(it, more) else it }
         )
+    }
+
+    /**
+     * The key that swaps the numbers for more symbols and back. It is Shift's own key (its button, its place in Lean keys), and it
+     * shares the ABC key's two columns, so nothing else moves. Classic's ABC is only one and a half: the half that's missing comes off the space bar.
+     */
+    private fun withSwapKey(row: List<Key>, more: Boolean): List<Key> {
+        val abc = row.first(); val short = 2f - abc.weight
+        return listOf(abc.copy(weight = 1f), shift(1f).copy(label = if (more) "123" else "[ ]")) +
+            row.drop(1).map { if (it.type == KeyType.SPACE) it.copy(weight = it.weight - short) else it }
     }
 
     /**
