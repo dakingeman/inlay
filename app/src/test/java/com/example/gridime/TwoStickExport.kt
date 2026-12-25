@@ -84,7 +84,7 @@ class TwoStickExport {
 
     @Test fun settings() {
         assumeTrue(out.exists())
-        for ((name, s, row) in listOf(Triple("settings rows", base, "Two-stick buttons"), Triple("settings jobs", base, "Shift"), Triple("settings no split", base.copy(split = false), "Two-stick typing"),
+        for ((name, s, row) in listOf(Triple("settings rows", base, "Buttons that type"), Triple("settings jobs", base, "Shift"), Triple("settings no split", base.copy(split = false), "Two-stick typing"),
             Triple("settings combinations", base, "Two-stick typing"))) {
             s.save(org.robolectric.RuntimeEnvironment.getApplication())
             val a = Robolectric.buildActivity(SettingsActivity::class.java).setup().get(); idle(600)

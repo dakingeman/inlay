@@ -2001,11 +2001,11 @@ class SettingsActivity : Activity() {
     /** Which buttons type each half, while Two sticks is on (or while picking the other two would make it work on this controller). */
     private fun twoStickRows(shown: Boolean): List<SettingRow> {
         if (!shown) return emptyList()
-        val typing = JobMap.halfButtons(settings.twoStickPreset).joinToString(" and ") { buttonName(it) }
+        val pairs = listOf(TwoStickPreset.BUMPERS, TwoStickPreset.TRIGGERS)
         return listOfNotNull(
-            ChoiceRow(this, TWO_STICK_BUTTONS_ROW, "$typing type their own half",
-                TwoStickPreset.values().map { it.label }, settings.twoStickPreset.ordinal) {
-                update(settings.copy(twoStickPreset = TwoStickPreset.values()[it])) },
+            ChoiceRow(this, TWO_STICK_BUTTONS_ROW, settings.twoStickPreset.hint,
+                pairs.map { p -> JobMap.halfButtons(p).joinToString(" and ") { buttonName(it) } }, pairs.indexOf(settings.twoStickPreset)) {
+                update(settings.copy(twoStickPreset = pairs[it])) },
             // Test builds only: both ways of aiming, to feel on the Odin before one is picked
             if (!packageName.endsWith(".preview")) null else ChoiceRow(this, "Two-stick aim (test)", "Step from key to key, or point straight at one",
                 listOf("Step", "Point"), if (settings.twoStickPoint) 1 else 0) { update(settings.copy(twoStickPoint = it == 1)) })
@@ -2725,7 +2725,7 @@ class SettingsActivity : Activity() {
         /** The Buttons tab's list of jobs, and where Try your buttons shows. */
         const val PICK_SECTION = "Pick one to change it"
         const val TEST_WHERE_ROW = "Where the test shows"
-        const val TWO_STICK_BUTTONS_ROW = "Two-stick buttons"
+        const val TWO_STICK_BUTTONS_ROW = "Buttons that type"
         val MAPPING_CANCEL = setOf(KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT,
             KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_BACK)
         const val BUTTON_TEST_IDLE_MS = 8000L    // the button test ends on its own after this long without a press

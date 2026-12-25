@@ -111,7 +111,7 @@ class JobReachabilityTest {
     @Test fun twoStickKeepsTheMappingsOtherJobs() {
         // A person's own choices for jobs the preset doesn't place survive two-stick, unless the preset needs their button.
         val own = JobMap.DEFAULT.with(Job.ENTER, Y).with(Job.SELECT_TEXT, X)
-        val two = own.forMode(Modes(split = true, twoStick = true))
+        val two = own.forMode(Modes(split = true, twoStick = true, preset = TwoStickPreset.TRIGGERS))
         assertEquals("Select text stays where it was put", X, two.buttonFor(Job.SELECT_TEXT))
         assertTrue("Enter lost Y to Symbols, so it took a free button", two.buttonFor(Job.ENTER) != Y && two.buttonFor(Job.ENTER) != null)
     }

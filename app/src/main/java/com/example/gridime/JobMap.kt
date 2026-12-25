@@ -124,9 +124,10 @@ class JobMap private constructor(private val at: Map<Job, Int>) {
             Job.TYPE_LEFT_HALF to L2, Job.TYPE_RIGHT_HALF to R2, Job.DELETE to L1, Job.SPACE to R1,
             Job.SHIFT to L3, Job.TAKE_SUGGESTION to R3, Job.SYMBOLS to Y,
             Job.CURSOR_LEFT to KeyEvent.KEYCODE_DPAD_LEFT, Job.CURSOR_RIGHT to KeyEvent.KEYCODE_DPAD_RIGHT)
+        // Only what two sticks can't do without: LB and RB type, so the D-pad takes the cursor they moved. Every other
+        // button does what it does in Normal, wherever the player put it (U25, Emre got lost when the buttons moved about).
         private val BUMPERS_PRESET: Map<Job, Int> = mapOf(
-            Job.TYPE_LEFT_HALF to L1, Job.TYPE_RIGHT_HALF to R1, Job.SYMBOLS to L2, Job.SHIFT to R2,
-            Job.DELETE to X, Job.SPACE to Y, Job.TYPE to A, Job.TAKE_SUGGESTION to R3,
+            Job.TYPE_LEFT_HALF to L1, Job.TYPE_RIGHT_HALF to R1,
             Job.CURSOR_LEFT to KeyEvent.KEYCODE_DPAD_LEFT, Job.CURSOR_RIGHT to KeyEvent.KEYCODE_DPAD_RIGHT)
 
         private fun presetOf(preset: TwoStickPreset) = if (preset == TwoStickPreset.BUMPERS) BUMPERS_PRESET else TRIGGERS_PRESET

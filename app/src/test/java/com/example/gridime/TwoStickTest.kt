@@ -50,7 +50,7 @@ class TwoStickTest {
 
     private val full = 11; private val small = 12; private val oneStick = 13
     private val base = KeyboardSettings(tutorialDone = true, whatsNewSeen = WhatsNew.VERSION, showPreview = false, picture = PictureChoice.HANDHELD,
-        autoCaps = false, split = true, twoStick = true, wordSuggestions = true)
+        autoCaps = false, split = true, twoStick = true, twoStickPreset = TwoStickPreset.TRIGGERS, wordSuggestions = true)
     private val bumpers = base.copy(twoStickPreset = TwoStickPreset.BUMPERS)
     private val point = base.copy(twoStickPoint = true)
 
@@ -338,7 +338,7 @@ class TwoStickTest {
             Kind("TV remote", emptySet(), false, PictureChoice.REMOTE, false, false))
         for (k in kinds) for (s in listOf(base, bumpers).flatMap { listOf(it, it.copy(leanKeys = true)) }) {
             ButtonRoles.missingFor = { k.missing }; ButtonRoles.hasRightStickFor = { k.rightStick }
-            val where = "${k.name}, ${s.twoStickPreset.label}, lean ${s.leanKeys}"
+            val where = "${k.name}, ${s.twoStickPreset.name}, lean ${s.leanKeys}"
             open(s.copy(picture = k.picture)); if (!k.rightStick) service.rightAxesForCheck = null
             val onLetters = grid.keyBoxesForCheck().map { it.second.type }.toSet()
             val two = if (s.twoStickPreset == TwoStickPreset.BUMPERS) k.bumpers else k.triggers
@@ -378,18 +378,36 @@ class TwoStickTest {
     @Test fun shiftHeldAndChangeSizeGoesRoundTheThreeWays() {
         for (preset in TwoStickPreset.values()) {
             open(base.copy(split = false, twoStick = false, twoStickPreset = preset))
-            assertEquals("${preset.label}: round and back, Shift held all along", listOf("Split", "Two sticks", "Normal", "Split"), switch(JobMap.DEFAULT, 4))
+            assertEquals("${preset.name}: round and back, Shift held all along", listOf("Split", "Two sticks", "Normal", "Split"), switch(JobMap.DEFAULT, 4))
             assertEquals("nothing typed", emptyList<String>(), sent); assertFalse("no Shift left on", grid.shiftOn)
             assertEquals("and the size stayed", 0, KeyboardSettings.load(context).sizeLevel)
             assertEquals(listOf("Two sticks"), switch(JobMap.DEFAULT, 1)); assertTrue(grid.twoStickOn)
             val typing = JobMap.halfButtons(preset); val (l, r) = key(false) to key(true)
-            tap(typing[0]); tap(typing[1]); assertEquals("${preset.label}: and it types with both hands at once", listOf(l, r), sent); sent.clear()
+            tap(typing[0]); tap(typing[1]); assertEquals("${preset.name}: and it types with both hands at once", listOf(l, r), sent); sent.clear()
             val two = KeyboardSettings.load(context).twoStickMapFor("full")
             assertEquals("and back from there, on its own buttons", listOf("Normal", "Split", "Two sticks", "Normal"), switch(two, 4))
             assertFalse(grid.twoStickOn); assertEquals(emptyList<String>(), sent)
             tap(X); assertEquals("X deletes again", listOf(DEL), sent)
             service.onDestroy()
         }
+    }
+
+    /** U25: LB and RB type and nothing else moves, so held Shift, held Symbols, accents and the switch work as they do in Normal. */
+    @Test fun withBumpersNothingElseMoves() {
+        assertEquals("what a new player gets", TwoStickPreset.BUMPERS, KeyboardSettings().twoStickPreset)
+        open(bumpers.copy(split = false, twoStick = false))
+        assertEquals("round and round on the same two buttons", listOf("Split", "Two sticks", "Normal", "Split", "Two sticks", "Normal", "Split", "Two sticks"),
+            switch(JobMap.DEFAULT, 8))
+        assertTrue(grid.twoStickOn); assertEquals("nothing typed", emptyList<String>(), sent)
+        val (l, r) = key(false) to key(true)
+        down(R2); idle(60); tap(L1); tap(R1); up(R2); idle(60)
+        assertEquals("Shift held: capitals", listOf(l.uppercase(), r.uppercase()), sent); assertFalse("and it lets go", grid.shiftOn); sent.clear()
+        tap(L1); tap(R1); assertEquals(listOf(l, r), sent); sent.clear()
+        down(L2); idle(60); assertEquals("SYMBOLS", grid.layerForCheck()); tap(L1); up(L2); idle(60)
+        assertEquals("Symbols held: one symbol", 1, sent.size); assertNotEquals(l, sent[0]); assertEquals("and back on the letters", "LETTERS", grid.layerForCheck()); sent.clear()
+        while (key(false) != "a") flick(false, -1, 0)
+        down(L1); idle(900); assertTrue("held: accents", grid.isAccentsOpen()); up(L1); idle(60); tap(KeyEvent.KEYCODE_BUTTON_B); sent.clear()
+        tap(X); assertEquals(DEL, sent.last()); sent.clear(); tap(Y); assertEquals(listOf(" "), sent)
     }
 
     /** Only what can be used here: one stick has two ways, TV mode one. Without Shift the button still changes the size. */
@@ -405,7 +423,7 @@ class TwoStickTest {
     @Test fun theSwitchFollowsEverySwap() {
         val jobs = Job.MAPPABLE
         for (a in jobs) for (b in jobs) if (a.ordinal < b.ordinal && (a in SWITCHERS || b in SWITCHERS)) for (preset in TwoStickPreset.values()) {
-            val map = JobMap.DEFAULT.with(a, b.defaultButton!!); val where = "${a.label} and ${b.label} swapped, ${preset.label}"
+            val map = JobMap.DEFAULT.with(a, b.defaultButton!!); val where = "${a.label} and ${b.label} swapped, ${preset.name}"
             open(base.copy(split = false, twoStick = false, twoStickPreset = preset).withJobMap(map, "full"))
             assertEquals(where, listOf("Split", "Two sticks"), switch(map, 2)); assertEquals(where, emptyList<String>(), sent)
             assertEquals(where, listOf("Normal", "Split", "Two sticks", "Normal"), switch(KeyboardSettings.load(context).twoStickMapFor("full"), 4))
@@ -444,7 +462,7 @@ class TwoStickTest {
             JobHints.resetForCheck(); ButtonRoles.missingFor = { lacks }
             val a = keyboardTab(from, full)
             assertFalse(WayToType.TWO_STICKS in cards(a).usable)
-            row(a, "Two-stick buttons")!!.performClick(); idle(400)
+            row(a, "Buttons that type")!!.performClick(); idle(400)
             assertEquals(to, KeyboardSettings.load(context).twoStickPreset)
             assertTrue("now it can be on", WayToType.TWO_STICKS in cards(a).usable)
             a.finish(); idle(200)
@@ -504,10 +522,10 @@ class TwoStickTest {
         }
         JobHints.resetForCheck()
         val a = keyboardTab(off, full)
-        assertEquals(null, row(a, "Two-stick buttons"))
+        assertEquals(null, row(a, "Buttons that type"))
         turn(a, KeyEvent.KEYCODE_DPAD_RIGHT)
         assertTrue("saved", KeyboardSettings.load(context).let { it.twoStick && it.split })
-        assertTrue("its layout can be chosen", row(a, "Two-stick buttons") is ChoiceRow)
+        assertTrue("its layout can be chosen", row(a, "Buttons that type") is ChoiceRow)
         goTo(a, "getButtonsIndex")
         assertTrue("Delete says where it is now: ${words(row(a, "Delete")!!)}", row(a, "Delete") is LockedRow && "On LB while" in words(row(a, "Delete")!!))
         assertTrue("Cursor left too", "On the D-pad while" in words(row(a, "Cursor left")!!))

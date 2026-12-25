@@ -18,7 +18,7 @@ data class Modes(
     val desktopKeys: Boolean = false,
     val tvMode: Boolean = false,
     /** Which two-stick layout (only matters while [twoStick] is on). */
-    val preset: TwoStickPreset = TwoStickPreset.TRIGGERS,
+    val preset: TwoStickPreset = TwoStickPreset.BUMPERS,
 ) {
     companion object {
         /** Every on/off combination of the five switches (32), in a steady order. */
@@ -29,11 +29,11 @@ data class Modes(
 }
 
 /** The two ways to lay out two-stick: what types, and what the other buttons do. */
-enum class TwoStickPreset(val label: String) {
+enum class TwoStickPreset(val hint: String) {
     /** LT types the left half, RT the right half; LB delete, RB space, L3 shift, R3 take suggestion, Y symbols. */
-    TRIGGERS("Triggers type"),
-    /** LB and RB type; LT symbols, RT shift, X delete, Y space, A types the last aimed key. */
-    BUMPERS("Bumpers type"),
+    TRIGGERS("Shift, Delete and Space move to other buttons"),
+    /** LB and RB type, the D-pad moves the text cursor; every other button does what it always does. */
+    BUMPERS("Every other button stays where it was"),
 }
 
 /** What is plugged in, as far as modes care: a pad with buttons, a TV remote (D-pad, OK, Back) or a touch screen. */

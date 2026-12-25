@@ -215,8 +215,8 @@ class JobMapTest {
 
     // ---- Modes --------------------------------------------------------------------------------------------------
 
-    @Test fun twoStickDefaultLayout() {
-        val m = JobMap.DEFAULT.forMode(Modes(split = true, twoStick = true))
+    @Test fun triggersTypePreset() {
+        val m = JobMap.DEFAULT.forMode(Modes(split = true, twoStick = true, preset = TwoStickPreset.TRIGGERS))
         assertEquals(L2, m.buttonFor(Job.TYPE_LEFT_HALF)); assertEquals(R2, m.buttonFor(Job.TYPE_RIGHT_HALF))
         assertEquals(L1, m.buttonFor(Job.DELETE)); assertEquals(R1, m.buttonFor(Job.SPACE)); assertEquals(L3, m.buttonFor(Job.SHIFT))
         assertEquals(R3, m.buttonFor(Job.TAKE_SUGGESTION)); assertEquals(Y, m.buttonFor(Job.SYMBOLS))
@@ -233,6 +233,20 @@ class JobMapTest {
         assertEquals(L2, m.buttonFor(Job.SYMBOLS)); assertEquals(R2, m.buttonFor(Job.SHIFT))
         assertEquals(X, m.buttonFor(Job.DELETE)); assertEquals(Y, m.buttonFor(Job.SPACE)); assertEquals(A, m.buttonFor(Job.TYPE))
         assertEquals(R3, m.buttonFor(Job.TAKE_SUGGESTION))
+    }
+
+    /** U25: with bumpers only LB, RB and the cursor change. Whatever the player moved stays, and what sat on LB or RB finds a free button. */
+    @Test fun bumpersKeepEveryButtonThePlayerMoved() {
+        val rnd = java.util.Random(25)
+        repeat(3000) {
+            val mine = JobMap.of(Job.MAPPABLE.zip(JobMap.BUTTONS.shuffled(rnd)).toMap())
+            val two = mine.forMode(Modes(split = true, twoStick = true, preset = TwoStickPreset.BUMPERS))
+            for (job in Job.MAPPABLE - listOf(Job.CURSOR_LEFT, Job.CURSOR_RIGHT)) {
+                val was = mine.buttonFor(job)
+                if (was != L1 && was != R1) assertEquals("$job in $mine", was, two.buttonFor(job)) else assertTrue("$job in $mine", two.buttonFor(job) in JobMap.BUTTONS)
+            }
+            assertEquals("no button does two jobs", Job.MAPPABLE.size, Job.MAPPABLE.map { two.buttonFor(it) }.toSet().size)
+        }
     }
 
     @Test fun otherModesChangeNoJobsAndTheMapItselfIsUntouched() {

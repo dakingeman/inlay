@@ -331,7 +331,7 @@ data class KeyboardSettings(
     val holdAccents: Boolean = true,     // hold A on a letter for its accents
     val numberRow: Boolean = false,      // a slim row of 1 to 0 above the letters
     val twoStick: Boolean = false,       // 1.4 Two-stick typing: in Split, each stick moves on its own half (never on by default)
-    val twoStickPreset: TwoStickPreset = TwoStickPreset.TRIGGERS,   // ...and which buttons type each half
+    val twoStickPreset: TwoStickPreset = TwoStickPreset.BUMPERS,   // ...and which buttons type each half
     val twoStickPoint: Boolean = false,  // test builds only: the sticks point at keys instead of stepping (Emre picks on the Odin)
     val leanKeys: Boolean = false,       // 1.4 Lean keys: keys whose job a button already does are left off the screen (never on by default)
     val split: Boolean = false,          // Split: two windows, one at each side of the screen (wide screens only, never in TV mode)
