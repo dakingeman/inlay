@@ -55,6 +55,7 @@ object SettingsFind {
         "Second language" to "languages bilingual switch",
         "Word suggestions" to "autocomplete predictions predict words",
         "Learn my words" to "dictionary personal names",
+        "Accent hold time" to "accent delay long press duration accidental accents slower",
         "Hold for accents" to "accents umlaut diacritics special characters é ñ ü",
         "Automatic capitals" to "capital uppercase caps shift",
         "Double space for full stop" to "period full stop dot",

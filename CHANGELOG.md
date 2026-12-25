@@ -10,6 +10,7 @@
 - **One set of buttons for every way of typing.** Two sticks only borrows two buttons and gives them back when you leave. With it on, Settings → Buttons → What each button does shows what every button does right then, and a change you make there holds in Normal and Split too.
 - **More symbols, one press away.** On the symbols page, tap RT to swap the numbers for ~ ^ | \ { } [ ] < >, and again to swap back. Hold RT for a look, or to type just one. It works with whichever button you gave Shift, and there's a key for it on the page too. With Number row on, both lines already show.
 - **Two new themes, Blueprint and Terminal.** White on blueprint blue with a drawing grid, and amber on black like an old computer screen. Each brings its own highlight, and any colour can replace it.
+- **Choose how long to hold for accents.** If letters turn into accents by accident, make the hold longer in Settings → Typing → Writing help. The shortest is the pace it always had; with Android's Remove animations on, the hold now lasts as long as it does for everyone else.
 - **Ten little lights in Try your buttons.** They come on when you're on to something, and never say what's next.
 - **"? ? ?" at the end of the themes.** Press A on it for a clue to something hidden.
 - **Enter shows what it will do.** In a search box it's a magnifying glass, and it changes for Go, Send, Next and Done. In a normal box it's still the new line arrow.

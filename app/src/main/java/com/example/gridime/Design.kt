@@ -135,6 +135,8 @@ object Design {
     /** D-pad speed (Settings → Controller → Sticks and D-pad), Slowest to Fastest; Medium is the pace above (1.3, a held D-pad). */
     val DPAD_REPEAT_DELAYS_MS = longArrayOf(380L, 300L, DPAD_REPEAT_DELAY_MS, 180L, 140L)
     val DPAD_REPEATS_MS = longArrayOf(140L, 105L, DPAD_REPEAT_MS, 62L, 48L)
+    /** Hold for accents: how long nothing shows, by the player's own step (0 to 4). The tray then rises over MOTION_REVEAL; without animations that time is waited too, so the hold is the same length. */
+    fun accentWait(step: Int, animated: Boolean) = MOTION_REVEAL_WAIT + 100L * step.coerceIn(0, 4) + if (animated) 0L else MOTION_REVEAL
     fun dpadDelay(speed: Int) = DPAD_REPEAT_DELAYS_MS[speed.coerceIn(0, DPAD_REPEAT_DELAYS_MS.lastIndex)]
     fun dpadRepeat(speed: Int) = DPAD_REPEATS_MS[speed.coerceIn(0, DPAD_REPEATS_MS.lastIndex)]
     const val RETRO_LIP_SHADE = 0x40   // the lip: the key's own colour, a quarter darker

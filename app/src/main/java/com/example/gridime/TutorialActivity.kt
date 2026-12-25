@@ -1744,7 +1744,7 @@ class TutorialActivity : Activity(), KeyGridView.Listener {
         // Normal size, so the words always have room above it; hints on, as a new user sees them.
         // The number row only on its own page, and suggestions and accents always on, so every demo looks the same for everyone.
         val base = settings.copy(showHints = true, comboHints = true).forControls(controls).copy(leanKeys = false, twoStick = false, sizeLevel = 0,
-            numberRow = demoKind == Demo.NUMBER_ROW, wordSuggestions = true, holdAccents = true,
+            numberRow = demoKind == Demo.NUMBER_ROW, wordSuggestions = true, holdAccents = true, accentHold = 0,
             split = demoKind == Demo.SPLIT && SplitRoom.splitPossible(this, settings.language))
         demo.applySettings(base)
         demoBase = base

@@ -329,6 +329,7 @@ data class KeyboardSettings(
     val smartKeys: Boolean = true,      // .com, / and @ where they help, a number pad for numbers
     val wordSuggestions: Boolean = true, // words in the tool strip while typing (R3 takes the first)
     val holdAccents: Boolean = true,     // hold A on a letter for its accents
+    val accentHold: Int = 0,             // 1.4: how long to hold, 0 (the pace it always had) to 4 (Design.accentWait)
     val numberRow: Boolean = false,      // a slim row of 1 to 0 above the letters
     val twoStick: Boolean = false,       // 1.4 Two-stick typing: in Split, each stick moves on its own half (never on by default)
     val twoStickPreset: TwoStickPreset = TwoStickPreset.BUMPERS,   // ...and which buttons type each half
@@ -493,7 +494,7 @@ data class KeyboardSettings(
             .put(K_LANGUAGE_LABEL, showLanguageLabel)
             .put(K_SMART_KEYS, smartKeys)
             .put(K_WORDS, wordSuggestions)
-            .put(K_HOLD_ACCENTS, holdAccents)
+            .put(K_HOLD_ACCENTS, holdAccents).put(K_ACCENT_HOLD, accentHold)
             .put(K_NUMBER_ROW, numberRow)
             .put(K_SPLIT, split)
             .put(K_LEAN_KEYS, leanKeys)
@@ -588,6 +589,7 @@ data class KeyboardSettings(
         private const val K_SMART_KEYS = "smart_keys"
         private const val K_WORDS = "word_suggestions"
         private const val K_HOLD_ACCENTS = "hold_accents"
+        private const val K_ACCENT_HOLD = "accent_hold"
         private const val K_NUMBER_ROW = "number_row"
         private const val K_SPLIT = "split"
         private const val K_LEAN_KEYS = "lean_keys"
@@ -752,6 +754,7 @@ data class KeyboardSettings(
                 smartKeys = p.bool(K_SMART_KEYS, d.smartKeys),
                 wordSuggestions = p.bool(K_WORDS, d.wordSuggestions),
                 holdAccents = p.bool(K_HOLD_ACCENTS, d.holdAccents),
+                accentHold = p.int(K_ACCENT_HOLD, d.accentHold).let { if (it in 0..4) it else d.accentHold },
                 numberRow = p.bool(K_NUMBER_ROW, d.numberRow),
                 split = p.bool(K_SPLIT, d.split),
                 leanKeys = p.bool(K_LEAN_KEYS, d.leanKeys),

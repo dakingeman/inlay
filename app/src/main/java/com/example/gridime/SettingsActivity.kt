@@ -1737,11 +1737,18 @@ class SettingsActivity : Activity() {
     )
 
     private fun writingHelpPage() = listOf(
-        Section("", listOf(
+        Section("", listOfNotNull(
             ToggleRow(this, "Hold for accents", say("Hold ${t(Job.TYPE)} for é, ñ and more. Works on . and .com too",
                     remote = "Hold OK on a letter for é, ñ, ü. OK types, Back cancels"),
                 settings.holdAccents) {
                 update(settings.copy(holdAccents = it))
+                reshowPage()          // how long to hold comes and goes with it
+            },
+            // For anyone whose letters turn into accents by accident (asked for in a fork). A remote's OK keeps its own pace
+            if (!settings.holdAccents || controls.remote) null
+            else SliderRow(this, "Accent hold time", "How long to hold a letter before its accents open",
+                0, 4, settings.accentHold, { HOLD_LABELS[it] }) {
+                update(settings.copy(accentHold = it))
             },
             ToggleRow(this, "Automatic capitals", "Capitals for sentences and I. Never in addresses or passwords",
                 settings.autoCaps) {
@@ -2984,6 +2991,7 @@ class SettingsActivity : Activity() {
         const val FIND_GLIDE_MS = 420L      // the page's glide to a found row: calm enough to follow with the eye     // after the page and the keyboard have moved, before Find's row is brought into view       // a trigger sent as a button and an axis counts once (the keyboard uses the same)
         /** The project's web page (e.g. on GitHub). Leave empty to hide the "Source code" row. */
         const val SOURCE_URL = "https://github.com/dakingeman/inlay"
+        private val HOLD_LABELS = listOf("Shortest", "Short", "Medium", "Long", "Longest")
         val STICK_LABELS = listOf("Slowest", "Slow", "Medium", "Fast", "Fastest")
     }
 }

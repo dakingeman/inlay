@@ -841,7 +841,7 @@ class KeyGridView(context: Context) : View(context) {
             else -> null
         } ?: return
         accents = AccentState(list, keyRect(selRow, rows[selRow], selCol), wide, if (webDot) list.map { if (it.length > 1) 2f else 1f } else null)
-        postDelayed(accentHold, ACCENT_HOLD_START_MS)
+        postDelayed(accentHold, Design.accentWait(settings.accentHold, ValueAnimator.areAnimatorsEnabled()))
     }
 
     /** A web address or email box whose letters page has no ".com" key (Lean keys, "hold the full stop"): its full stop holds the endings. */
@@ -1466,7 +1466,6 @@ class KeyGridView(context: Context) : View(context) {
         /** The number row is as slim as the tool strip, plus one gap. */
         const val NUM_ROW_DP = 26f
         const val NUM_ROW_GAP_DP = 6f
-        /** Hold A: nothing shows for this long, so quick taps never flash the accents... */
         /** What a clip waiting to be removed says in its place. */
         const val REMOVED_LABEL = "Removed"
         /** The smallest a Shift, Delete or Enter icon gets to keep its badge; any smaller and the badge steps aside. */
@@ -1475,8 +1474,7 @@ class KeyGridView(context: Context) : View(context) {
         const val LETTER_SIDE_DP = 2f
         const val LABEL_SIDE_DP = 3f         // a word on a one-column key keeps this much clear each side
         const val GHOST_FROM = 0.55f        // Subtle: the spot the highlight left starts at this strength, then fades
-        const val ACCENT_HOLD_START_MS = Design.MOTION_REVEAL_WAIT
-        /** ...then the strip hands over to the accents over this long. */
+        /** Hold A: nothing shows at first, so quick taps never flash the accents (Design.accentWait); then the strip hands over to them over this long. */
         const val ACCENT_REVEAL_MS = Design.MOTION_REVEAL
     }
 

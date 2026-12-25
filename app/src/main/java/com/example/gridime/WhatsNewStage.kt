@@ -162,7 +162,7 @@ class WhatsNewStage(context: Context, private val base: KeyboardSettings, privat
     }
 
     /** The user's own keyboard look, at the normal size, no number row, as the tour shows it. */
-    private fun demoSettings(split: Boolean = false) = base.copy(showHints = true, comboHints = true, holdAccents = true)
+    private fun demoSettings(split: Boolean = false) = base.copy(showHints = true, comboHints = true, holdAccents = true, accentHold = 0)
         .forControls(controls).copy(leanKeys = false, twoStick = false, sizeLevel = 0, numberRow = false, wordSuggestions = false, split = split)
 
     private fun showText() = field.set(before, "", after)
