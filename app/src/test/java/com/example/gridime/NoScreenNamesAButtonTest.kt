@@ -29,7 +29,7 @@ class NoScreenNamesAButtonTest {
             "{START} Find" to "Settings' bottom bar",
             "{Y} Hide keyboard" to "Settings' bottom bar",
             "\"{B} Close\"" to "Settings' bottom bar",
-            "{A} starts. Each press lights up" to "Settings' own A starts the test",
+            "{X} Undo" to "the Buttons list: Settings' own X takes back the change just made, whatever the keyboard's X does",
             "Press {A} to turn it on" to "Settings' own A, on the set-up row",
             "Press {A} to pick Inlay" to "Settings' own A, on the set-up row",
         ),

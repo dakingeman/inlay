@@ -188,20 +188,16 @@ class ScreenshotTest {
         setUp { it.copy(buttonStyle = ButtonStyle.PLAYSTATION, picture = PictureChoice.HANDHELD, showPreview = false) }
         val activity = Robolectric.buildActivity(SettingsActivity::class.java).setup().get()
         idle(500)
-        repeat(1) { press(activity, KeyEvent.KEYCODE_BUTTON_R1) }      // Controller → Buttons
+        repeat(1) { press(activity, KeyEvent.KEYCODE_BUTTON_R1) }      // Keyboard → Buttons
         idle(400)
         save(activity.window.decorView, "guide-0-top")
-        focus(activity) { it is GuideRow && JobHints.fill(it.buttons) == "{R2} + {A}" }       // One capital letter: RT + A
+        focus(activity) { it is ButtonMapRow && it.rowTitle == "Type" }          // its two combinations under the picture
         save(activity.window.decorView, "guide-1-capital")
-        focus(activity) { it is GuideRow && JobHints.fill(it.buttons) == "{R2} + {L1} {R1}" } // Jump a whole word
+        focus(activity) { it is ButtonMapRow && it.rowTitle == "Cursor left" }   // jump a word
         save(activity.window.decorView, "guide-2-jump")
-        repeat(1) { press(activity, KeyEvent.KEYCODE_BUTTON_L1) }      // back to Controller
-        idle(400)
-        save(activity.window.decorView, "device-0-top")
         focus(activity) { it is ChoiceRow }                                     // What you're holding
         save(activity.window.decorView, "device-1-picture")
-        repeat(1) { press(activity, KeyEvent.KEYCODE_BUTTON_R1) }      // Buttons again
-        focus(activity) { it is ChoiceRow && it.rowTitle == "Try your buttons" }   // Try your buttons
+        focus(activity) { it is ActionRow && it.rowTitle == "Try your buttons" }
         save(activity.window.decorView, "device-2-try")
     }
 
