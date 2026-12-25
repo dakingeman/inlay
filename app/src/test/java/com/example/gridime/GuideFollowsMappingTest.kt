@@ -82,8 +82,7 @@ class GuideFollowsMappingTest {
     private fun showPage(a: SettingsActivity, title: String) {
         val i = SettingsActivity::class.java.getDeclaredMethod("getButtonsIndex").apply { isAccessible = true }.invoke(a) as Int
         assertTrue("a page called $title", i >= 0)
-        SettingsActivity::class.java.getDeclaredMethod("showPage", Int::class.java, Int::class.java, Boolean::class.java)
-            .apply { isAccessible = true }.invoke(a, i, 0, false)
+        a.tabsForCheck(i, SettingsActivity.WHAT_BUTTONS_DO)
     }
     private fun guideRows(a: SettingsActivity) = views(a.window.decorView, GuideRow::class.java)
     private fun jobRows(a: SettingsActivity) = views(a.window.decorView, ButtonMapRow::class.java)

@@ -135,8 +135,7 @@ class ButtonRemapTest {
         KeyboardSettings(tutorialDone = true, whatsNewSeen = WhatsNew.VERSION, showPreview = false).save(context)
         val a = Robolectric.buildActivity(SettingsActivity::class.java).setup().get(); idle(600)
         val found = { rows(a.window.decorView) }
-        var tries = 0
-        while (found().isEmpty() && tries++ < 12) { press(a, R1); idle(400) }
+        a.tabsForCheck(1, SettingsActivity.WHAT_BUTTONS_DO); idle(400)
         assertTrue("Settings has a page with the Button mapping rows", found().isNotEmpty())
         return a to found
     }

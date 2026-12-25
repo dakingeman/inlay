@@ -38,25 +38,23 @@ class SettingsTextFitTest {
             KeyboardSettings(tutorialDone = true, whatsNewSeen = WhatsNew.VERSION, buttonStyle = style, showPreview = false).save(context)
             val s = Robolectric.buildActivity(SettingsActivity::class.java).setup().get()
             idle(600)
-            for (tab in 0 until 6) {
+            // every tab, and every page behind its doors
+            for ((tab, door) in (0 until 6).flatMap { t -> listOf(t to null) + s.doorsForCheck(t).map { t to it } }) {
+                s.tabsForCheck(tab, door); idle(500)
                 for (v in all(s.window.decorView)) {
                     if (v.width == 0 || !v.isShown) continue
                     when {
-                        v is SegmentedView && !v.fits -> problems += "$where, $style, tab $tab: a choice's words spill out of their part"
-                        v is BadgeLineView && !v.fits -> problems += "$where, $style, tab $tab: a hint with badges is cut off"
+                        v is SegmentedView && !v.fits -> problems += "$where, $style, tab $tab ${door ?: ""}: ${v.optionsForCheck} spill out of their part"
+                        v is BadgeLineView && !v.fits -> problems += "$where, $style, tab $tab ${door ?: ""}: a hint with badges is cut off"
                         v is TextView && v.layout != null && (0 until v.layout.lineCount).any { v.layout.getEllipsisCount(it) > 0 } ->
-                            problems += "$where, $style, tab $tab: \"${v.text}\" is cut off"
+                            problems += "$where, $style, tab $tab ${door ?: ""}: \"${v.text}\" is cut off"
                         v is TextView && v.layout != null && v.layout.height > v.height - v.totalPaddingTop - v.totalPaddingBottom + 1 ->
-                            problems += "$where, $style, tab $tab: \"${v.text}\" doesn't fit its height"
+                            problems += "$where, $style, tab $tab ${door ?: ""}: \"${v.text}\" doesn't fit its height"
                         // squeezed: three or more lines averaging under 14 letters (about two words) each
                         v is TextView && v.layout != null && v.layout.lineCount >= 3 && v.text.length / v.layout.lineCount < 14 ->
-                            problems += "$where, $style, tab $tab: \"${v.text}\" is squeezed into ${v.layout.lineCount} short lines"
+                            problems += "$where, $style, tab $tab ${door ?: ""}: \"${v.text}\" is squeezed into ${v.layout.lineCount} short lines"
                     }
                 }
-                val t = SystemClock.uptimeMillis()
-                s.dispatchKeyEvent(KeyEvent(t, t, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BUTTON_R1, 0))
-                s.dispatchKeyEvent(KeyEvent(t, t, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_BUTTON_R1, 0))
-                idle(500)
             }
         }
         assertTrue(problems.distinct().joinToString("\n"), problems.isEmpty())

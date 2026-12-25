@@ -25,7 +25,7 @@ import java.time.Duration
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "w827dp-h412dp-land-xhdpi")
-class DemoTruthTest {
+abstract class DemoTruth {
     private val context get() = RuntimeEnvironment.getApplication()
     private fun idle(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
 
@@ -50,7 +50,7 @@ class DemoTruthTest {
         ctl.pause().stop().destroy()
     }
 
-    private fun check(cases: List<Triple<PictureChoice, ButtonStyle, Boolean>>, map: JobMap? = null) {
+    protected fun check(cases: List<Triple<PictureChoice, ButtonStyle, Boolean>>, map: JobMap? = null) {
         val problems = linkedSetOf<String>()
         for ((pic, style, sticks) in cases) for (whatsNew in listOf(false, true)) play(pic, style, sticks, whatsNew, problems, map)
         JobHints.resetForCheck()
@@ -58,14 +58,15 @@ class DemoTruthTest {
         assertTrue("${problems.size} problems:\n" + problems.take(40).joinToString("\n"), problems.isEmpty())
     }
 
-    @Test fun handheldEveryStyle() = check(ButtonStyle.values().map { Triple(PictureChoice.HANDHELD, it, false) })
-    @Test fun otherDevices() = check(listOf(Triple(PictureChoice.VERTICAL, ButtonStyle.SWITCH, false), Triple(PictureChoice.VERTICAL, ButtonStyle.XBOX, true),
-        Triple(PictureChoice.CONTROLLER, ButtonStyle.PLAYSTATION, false), Triple(PictureChoice.REMOTE, ButtonStyle.XBOX, false)))
 
     /** 1.4: with the buttons mapped (Delete on LB, Shift on Y, Symbols on RB, Select text on LT) the acted-out pages still show what happens. */
+
+    companion object { const val PLAY_MS = 24_000L; const val FRAME_MS = 50L }
+}
+
+class DemoTruthTest : DemoTruth() {
+    @Test fun handheldEveryStyle() = check(ButtonStyle.values().map { Triple(PictureChoice.HANDHELD, it, false) })
     @Test fun mappedHandheld() = check(listOf(Triple(PictureChoice.HANDHELD, ButtonStyle.XBOX, false)),
         JobMap.DEFAULT.with(Job.DELETE, KeyEvent.KEYCODE_BUTTON_L1).with(Job.SHIFT, KeyEvent.KEYCODE_BUTTON_Y)
             .with(Job.SYMBOLS, KeyEvent.KEYCODE_BUTTON_R1).with(Job.SELECT_TEXT, KeyEvent.KEYCODE_BUTTON_L2))
-
-    companion object { const val PLAY_MS = 24_000L; const val FRAME_MS = 50L }
 }

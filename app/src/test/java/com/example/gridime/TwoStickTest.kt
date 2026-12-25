@@ -489,7 +489,7 @@ class TwoStickTest {
 
     /** Fewer keys, the first times: the row says which buttons do the missing keys, until Space and Delete were pressed or for three openings. */
     @Test fun fewerKeysSaysItsButtons() {
-        val seen = java.io.File(context.filesDir, FirstTips.FEWER_KEYS); val all = listOf("Space", "Delete", "Enter", "?123", "Shift")
+        val seen = java.io.File(context.filesDir, FirstTips.FEWER_KEYS); val all = listOf("Y Space", "X Delete", "START Enter", "L2 ?123", "R2 Shift")
         val lean = bumpers.copy(split = false, twoStick = false, leanKeys = true)
         fun shown() { service.onWindowShown(); layOut(); idle(300); layOut() }
         fun hidden() { service.onWindowHidden(); idle(300) }
@@ -505,7 +505,12 @@ class TwoStickTest {
         java.io.File(context.filesDir, FirstTips.TWO_STICKS).delete(); seen.delete(); open(bumpers.copy(leanKeys = true)); shown()
         assertEquals(emptyList<String>(), says()); assertEquals(1f, grid.teachingForCheck(), 0f); assertEquals(0L, seen.length())
         repeat(3) { tap(L1); tap(R1) }; idle(300); layOut(); idle(300); layOut(); assertEquals(all, says()); service.onDestroy()
-        System.getenv("DOORS_OUT")?.let { dir -> for ((name, s) in listOf("one" to lean, "split" to lean.copy(split = true), "two" to bumpers.copy(leanKeys = true))) {
+        // The buttons are the ones that do it now: with LT and RT typing, and with a moved job
+        val triggers = bumpers.copy(leanKeys = true, twoStickPreset = TwoStickPreset.TRIGGERS)
+        seen.delete(); open(triggers); shown(); assertEquals(listOf("Y Space", "X Delete", "START Enter", "L1 ?123", "R1 Shift"), says()); service.onDestroy()
+        seen.delete(); open(lean.withJobMap(JobMap.DEFAULT.with(Job.DELETE, L1), "full")); shown(); assertEquals("L1 Delete", says()[1])
+        tap(Y); tap(L1); layOut(); idle(300); layOut(); assertEquals("learnt with the moved button", emptyList<String>(), says()); service.onDestroy()
+        System.getenv("DOORS_OUT")?.let { dir -> for ((name, s) in listOf("triggers" to triggers, "one" to lean, "split" to lean.copy(split = true), "two" to bumpers.copy(leanKeys = true))) {
             seen.delete(); open(s); shown(); val b = android.graphics.Bitmap.createBitmap(grid.width, grid.height, android.graphics.Bitmap.Config.ARGB_8888); grid.draw(android.graphics.Canvas(b))
             java.io.File(dir, "fewer-$name.png").outputStream().use { b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }; service.onDestroy() } }
     }

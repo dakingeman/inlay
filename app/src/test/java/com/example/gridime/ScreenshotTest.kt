@@ -191,12 +191,15 @@ class ScreenshotTest {
         repeat(1) { press(activity, KeyEvent.KEYCODE_BUTTON_R1) }      // Keyboard → Buttons
         idle(400)
         save(activity.window.decorView, "guide-0-top")
+        activity.tabsForCheck(1, SettingsActivity.WHAT_BUTTONS_DO); idle(400)
         focus(activity) { it is ButtonMapRow && it.rowTitle == "Type" }          // its two combinations under the picture
         save(activity.window.decorView, "guide-1-capital")
         focus(activity) { it is ButtonMapRow && it.rowTitle == "Cursor left" }   // jump a word
         save(activity.window.decorView, "guide-2-jump")
+        activity.tabsForCheck(1, "Your controller"); idle(400)
         focus(activity) { it is ChoiceRow }                                     // What you're holding
         save(activity.window.decorView, "device-1-picture")
+        activity.tabsForCheck(1); idle(400)
         focus(activity) { it is ActionRow && it.rowTitle == "Try your buttons" }
         save(activity.window.decorView, "device-2-try")
     }

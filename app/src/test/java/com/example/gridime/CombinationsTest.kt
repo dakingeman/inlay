@@ -28,15 +28,10 @@ import java.time.Duration
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-class CombinationsTest {
+abstract class Combinations {
     private val context get() = RuntimeEnvironment.getApplication()
     private fun idle(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
 
-    @Test @Config(sdk = [34], qualifiers = "w827dp-h412dp-land-xhdpi") fun odin2Portal() = run()
-    @Test @Config(sdk = [34], qualifiers = "w472dp-h363dp-land-420dpi") fun smallVerticalHandheld() = run()
-    @Test @Config(sdk = [34], qualifiers = "w411dp-h891dp-port-xxhdpi") fun phoneUpright() = run()
-    @Test @Config(sdk = [34], qualifiers = "w360dp-h640dp-port-xxhdpi") fun smallPhone() = run()
-    @Test @Config(sdk = [34], qualifiers = "w1280dp-h800dp-land-mdpi") fun tablet() = run()
 
     private fun combos(): List<KeyboardSettings> {
         val base = KeyboardSettings(tutorialDone = true, whatsNewSeen = WhatsNew.VERSION, wordSuggestions = true, holdAccents = true)
@@ -56,7 +51,7 @@ class CombinationsTest {
         return out
     }
 
-    private fun run() {
+    protected fun run() {
         val host = Robolectric.buildActivity(android.app.Activity::class.java).setup().get()
         val frame = android.widget.FrameLayout(host); host.setContentView(frame)
         val width = context.resources.displayMetrics.widthPixels
@@ -149,4 +144,10 @@ class CombinationsTest {
             if (RectF.intersects(a, b)) problems += "$tag: \"${labels[i].first}\" and \"${labels[j].first}\" overlap"
         }
     }
+}
+
+class CombinationsTest : Combinations() {
+    @Test @Config(sdk = [34], qualifiers = "w827dp-h412dp-land-xhdpi") fun odin2Portal() = run()
+    @Test @Config(sdk = [34], qualifiers = "w472dp-h363dp-land-420dpi") fun smallVerticalHandheld() = run()
+    @Test @Config(sdk = [34], qualifiers = "w1280dp-h800dp-land-mdpi") fun tablet() = run()
 }

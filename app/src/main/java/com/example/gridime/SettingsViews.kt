@@ -763,7 +763,7 @@ class DoorValueView(context: Context, value: String?) : LinearLayout(context) {
         if (value != null) addView(TextView(context).apply {
             text = value; textSize = Design.TYPE_CAPTION; setTextColor(SettingsStyle.textSecondary); maxLines = 2; gravity = Gravity.END
             // beside the name at any width: on a narrow screen it takes two short lines instead of dropping under it
-            maxWidth = ((if (resources.configuration.screenWidthDp < 700) 92 else 190) * resources.displayMetrics.density).toInt()
+            maxWidth = ((if (resources.configuration.screenWidthDp < 700) 92 * resources.configuration.fontScale else 190f) * resources.displayMetrics.density).toInt()
         }, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply { marginEnd = (Design.SPACE_S * resources.displayMetrics.density).toInt() })
         addView(ChevronView(context))
     }
@@ -831,11 +831,14 @@ class SegmentedView(
     /** Where each option starts and ends: equal shares, or by the length of their words when the longest needs more than its share. */
     private val edges = FloatArray(options.size + 1)
     /** False when a label is still wider than its own part (checked on every screen size by SettingsTextFitTest). */
+    internal val optionsForCheck get() = options
     internal val fits: Boolean get() = options.indices.all { text.measureText(options[it]) + iconRoom <= edges[it + 1] - edges[it] }
 
     override fun onMeasure(widthSpec: Int, heightSpec: Int) {
-        text.textSize = baseTextSize
+        // Measured at full size, then the size that fitted comes back: Android may measure again without a new width, and nothing would shrink it again
+        val fitted = text.textSize; text.textSize = baseTextSize
         val natural = (naturalSegment * options.size + 2 * pad).roundToInt()
+        text.textSize = fitted
         // On a narrow screen, shrink to the space there is instead of running off the edge
         setMeasuredDimension(resolveSize(natural, widthSpec), (40f * dp).roundToInt())
     }

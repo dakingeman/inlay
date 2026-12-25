@@ -490,7 +490,7 @@ class KeyGridView(context: Context) : View(context) {
     }
     private fun leanChips() = listOf(Job.SPACE to "Space", Job.DELETE to "Delete", Job.ENTER to "Enter", Job.SYMBOLS to "?123", Job.SHIFT to "Shift")
         .filter { it.first.screenKey in hiddenNow }.map { chip(it.first, it.second) }
-    internal fun leanWordsForCheck() = if (teachFade > 0f && leanRow) leanChips().map { c -> c.filterIsInstance<HintPart.Text>().joinToString(" ") { it.text } } else emptyList()
+    internal fun leanWordsForCheck() = if (teachFade > 0f && leanRow) leanChips().map { c -> c.joinToString(" ") { if (it is HintPart.Badge) badges.shownAs(it.button).name else (it as HintPart.Text).text } } else emptyList()
 
     private val teaching get() = teachingHalves || teachingLean
     /** What the row says, kept while it fades out: the hidden keys' buttons, or the halves. */

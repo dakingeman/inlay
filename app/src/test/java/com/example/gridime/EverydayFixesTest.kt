@@ -45,6 +45,7 @@ abstract class RealKeyboard {
     @After fun reset() { ButtonRoles.descriptorOf = null; ButtonRoles.missingFor = null; ButtonRoles.hasRightStickFor = null; ButtonRoles.setForCheck(false); JobHints.resetForCheck() }
     protected fun make() {
         java.io.File(context.filesDir, "two_sticks_learnt").createNewFile()          // someone who knows two sticks: no first-time row
+        java.io.File(context.filesDir, FirstTips.FEWER_KEYS).writeText(".".repeat(FirstTips.OPENINGS))
         base.save(context); service = Robolectric.setupService(GridKeyboardService::class.java); grid = service.onCreateInputView() as KeyGridView
         Robolectric.buildActivity(android.app.Activity::class.java).setup().get().setContentView(android.widget.FrameLayout(context).apply { addView(grid) })
         fieldOf(service, "mInputConnection").set(service, object : BaseInputConnection(grid, false) {
