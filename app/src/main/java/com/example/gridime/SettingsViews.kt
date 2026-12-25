@@ -756,6 +756,19 @@ class InfoRow(context: Context, title: String, value: String) : SettingRow(conte
 private const val PICKER_MIN_DP = 192f
 
 /** The chevron at the end of a row that opens something: the same drawn chevron as the option pickers. */
+/** A door's end: what is set behind it, then the chevron. */
+class DoorValueView(context: Context, value: String?) : LinearLayout(context) {
+    init {
+        gravity = Gravity.CENTER_VERTICAL
+        if (value != null) addView(TextView(context).apply {
+            text = value; textSize = Design.TYPE_CAPTION; setTextColor(SettingsStyle.textSecondary); maxLines = 2; gravity = Gravity.END
+            // beside the name at any width: on a narrow screen it takes two short lines instead of dropping under it
+            maxWidth = ((if (resources.configuration.screenWidthDp < 700) 92 else 190) * resources.displayMetrics.density).toInt()
+        }, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply { marginEnd = (Design.SPACE_S * resources.displayMetrics.density).toInt() })
+        addView(ChevronView(context))
+    }
+}
+
 class ChevronView(context: Context) : View(context) {
     private val dp = resources.displayMetrics.density
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {

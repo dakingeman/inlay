@@ -43,11 +43,11 @@ class ButtonsTabTest {
 
     private val base get() = KeyboardSettings(tutorialDone = true, whatsNewSeen = WhatsNew.VERSION, showPreview = false, language2 = Language.GERMAN)
 
-    private fun open(s: KeyboardSettings): SettingsActivity {
+    private fun open(s: KeyboardSettings, door: String? = SettingsActivity.WHAT_BUTTONS_DO): SettingsActivity {
         s.save(context)
         val a = Robolectric.buildActivity(SettingsActivity::class.java).setup().get(); idle(600)
         val i = SettingsActivity::class.java.getDeclaredMethod("getButtonsIndex").apply { isAccessible = true }.invoke(a) as Int
-        a.tabsForCheck(i); idle(500)
+        a.tabsForCheck(i, door); idle(500)
         return a
     }
     private fun press(a: android.app.Activity, code: Int, device: Int = 11, wait: Long = 120) {
@@ -81,10 +81,7 @@ class ButtonsTabTest {
 
     @Test fun oneListEveryJobOnce() {
         val a = open(base.copy(picture = PictureChoice.HANDHELD)); val g = groups(a)
-        assertEquals(listOf("Try your buttons"), g[0].second)
-        assertEquals(SettingsActivity.PICK_SECTION to order, g[1])
-        assertEquals(listOf(ButtonRemap.RESET_ROW), g[2].second)
-        assertEquals(listOf("Your controller", "Sticks and D-pad"), g.drop(3).map { it.first })
+        assertEquals(listOf(SettingsActivity.PICK_SECTION to order, "" to listOf(ButtonRemap.RESET_ROW)), g)
         assertEquals("every job once", Job.MAPPABLE.map { it.defaultButton!! }.sorted(), views(content(a), ButtonMapRow::class.java).map { it.job }.sorted())
         val all = g.flatMap { it.second }; assertEquals("nothing twice", all.size, all.toSet().size)
         a.finish(); idle(200)
@@ -95,23 +92,23 @@ class ButtonsTabTest {
         val a = open(base.copy(picture = PictureChoice.HANDHELD)); toTop(a)
         val picture = field(a, "guidePicture") as View
         fun place(): List<Int> { val l = IntArray(2); picture.getLocationInWindow(l); return listOf(l[0], l[1], picture.width, picture.height) }
-        val at = place(); val said = mutableMapOf<String, List<String>>()
-        repeat(order.size + 1) {
+        val at = place(); val said = mutableMapOf(focused(a).rowTitle to lines(a))
+        repeat(order.size) {
             press(a, KeyEvent.KEYCODE_DPAD_DOWN); said[focused(a).rowTitle] = lines(a)
             assertEquals("the picture stays put on ${focused(a).rowTitle}", at, place())
         }
         for (j in order) assertTrue("$j is reached and says something: ${said[j]}", !said[j].isNullOrEmpty())
         for (combo in Combo.values()) assertTrue("${combo.label} is under ${combo.then.label}: ${said[combo.then.label]}", said.getValue(combo.then.label).any { it.endsWith(combo.label) })
         assertTrue("a row that isn't a job has no lines", said.getValue(ButtonRemap.RESET_ROW).isEmpty())
-        repeat(order.size + 1) { press(a, KeyEvent.KEYCODE_DPAD_UP) }
-        assertEquals("and up again", "Try your buttons", focused(a).rowTitle); assertEquals(at, place())
+        repeat(order.size) { press(a, KeyEvent.KEYCODE_DPAD_UP) }
+        assertEquals("and up again", "Type", focused(a).rowTitle); assertEquals(at, place())
         a.finish(); idle(200)
     }
 
     @Test fun xTakesBackTheChangeJustMadeThenPutsAJobBack() {
         val a = open(base.copy(picture = PictureChoice.HANDHELD)); toTop(a)
         val X = KeyEvent.KEYCODE_BUTTON_X; fun map() = KeyboardSettings.load(context).jobMapFor("pad-a")
-        repeat(3) { press(a, KeyEvent.KEYCODE_DPAD_DOWN) }; assertEquals("Delete", focused(a).rowTitle)
+        repeat(2) { press(a, KeyEvent.KEYCODE_DPAD_DOWN) }; assertEquals("Delete", focused(a).rowTitle)
         press(a, X); assertTrue("X does nothing to a job on its own button", map().isDefault)
         press(a, KeyEvent.KEYCODE_BUTTON_A); assertEquals(listOf("Press the new button", "D-pad Cancel"), lines(a))
         press(a, L1, wait = 400); assertEquals("Delete stays under your thumb", "Delete", focused(a).rowTitle)
@@ -166,7 +163,7 @@ class ButtonsTabTest {
     }
 
     @Test fun theHeaderNamesTheControllerInHand() {
-        val a = open(base.copy(picture = PictureChoice.HANDHELD))
+        val a = open(base.copy(picture = PictureChoice.HANDHELD), door = null)
         fun header() = views(content(a), PageHeader::class.java).single().title
         assertEquals("Buttons for your controller", header())
         val words = views(content(a), TextView::class.java).map { it.text.toString() }
@@ -228,10 +225,10 @@ class ButtonsTabTest {
     }
 
     @Test fun theStickRowsComeOnlyWithTheRightStick() {
-        val on = open(base.copy(picture = PictureChoice.HANDHELD))
+        val on = open(base.copy(picture = PictureChoice.HANDHELD), door = "Sticks and D-pad")
         assertTrue("the stick rows are there", "Go to the start or end" in groups(on).last().second.map { it.substringBefore(" · ") })
         on.finish(); idle(200)
-        val off = open(base.copy(picture = PictureChoice.HANDHELD, rightStick = false))
+        val off = open(base.copy(picture = PictureChoice.HANDHELD, rightStick = false), door = "Sticks and D-pad")
         assertTrue("and one quiet row (not three live ones) when the right stick isn't moving the cursor", groups(off).last().second.none { it.startsWith("Go to the start") })
         assertTrue(views(content(off), LockedRow::class.java).any { it.rowTitle == "Move the cursor with the stick" })
         off.finish(); idle(200)
@@ -240,8 +237,8 @@ class ButtonsTabTest {
     @Test fun aRemoteKeepsItsGuideAndHasNoJobsToMove() {
         val a = open(base.copy(picture = PictureChoice.REMOTE))
         val g = groups(a)
-        assertEquals(listOf("", "TV remote", "Your controller", "Sticks and D-pad"), g.map { it.first })
-        assertEquals(listOf("Try your buttons"), g[0].second)
+        assertEquals(listOf("", "TV remote"), g.map { it.first })
+        assertEquals(listOf("Your controller", "Try your buttons", "Arrow speed"), g[0].second)
         assertTrue(views(content(a), ButtonMapRow::class.java).isEmpty())
         assertTrue("no header about a controller's buttons", views(content(a), PageHeader::class.java).isEmpty())
         a.finish(); idle(200)

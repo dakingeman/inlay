@@ -48,7 +48,11 @@ class LockedRowsTest {
         a.tabsForCheck(pages.indexOfFirst { it!!.javaClass.getDeclaredField("title").apply { isAccessible = true }.get(it) == tab }); idle(500)
         return a
     }
-    private fun locked(a: SettingsActivity, title: String) = rows(a).firstOrNull { it.rowTitle == title }
+    /** The row, on its tab or behind its door (opened here, as Find would). */
+    private fun locked(a: SettingsActivity, title: String): SettingRow? {
+        if (a.findIndex().any { it.title == title }) { a.rowForCheck(title); idle(400) }
+        return rows(a).firstOrNull { it.rowTitle == title }
+    }
     private fun note(r: SettingRow) = views(r, TextView::class.java).map { it.text.toString() }.first { it != r.rowTitle }
     private fun pressA(a: SettingsActivity, row: SettingRow) {
         row.requestFocusFromTouch(); idle(300)
@@ -87,7 +91,7 @@ class LockedRowsTest {
     @Test fun seeThroughInTheRetroCollectionSendsYouToCollection() {
         val a = open(base.copy(retroUnlocked = true, toneIndex = Palette.RETRO_BASE, themeHighlight = true), "Look")
         assertLocked(a, "See-through", "Set Collection to Inlay, then pick Clear", "Collection")
-        assertLocked(a, "Custom colour", "Match theme is on. Pick a colour above to use this", "Highlight colour")
+        assertLocked(a, "Custom colour", "Match theme is on. Pick a colour in Highlight colour first", "Highlight colour")
         a.finish(); idle(200)
     }
 
@@ -138,8 +142,11 @@ class LockedRowsTest {
         assertLocked(a, "Right stick moves the text cursor", "Turn on My handheld has sticks first", "My handheld has sticks")
         assertTrue("and the switch itself is live", locked(a, "My handheld has sticks") !is LockedRow)
         a.finish(); idle(200)
+        // U25: only a vertical handheld is asked; anywhere else Find still knows it and leads to the choice that brings it up
         val pad = open(base, "Buttons")
-        assertLocked(pad, "My handheld has sticks", "Only for a vertical handheld. Pick it in What you're holding", "What you're holding")
+        assertTrue(locked(pad, "My handheld has sticks") == null)
+        assertTrue(rows(pad).any { it.rowTitle == "What you're holding" })
+        assertTrue("Vertical" in pad.findIndex().first { it.title == "My handheld has sticks" }.where)
         pad.finish(); idle(200)
     }
 

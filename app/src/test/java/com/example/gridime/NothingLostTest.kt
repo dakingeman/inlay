@@ -29,7 +29,8 @@ import java.time.Duration
  *
  * Nothing is hidden because of another setting (1.4): a row that waits for one (See-through, Remember each app's
  * language, the stick rows of a handheld without sticks, Next language) is still there, quiet, so the flags below say
- * every device that has it. What stays away is only what the device can't do (a remote's sticks; "Collection" is the
+ * every device that has it. U25 put most rows one step deeper, behind a door on the same tab: the walk opens every door.
+ * "My handheld has sticks" is only there for a vertical handheld now (Find still leads to it). What stays away is only what the device can't do (a remote's sticks; "Collection" is the
  * Konami Code's secret, shown only once found). LockedRowsTest checks the quiet rows themselves.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -52,8 +53,8 @@ class NothingLostTest {
         val pages = SettingsActivity::class.java.getDeclaredMethod("getPages").apply { isAccessible = true }.invoke(a) as List<*>
         val content = SettingsActivity::class.java.getDeclaredField("content").apply { isAccessible = true }.get(a) as ViewGroup
         val seen = HashMap<Pair<String, String>, Int>()
-        for (p in pages.indices) {
-            a.tabsForCheck(p); idle(400)
+        for (p in pages.indices) for (door in listOf(null) + a.doorsForCheck(p)) {          // the tab, then each page behind it
+            a.tabsForCheck(p, door); idle(400)
             val tab = pages[p]!!.javaClass.getDeclaredField("title").apply { isAccessible = true }.get(pages[p]) as String
             fun walk(v: View) {
                 if (v is SettingRow) { seen.merge(tab to v.rowTitle.substringBefore(" · "), 1, Int::plus); return }
@@ -205,7 +206,7 @@ About|Source code|CHPRV|same|Help|Source code
 About|Get updates automatically|CHPRV|same|Help|Get updates automatically
 Look|Collection|C|same|Look|Collection
 Look|See-through|CHPRV|same|Look|See-through
-Device|My handheld has sticks|CHPRV|moved|Buttons|My handheld has sticks
+Device|My handheld has sticks|V|moved|Buttons|My handheld has sticks
 Device|Arrow speed|R|moved|Buttons|Arrow speed
 Button guide|Move the highlight|R|same|Buttons|Move the highlight
 Button guide|Type the highlighted key|R|same|Buttons|Type the highlighted key

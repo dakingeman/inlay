@@ -20,8 +20,8 @@ import kotlin.math.roundToInt
  * still names a real row.
  */
 object SettingsFind {
-    /** One row Settings can go to. [page] and [row] say where: the tab, and the row's place among its focusable rows. */
-    data class Entry(val page: Int, val row: Int, val title: String, val where: String, val text: String, val guide: Boolean = false)
+    /** One row Settings can go to. [page], [door] and [row] say where: the tab, the door it's behind (if any), and its place among the rows there. */
+    data class Entry(val page: Int, val row: Int, val title: String, val where: String, val text: String, val guide: Boolean = false, val door: String? = null, val isDoor: Boolean = false)
 
     /**
      * The everyday words for a row, by its name as written (before any " · " detail). Keep them few and real: words someone would type when
@@ -97,9 +97,10 @@ object SettingsFind {
     /** What Settings used to call its tabs and groups: Find still goes by those names (they count like the group's own name). */
     private val OLD_PLACES: Map<String, String> = mapOf(
         "Controller" to "device", "Buttons" to "button guide button mapping", "Help" to "about",
-        "Sticks and D-pad" to "controls", "Size and keys" to "size and layout keys", "Style" to "letters", "Writing help" to "help while typing",
-        SettingsActivity.PICK_SECTION to "combinations combos what each button does", "Your controller" to "your device",
-        "Voice typing" to "languages", "Your settings" to "setup and help backup", "About Inlay" to "inlay updates",
+        "Sticks and D-pad" to "controls", "Keys and layout" to "size and keys", "Keys and highlight" to "style letters", "Your own colour" to "theme",
+        "Writing help" to "words help while typing", SettingsActivity.WHAT_BUTTONS_DO to "combinations combos", "Your controller" to "your device",
+        "Voice, copy and paste" to "languages shortcuts clipboard", "Fine-tune" to "vibration sound", "Back up and restore" to "setup and help backup your settings",
+        "About Inlay" to "inlay updates",
     )
 
     /** Splits text into lower-case words, ignoring punctuation. */
@@ -172,6 +173,7 @@ object SettingsFind {
                     else -> return@mapNotNull null
                 }
             }
+            if (e.isDoor) score /= 2                        // the setting itself before the door it (or a neighbour) is behind
             if (name in POPULAR) score += 1                 // on a tie, the one people look for most
             e to score
         }.sortedWith(compareByDescending<Pair<Entry, Int>> { it.second }

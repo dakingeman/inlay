@@ -554,7 +554,7 @@ class TwoStickTest {
         ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { views(g.getChildAt(it), type) } } ?: emptyList())
     private fun buttonsTab(s: KeyboardSettings, device: Int) = settingsAt("getButtonsIndex", s, device)
     private fun keyboardTab(s: KeyboardSettings, device: Int) = settingsAt("getKeyboardIndex", s, device)
-    private fun goTo(a: SettingsActivity, tab: String) { a.tabsForCheck(SettingsActivity::class.java.getDeclaredMethod(tab).apply { isAccessible = true }.invoke(a) as Int); idle(400) }
+    private fun goTo(a: SettingsActivity, tab: String) { a.tabsForCheck(SettingsActivity::class.java.getDeclaredMethod(tab).apply { isAccessible = true }.invoke(a) as Int, SettingsActivity.WHAT_BUTTONS_DO.takeIf { tab == "getButtonsIndex" }); idle(400) }
     private fun cards(a: SettingsActivity) = row(a, WayCardsRow.TITLE) as WayCardsRow
     private fun turn(a: SettingsActivity, key: Int) { cards(a).requestFocusFromTouch(); idle(200); for (what in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) a.dispatchKeyEvent(KeyEvent(0, 0, what, key, 0, 0, full, 0)); idle(400) }
     private fun settingsAt(tab: String, s: KeyboardSettings, device: Int): SettingsActivity {

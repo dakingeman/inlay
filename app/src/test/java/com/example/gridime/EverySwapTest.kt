@@ -65,7 +65,7 @@ class EverySwapTest {
 
     private fun openButtons(): SettingsActivity {
         val a = Robolectric.buildActivity(SettingsActivity::class.java).setup().get(); idle(600)
-        a.tabsForCheck(SettingsActivity::class.java.getDeclaredMethod("getButtonsIndex").apply { isAccessible = true }.invoke(a) as Int); idle(400)
+        a.tabsForCheck(SettingsActivity::class.java.getDeclaredMethod("getButtonsIndex").apply { isAccessible = true }.invoke(a) as Int, SettingsActivity.WHAT_BUTTONS_DO); idle(400)
         return a
     }
     private fun press(a: SettingsActivity, code: Int, device: Int) {

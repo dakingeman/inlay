@@ -34,14 +34,13 @@ class PagePositionTest {
     private fun run(name: String) {
         KeyboardSettings(tutorialDone = true, whatsNewSeen = WhatsNew.VERSION, showPreview = false).save(context)
         val a = Robolectric.buildActivity(SettingsActivity::class.java).setup().get(); idle(800)
-        val look = a.findIndex().first { it.title == "Highlight motion" }.page
-        a.tabsForCheck(look); idle(600)
+        a.rowForCheck(if (a.findIndex().any { it.title == "Type" }) "Type" else "Arrow speed"); idle(600)
         val scroll = field(a, "scroll") as ScrollView
         val content = field(a, "content") as View
         val dir = File("build/page-position").takeIf { it.exists() }
         val page = scroll.getChildAt(0)
         val travel = page.height - (scroll.height - scroll.paddingTop)
-        assertTrue("$name: Look is longer than the screen", travel > 0)
+        assertTrue("$name: the list of jobs is longer than the screen", travel > 0)
         val cardsRight = content.right + (content.parent as View).left
         var lastTop = -1f
         for ((i, f) in listOf(0f, 0.5f, 1f).withIndex()) {

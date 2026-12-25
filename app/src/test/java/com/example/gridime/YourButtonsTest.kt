@@ -42,7 +42,7 @@ class YourButtonsTest {
     private fun openSettings(s: KeyboardSettings = KeyboardSettings(tutorialDone = true, whatsNewSeen = WhatsNew.VERSION)): SettingsActivity {
         s.save(context)
         val a = Robolectric.buildActivity(SettingsActivity::class.java).setup().get(); idle(600)
-        a.tabsForCheck(a.findIndex().first { it.title == ButtonRoles.ROW }.page); idle(600)
+        a.rowForCheck(ButtonRoles.ROW); idle(600)
         @Suppress("UNCHECKED_CAST")
         val rows = SettingsActivity::class.java.getDeclaredField("focusableRows").apply { isAccessible = true }.get(a) as List<View>
         rows.first { (it as? SettingRow)?.rowTitle == ButtonRoles.ROW }.requestFocusFromTouch(); idle(200)

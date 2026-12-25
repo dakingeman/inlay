@@ -2,6 +2,7 @@ package com.example.gridime
 
 import android.os.Looper
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -35,7 +36,7 @@ class UpdaterButtonsSparkTest {
     private fun open(seen: String, pic: PictureChoice = PictureChoice.HANDHELD): Pair<SettingsActivity, SettingRow?> {
         KeyboardSettings(tutorialDone = true, whatsNewSeen = seen, picture = pic).save(context)
         val s = Robolectric.buildActivity(SettingsActivity::class.java).setup().get(); idle(800)
-        s.tabsForCheck(buttonsTab(s)); idle(600)
+        s.tabsForCheck(buttonsTab(s), "Your controller"); idle(600)
         return s to rows(s).firstOrNull { has(it, ButtonRoles.ROW) }
     }
 
@@ -58,7 +59,14 @@ class UpdaterButtonsSparkTest {
         assertTrue("Settings opens on Controller, and Buttons is marked", tab in tabs.marks)
         s.tabsForCheck(tab); idle(600)
         assertTrue("opening it takes the tab's sign away", tab !in tabs.marks)
-        assertTrue("the row keeps its own until it's visited", rows(s).first { has(it, ButtonRoles.ROW) }.newMark)
+        // U25: the row is behind Your controller now, so that door carries the spark on, and the row keeps its own until it's visited
+        fun door() = rows(s).first { it.rowTitle == "Your controller" }
+        assertTrue("the door carries it", door().newMark)
+        s.tabsForCheck(tab, "Your controller"); idle(600)
+        val row = rows(s).first { has(it, ButtonRoles.ROW) }; assertTrue(row.newMark)
+        s.tabsForCheck(tab); idle(300); assertTrue("not visited yet", door().newMark)
+        s.rowForCheck(ButtonRoles.ROW); rows(s).first { has(it, ButtonRoles.ROW) }.requestFocusFromTouch(); idle(200); rows(s).first().requestFocusFromTouch(); idle(200)
+        s.tabsForCheck(tab); idle(300); assertFalse("visited: the door's goes too", door().newMark)
     }
 
     @Test fun newUserGetsNothing() {

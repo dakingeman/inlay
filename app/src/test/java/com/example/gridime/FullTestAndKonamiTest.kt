@@ -142,8 +142,7 @@ class FullTestAndKonamiTest {
         call(a, "endButtonTest")
         // Sound & haptics: opening it clears the tab's sign, but the Sound pack row keeps its own spark until visited
         call(a, "togglePreview"); idle(900)
-        SettingsActivity::class.java.getDeclaredMethod("showPage", Int::class.java, Int::class.java, Boolean::class.java)
-            .apply { isAccessible = true }.invoke(a, sound, 0, false); idle(900)
+        a.tabsForCheck(sound); idle(900)
         @Suppress("UNCHECKED_CAST") val rows = field(a, "focusableRows") as List<SettingRow>
         val pack = rows.first { it.rowTitle == "Sound pack" }
         assertTrue("the Sound pack row carries the spark, like the Theme row", pack.newMark)
