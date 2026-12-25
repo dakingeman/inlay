@@ -294,7 +294,7 @@ class TutorialActivity : Activity(), KeyGridView.Listener {
                 Demo.EDIT, For.CONTROLLER),
             Page("Make it yours",
                 if (remote) "Themes, sound packs, languages and a number row are all in Settings. Help replays this tour."
-                else "A few more things, for when you want them. Settings → Help replays this tour.",
+                else "A few more things, for when you want them. Settings\u00A0→\u00A0Help replays this tour.",
                 if (remote) emptyList() else listOfNotNull(
                     if (controls.sticks) "${Job.KEYBOARD_SIZE.label} · Normal, Large, Largest" to JobHints.t(Job.KEYBOARD_SIZE) else null,
                     Combo.NEXT_LANGUAGE.label to "hold ${JobHints.t(Combo.NEXT_LANGUAGE)}",
@@ -747,6 +747,7 @@ class TutorialActivity : Activity(), KeyGridView.Listener {
     private fun show(index: Int, animate: Boolean, direction: Int = 1) {
         page = index
         val p = pages[index]
+        if (wordsScroll != null) eyebrowRow.visibility = View.VISIBLE      // see makeRoomForTitle
         eyebrow.text = if (whatsNew) "New in ${WhatsNew.VERSION}" else "Welcome tour"
         eyebrowCount.text = if (whatsNew) "${index + 1} of ${pages.size}" else "· ${index + 1} of ${pages.size}"
         // one page is nothing to count: no "1 of 1"
@@ -1378,10 +1379,24 @@ class TutorialActivity : Activity(), KeyGridView.Listener {
         sv.post { cardIntoView() }
     }
 
+    /** A small upright phone: before a page scrolls (and cuts its title), the small line above goes, then the body keeps only its last sentence. */
+    private fun makeRoomForTitle(sv: ScrollView) {
+        val room = sv.height - sv.paddingTop - sv.paddingBottom
+        fun over(): Boolean {
+            words.measure(View.MeasureSpec.makeMeasureSpec(words.width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+            return words.measuredHeight > room
+        }
+        if (room <= 0 || words.width <= 0) return
+        if (over()) eyebrowRow.visibility = View.GONE
+        // (the last page's words are written when it opens, not in the list)
+        if (over()) body.text = JobHints.fill(pages[page].body.ifEmpty { body.text.toString() }.substringAfterLast(". "))
+    }
+
     /** Upright screens: a page too tall for its room scrolls just far enough that its step card shows whole. */
     private fun cardIntoView() {
         val sv = wordsScroll ?: return
         val box = cardBox() ?: return
+        makeRoomForTitle(sv)
         sv.post {
             var y = 0; var v: View? = box
             while (v != null && v !== sv) { y += v.top; v = v.parent as? View }
@@ -1550,7 +1565,9 @@ class TutorialActivity : Activity(), KeyGridView.Listener {
     internal fun showcaseTooSmallForCheck(): String? = showcaseView?.apply { minFit = minFitForCheck }?.tooSmallForCheck()
 
     /** For the checks: what TourBalanceTest measures on the page on show. */
-    internal class Balance(val pieces: String, val scale: Float, val titlePx: Float, val screenShortPx: Int, val screenH: Int, val cardFill: Float?, val biggestBand: Float)
+    internal class Balance(val pieces: String, val scale: Float, val titlePx: Float, val screenShortPx: Int, val screenH: Int, val cardFill: Float?, val biggestBand: Float,
+        /** The title's top is cut off (an upright screen scrolled past it). */
+        val titleCut: Boolean)
     internal fun balanceForCheck(): Balance {
         val root = window.decorView
         val loc = IntArray(2)
@@ -1573,7 +1590,8 @@ class TutorialActivity : Activity(), KeyGridView.Listener {
                 natural.toFloat() / b.height
             }
         }
-        return Balance(pieces.joinToString { it.toShortString() }, tourScale, title.textSize, minOf(root.width, root.height), root.height, fill, biggest.toFloat() / root.height)
+        return Balance(pieces.joinToString { it.toShortString() }, tourScale, title.textSize, minOf(root.width, root.height), root.height, fill, biggest.toFloat() / root.height,
+            wordsScroll?.let { sv -> title.isShown && box(title)?.let { t -> sv.getLocationInWindow(loc); t.top < loc[1] } == true } ?: false)
     }
 
     /** For the checks: where the keyboard window sits on screen, and how big its keys are drawn (1 = full size). */
@@ -2933,7 +2951,7 @@ class TutorialActivity : Activity(), KeyGridView.Listener {
         val again = toReview()
         title.text = if (learnt.isEmpty() || again.isEmpty()) "You're all set" else "Nicely done"
         body.text = when {
-            remote || learnt.isEmpty() -> "That's everything. Settings → Help replays this tour."
+            remote || learnt.isEmpty() -> "That's everything. Settings\u00A0→\u00A0Help replays this tour."
             again.isEmpty() -> "Every turn, first time. Hold $rtName any time to see what the keys do."
             else -> "Worth another go: ${again.joinToString(", ") { it.title.replaceFirstChar { c -> c.lowercase() } }}."
         }
@@ -3289,7 +3307,7 @@ class TutorialActivity : Activity(), KeyGridView.Listener {
         const val SHOWCASE_SCALE = 0.94f
         const val SHOWCASE_MORPH_MS = Design.MOTION_MORPH        // a near-identical device changes in place instead
         const val PICTURE_NARROW_DP = 150f  // portrait: the device's height above the keyboard
-        const val PICTURE_NARROW_MIN_DP = 96f  // ...and the least it gives up to the words on a short upright screen
+        const val PICTURE_NARROW_MIN_DP = 92f  // ...and the least it gives up to the words on a short upright screen
         const val ROW_TEXT_GAP_DP = Design.SPACE_S   // between a row's buttons and its words
         const val ROW_GAP_DP = 2f                    // between rows in the list
         const val MARKER_WIDTH_DP = Design.SPACE_XS  // the current-row marker: 4 dp wide...

@@ -82,7 +82,44 @@ object Icons {
         }, paint)
     }
 
-    fun enter(canvas: Canvas, cx: Float, cy0: Float, s: Float, paint: Paint) {
+    /** Enter: what it does in this box. Search, Go, Send, Next field and Done, or the arrow for a new line. */
+    fun enter(canvas: Canvas, cx: Float, cy: Float, s0: Float, paint: Paint, look: EnterLook) {
+        val s = s0 * 1.08f
+        when (look) {
+            EnterLook.NEW_LINE -> newLine(canvas, cx, cy, s0, paint)
+            EnterLook.SEARCH -> one(canvas, paint) {
+                val r = s * 0.68f; val x = cx - s * 0.18f; val y = cy - s * 0.18f
+                addCircle(x, y, r, Path.Direction.CW); line(x + r * 0.7071f, y + r * 0.7071f, cx + s * 0.92f, cy + s * 0.92f)
+            }
+            EnterLook.GO -> one(canvas, paint) {
+                val x = cx - s * 0.08f          // the head is the heavy end: a touch left looks centred
+                line(x - s * 0.98f, cy, x + s * 0.98f, cy)
+                moveTo(x + s * 0.28f, cy - s * 0.7f); lineTo(x + s * 0.98f, cy); lineTo(x + s * 0.28f, cy + s * 0.7f)
+            }
+            EnterLook.SEND -> one(canvas, paint) {
+                val k = s * 0.95f; val x = cx - s * 0.06f; val y = cy + s * 0.06f
+                moveTo(x + k, y - k); lineTo(x + k * 0.3f, y + k); lineTo(x - k * 0.1f, y + k * 0.1f); lineTo(x - k, y - k * 0.3f); close()
+                line(x + k, y - k, x - k * 0.1f, y + k * 0.1f)
+            }
+            EnterLook.NEXT -> one(canvas, paint) {
+                val x = cx - s * 0.09f
+                line(x - s, cy, x + s * 0.55f, cy)
+                moveTo(x - s * 0.08f, cy - s * 0.64f); lineTo(x + s * 0.55f, cy); lineTo(x - s * 0.08f, cy + s * 0.64f)
+                line(x + s, cy - s * 0.7f, x + s, cy + s * 0.7f)
+            }
+            EnterLook.DONE -> one(canvas, paint) { moveTo(cx - s * 0.9f, cy + s * 0.05f); lineTo(cx - s * 0.25f, cy + s * 0.7f); lineTo(cx + s * 0.95f, cy - s * 0.6f) }
+        }
+    }
+
+    /** A lock: the copy waiting to be pasted is private. */
+    fun lock(canvas: Canvas, cx: Float, cy: Float, s: Float, paint: Paint) = one(canvas, paint) {
+        addRoundRect(cx - s * 0.72f, cy - s * 0.12f, cx + s * 0.72f, cy + s * 0.95f, s * 0.26f, s * 0.26f, Path.Direction.CW)
+        moveTo(cx - s * 0.44f, cy - s * 0.12f); lineTo(cx - s * 0.44f, cy - s * 0.5f)
+        arcTo(cx - s * 0.44f, cy - s * 0.94f, cx + s * 0.44f, cy - s * 0.06f, 180f, 180f, false)
+        lineTo(cx + s * 0.44f, cy - s * 0.12f)
+    }
+
+    private fun newLine(canvas: Canvas, cx: Float, cy0: Float, s: Float, paint: Paint) {
         // Lifted a tenth: the arrowhead's weight sits low, so drawn on the maths centre it looked low (IconSheetTest)
         val cy = cy0 - s * 0.1f
         canvas.drawPath(Path().apply {
@@ -274,3 +311,6 @@ object Icons {
     private const val LOOP_SWEEP = 290f
     private const val LOOP_POINTS = 48
 }
+
+/** What Enter does in the box you are in. */
+enum class EnterLook { NEW_LINE, SEARCH, GO, SEND, NEXT, DONE }

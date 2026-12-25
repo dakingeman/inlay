@@ -122,7 +122,7 @@ The welcome tour opens the first time, and you can replay it any time from **Abo
 | **Make it yours** | 12 themes (including a see-through one), 16 highlight colours plus a custom colour you shape with Colour, Strength and Brightness (always readable), four highlight styles, three key shapes, two layouts, three sizes, a number row, Select, Cut, Copy and Paste as words or icons, and Xbox, PlayStation or Switch button icons. |
 | **Nine sound packs** | Soft, Thock, Tactile, Typewriter and Felt for real-key sounds; Chime, Glass, Pop and Retro for little notes in one scale. Vibration is tuned so even small motors are felt. |
 | **Fits every screen** | Wide, 4:3, portrait or split screen. The keyboard never covers more than 60 % of the screen. On Android 13 and newer with gesture navigation, it also uses the empty strip Android adds under keyboards (Use the full screen height, on by default). |
-| **A Settings app for the controller** | Six tabs, each about one thing, a slim bar showing where you are on long pages, and Find (RB) for any setting. A live keyboard preview (press Y), the tour, a short What's new after each update, back up and restore, and your highlight colour all through it. |
+| **A Settings app for the controller** | Six tabs, each about one thing, a slim bar showing where you are on long pages, and Find (Start) for any setting. A live keyboard preview (press Y), the tour, a short What's new after each update, back up and restore, and your highlight colour all through it. |
 | **Types straight into the app** | No full-screen typing box covering your game or launcher. |
 
 ## Controls

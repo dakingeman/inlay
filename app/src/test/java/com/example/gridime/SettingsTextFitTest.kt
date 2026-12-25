@@ -42,6 +42,7 @@ class SettingsTextFitTest {
                 for (v in all(s.window.decorView)) {
                     if (v.width == 0 || !v.isShown) continue
                     when {
+                        v is SegmentedView && !v.fits -> problems += "$where, $style, tab $tab: a choice's words spill out of their part"
                         v is BadgeLineView && !v.fits -> problems += "$where, $style, tab $tab: a hint with badges is cut off"
                         v is TextView && v.layout != null && (0 until v.layout.lineCount).any { v.layout.getEllipsisCount(it) > 0 } ->
                             problems += "$where, $style, tab $tab: \"${v.text}\" is cut off"

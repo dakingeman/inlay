@@ -264,6 +264,8 @@ class GridKeyboardService : InputMethodService(), KeyGridView.Listener {
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
         updateFullscreenMode()                      // re-check full-screen for every new text box
+        Palette.init(this)                          // the wallpaper may have changed since the last box
+        autoSpaced = null
         setExtractViewShown(false)
         // Pick up anything changed in the Settings app
         settings = KeyboardSettings.load(this)
@@ -286,6 +288,14 @@ class GridKeyboardService : InputMethodService(), KeyGridView.Listener {
             if (!restarting || kind != lastField) setField(kind)
             lastField = kind
             setTvMode(tvModeActive())
+            enterLook = when (enterAction(info)) {
+                null -> EnterLook.NEW_LINE
+                EditorInfo.IME_ACTION_SEARCH -> EnterLook.SEARCH
+                EditorInfo.IME_ACTION_SEND -> EnterLook.SEND
+                EditorInfo.IME_ACTION_NEXT -> EnterLook.NEXT
+                EditorInfo.IME_ACTION_DONE -> EnterLook.DONE
+                else -> EnterLook.GO                // Go, and anything else an app does with Enter instead of a new line
+            }
             placeholder = if (DevicePicture.resolve(this@GridKeyboardService, settings.picture) == DeviceKind.REMOTE)
                 "Type with your remote" else "Type with your controller"
         }
@@ -500,6 +510,12 @@ class GridKeyboardService : InputMethodService(), KeyGridView.Listener {
     // ACTIONS FROM THE KEY GRID (sound and vibration are played by the grid)
     // =====================================================================
     override fun onText(text: String) {
+        val spaced = autoSpaced; autoSpaced = null
+        if (text == " " && spaced != null && !selecting && selStart == selEnd &&
+            currentInputConnection?.getTextBeforeCursor(spaced.length, 0)?.toString() == spaced) {
+            lastSpaceTime = SystemClock.uptimeMillis()      // it counts as a Space: a quick second one is still a full stop
+            return
+        }
         if (text == " " && tryDoubleSpacePeriod()) return
         if (selecting) exitSelectMode(collapse = false)
         // A word just ended: learn it, and turn a lone "i" into "I"
@@ -508,6 +524,12 @@ class GridKeyboardService : InputMethodService(), KeyGridView.Listener {
         currentInputConnection?.commitText(text, 1)
         scheduleAppSync()
     }
+
+    /**
+     * What Inlay itself just typed with a space after it (a word you took, a mark it tidied), until the next key or cursor
+     * step. Space right after it is the habit of ending a word, so it adds nothing: the space is already there (1.4).
+     */
+    private var autoSpaced: String? = null
 
     private fun wordEnded() {
         val word = wordBeforeCursor()
@@ -534,21 +556,29 @@ class GridKeyboardService : InputMethodService(), KeyGridView.Listener {
         ic.commitText("$mark ", 1)
         ic.endBatchEdit()
         lastSpaceTime = 0L
+        autoSpaced = "$mark "
         scheduleAppSync()
         return true
     }
 
     override fun onDelete() {
+        autoSpaced = null
         sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL)
         if (selecting) exitSelectMode(collapse = false)
         scheduleAppSync()
     }
 
-    override fun onEnter() {
-        val options = currentInputEditorInfo?.imeOptions ?: 0
+    /** What Enter does in this box (Search, Go, Send…), or null for a new line. The Enter key and its icon both ask here. */
+    private fun enterAction(info: EditorInfo?): Int? {
+        val options = info?.imeOptions ?: 0
         val action = options and EditorInfo.IME_MASK_ACTION
-        val actionAllowed = (options and EditorInfo.IME_FLAG_NO_ENTER_ACTION) == 0
-        if (actionAllowed && action != EditorInfo.IME_ACTION_NONE && action != EditorInfo.IME_ACTION_UNSPECIFIED) {
+        return action.takeIf { (options and EditorInfo.IME_FLAG_NO_ENTER_ACTION) == 0 && it != EditorInfo.IME_ACTION_NONE && it != EditorInfo.IME_ACTION_UNSPECIFIED }
+    }
+
+    override fun onEnter() {
+        autoSpaced = null
+        val action = enterAction(currentInputEditorInfo)
+        if (action != null) {
             currentInputConnection?.performEditorAction(action)      // Search / Go / Send
         } else {
             sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER)              // new line
@@ -557,6 +587,7 @@ class GridKeyboardService : InputMethodService(), KeyGridView.Listener {
     }
 
     override fun onTool(tool: Tool) {
+        autoSpaced = null
         val ic = currentInputConnection ?: return
         when (tool) {
             Tool.SELECT -> toggleSelectMode()
@@ -599,11 +630,13 @@ class GridKeyboardService : InputMethodService(), KeyGridView.Listener {
         if (typed.isNotEmpty()) ic.deleteSurroundingText(typed.length, 0)
         ic.commitText("$word ", 1)
         ic.endBatchEdit()
+        autoSpaced = "$word "
         gridView?.setSuggestions(emptyList(), "")
         scheduleAppSync()
     }
 
     override fun onReplaceLast(expected: String, replacement: String): Boolean {
+        autoSpaced = null
         val ic = currentInputConnection ?: return false
         if (ic.getTextBeforeCursor(expected.length, 0)?.toString() != expected) return false
         ic.beginBatchEdit()
@@ -617,6 +650,7 @@ class GridKeyboardService : InputMethodService(), KeyGridView.Listener {
     override fun onClip(index: Int) {
         val text = history.all.getOrNull(index) ?: return
         if (selecting) exitSelectMode(collapse = false)
+        autoSpaced = null
         currentInputConnection?.commitText(text, 1)
         scheduleAppSync()
     }
@@ -783,6 +817,7 @@ class GridKeyboardService : InputMethodService(), KeyGridView.Listener {
 
     /** Moves the text cursor one step. Returns false at the start or end of the text, where it stays put. */
     private fun moveCursor(dir: Int): Boolean {
+        autoSpaced = null
         val ic = currentInputConnection ?: return false
         if (selecting) {
             movingEnd = (movingEnd + dir).coerceIn(0, TextOps.textLength(ic, selStart, selEnd))
@@ -810,6 +845,7 @@ class GridKeyboardService : InputMethodService(), KeyGridView.Listener {
 
     /** R2 + L1 / R1: jump (or select) a whole word. */
     private fun jumpWord(dir: Int) {
+        autoSpaced = null
         val ic = currentInputConnection ?: return
         val (text, offset) = TextOps.textAround(ic, selStart, selEnd)
         val from = when {
@@ -859,9 +895,8 @@ class GridKeyboardService : InputMethodService(), KeyGridView.Listener {
 
     private fun onClipboardChanged() {
         val clip = runCatching { clipboard?.primaryClip }.getOrNull()
-        // Password managers mark passwords as sensitive: never keep those
-        val sensitive = clip?.description?.extras?.getBoolean(EXTRA_IS_SENSITIVE) == true
-        if (settings.saveClipHistory && !sensitive) {
+        // Password managers mark passwords as private: never keep those
+        if (settings.saveClipHistory && !isPrivate(clip)) {
             clipText()?.let {
                 settleClipRemoval()
                 history.add(it)
@@ -871,8 +906,13 @@ class GridKeyboardService : InputMethodService(), KeyGridView.Listener {
         updateClipPreview()
     }
 
+    /** The app that copied it said it's private (a password manager does). */
+    private fun isPrivate(clip: android.content.ClipData?) = clip?.description?.extras?.getBoolean(EXTRA_IS_SENSITIVE) == true
+
+    /** Paste shows what it would paste; for a private copy only that there is one, and the words never leave here. */
     private fun updateClipPreview() {
-        gridView?.setClipPreview(clipText())
+        val private = isPrivate(runCatching { clipboard?.primaryClip }.getOrNull())
+        gridView?.setClipPreview(if (private) null else clipText(), private)
     }
 
     // =====================================================================

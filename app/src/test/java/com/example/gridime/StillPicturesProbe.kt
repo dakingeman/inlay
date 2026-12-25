@@ -94,3 +94,14 @@ class StillPicturesProbe {
         done("memory")
     }
 }
+
+/** New drawings for the eye: Paste with a private copy, and each Enter (writes PNGs only when INLAY_PROBE is set). */
+class NewDrawingsProbe : RealKeyboard() {
+    @org.junit.Test @org.robolectric.annotation.Config(qualifiers = "w835dp-h469dp-land-368dpi") fun drawings() {
+        val dir = System.getenv("INLAY_PROBE") ?: return; make(); open(base)
+        fun save(n: String) { val b = android.graphics.Bitmap.createBitmap(grid.width, grid.height, android.graphics.Bitmap.Config.ARGB_8888); grid.draw(android.graphics.Canvas(b))
+            java.io.File(dir, "$n.png").outputStream().use { b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) } }
+        for (st in 0..2) { grid.applySettings(base.copy(toolStyle = st)); grid.setClipPreview("hunter2", true); save("private-$st") }
+        for (l in EnterLook.values()) { grid.enterLook = l; save("enter-$l") }
+    }
+}

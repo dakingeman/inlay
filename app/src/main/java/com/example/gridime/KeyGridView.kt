@@ -406,6 +406,11 @@ class KeyGridView(context: Context) : View(context) {
     private var selecting = false
     private var selectedCount = 0
     private var clipPreview: String? = null
+    /** A private copy (a password): Paste shows a lock and always six dots, never the words or how long they are. */
+    private var clipPrivate = false
+    /** What Enter does in this box, as its icon says it. */
+    var enterLook = EnterLook.NEW_LINE
+        set(v) { if (field != v) { field = v; invalidate() } }
     private var clips: List<String> = emptyList()
 
     /**
@@ -1319,6 +1324,10 @@ class KeyGridView(context: Context) : View(context) {
     private companion object {
         val ICON_TOOLS = setOf(Tool.SELECT, Tool.CUT, Tool.COPY, Tool.PASTE)
         /** A top-row icon's half size, against the words' text size: about a capital letter's height. */
+        const val LOCK_TO_TEXT = 0.42f       // the private copy's lock, and its six dots a step apart
+        const val DOT_STEP = 0.38f
+        const val SECRET_DOTS = 6
+        const val SECRET_GAP = 0.24f          // between the lock and the dots, in letter heights
         const val ICON_TO_TEXT = 0.52f
         const val TOOL_COLUMN_DP = 46f       // a letter column this wide holds the top row's longest word ("Copy") at full size
         const val TOOL_COLUMN_ICON_DP = 70f  // ...and with its icon
@@ -1880,8 +1889,9 @@ class KeyGridView(context: Context) : View(context) {
         invalidate()
     }
 
-    fun setClipPreview(text: String?) {
-        clipPreview = text
+    fun setClipPreview(text: String?, private: Boolean = false) {
+        clipPrivate = private
+        clipPreview = text?.takeIf { !private }
             ?.replace('\n', ' ')
             ?.trim()
             ?.takeIf { it.isNotEmpty() }
@@ -2270,7 +2280,8 @@ class KeyGridView(context: Context) : View(context) {
             if (alpha <= 0f) return@forEachIndexed
             val layerSaved = if (alpha < 1f) canvas.saveLayerAlpha(stripRect(), (alpha * 255).roundToInt()) else -1
             row.forEachIndexed { c, key ->
-                val focused = drawn.any { it.row == r && it.col == c && !(highlightHidden && it === heldFocus) }
+                // (the empty clipboard's note is never lit, so its words keep the colour that reads on the ground)
+                val focused = key.type != KeyType.EMPTY && drawn.any { it.row == r && it.col == c && !(highlightHidden && it === heldFocus) }
                 val rect = keyRect(r, row, c)
                 if (focused && style == HighlightStyle.LIFT) {
                     // Lift: the content moves out with the lifted key by exactly the same step, so badges stay
@@ -2911,10 +2922,27 @@ class KeyGridView(context: Context) : View(context) {
                 // a count that changes as you select: even-width digits, so "Selecting · 9" → "10" doesn't wobble
                 if (key.tool == Tool.SELECT && selecting) textPaint.fontFeatureSettings = Design.NUMBERS_TABULAR
                 if (toolStyle > 0 && key.tool in ICON_TOOLS) drawToolWithIcon(canvas, key, rect, cy, colour, size)
-                else drawLabel(canvas, text, cx, cy, colour, size, 500)
+                else if (key.tool == Tool.PASTE && clipPrivate) {
+                    textPaint.textSize = u(size); applyFont(textPaint, 500)
+                    val w = textPaint.measureText(text); val gap = u(Design.BADGE_TEXT_GAP + 3f)
+                    val dots = w + gap + secretWidth(true) <= rect.width() - 2 * u(6f)
+                    val total = w + gap + secretWidth(dots); val x0 = cx - total / 2f
+                    drawLabel(canvas, text, x0 + w / 2f, cy, colour, size, 500)
+                    drawSecret(canvas, x0 + w + gap, cy, colour, dots)
+                } else drawLabel(canvas, text, cx, cy, colour, size, 500)
                 textPaint.fontFeatureSettings = null
             }
         }
+    }
+
+    // A private copy: a lock and six dots, sized by the word beside them ([textPaint] has its size already).
+    private fun secretWidth(dots: Boolean) = textPaint.textSize * (LOCK_TO_TEXT * 1.44f + if (dots) SECRET_DOTS * DOT_STEP + SECRET_GAP else 0f)
+    private fun drawSecret(canvas: Canvas, x: Float, cy: Float, colour: Int, dots: Boolean) {
+        val size = textPaint.textSize; val s = size * LOCK_TO_TEXT
+        Icons.lock(canvas, x + s * 0.72f, cy, s, icon(colour))
+        fillPaint.color = colour
+        if (dots) for (i in 0 until SECRET_DOTS) canvas.drawCircle(x + s * 1.44f + size * (SECRET_GAP + DOT_STEP * (i + 0.5f)), cy, size * 0.12f, fillPaint)
+        logRect(canvas, if (dots) "private:dots" else "private:lock", RectF(x, cy - s, x + secretWidth(dots), cy + s))
     }
 
     /** Whether every tool's word fits beside its icon in this row (then [toolStyle] 2 shows them). */
@@ -2957,7 +2985,14 @@ class KeyGridView(context: Context) : View(context) {
         val toolStyle = if (toolStyle == 2 && !toolWordsFit(sizeDp)) 1 else toolStyle
         logRect(canvas, "toolkey:${key.tool}", RectF(rect))
         val roomFor = RectF(rect.left + 2 * s + gap, rect.top, rect.right, rect.bottom)
+        val secret = key.tool == Tool.PASTE && clipPrivate
+        val paste = if (toolStyle == 2) textPaint.measureText("Paste") + gap else 0f
+        // no room for everything: first the dots go, then the word; the lock always stays
+        val dots = secret && roomFor.width() - 2 * u(6f) >= paste + secretWidth(true)
         val words = when (key.tool) {
+            Tool.PASTE -> if (!secret) null else if (toolStyle == 2 && roomFor.width() - 2 * u(6f) >= paste + secretWidth(dots)) "Paste" else ""
+            else -> null
+        } ?: when (key.tool) {
             Tool.SELECT -> if (selecting) (if (toolStyle == 2) toolLabelThatFits(roomFor, "Selecting · $selectedCount", "$selectedCount") else "$selectedCount")
                 else if (toolStyle == 2) "Select" else ""
             Tool.PASTE -> clipPreview?.let { if (toolStyle == 2) toolLabelThatFits(roomFor, "Paste  “$it”", "Paste", badge = key.hint)
@@ -2966,7 +3001,7 @@ class KeyGridView(context: Context) : View(context) {
         }
         textPaint.textSize = u(sizeDp); applyFont(textPaint, 500)
         val tw = if (words.isEmpty()) 0f else textPaint.measureText(words)
-        val total: Float = 2 * s + (if (words.isEmpty()) 0f else gap + tw)
+        val total: Float = 2 * s + (if (words.isEmpty()) 0f else gap + tw) + (if (secret) gap + secretWidth(dots) else 0f)
         // centred on the key, unless that would reach the badge: then centred in the room left of it
         var x0 = rect.centerX() - total / 2f
         if (x0 + total > rect.right - badgeRoom) x0 = (rect.left + rect.right - badgeRoom) / 2f - total / 2f
@@ -2978,6 +3013,7 @@ class KeyGridView(context: Context) : View(context) {
             Tool.COPY -> Icons.copy(canvas, icx, cy, s, p)
             else -> Icons.paste(canvas, icx, cy, s, p)
         }
+        if (secret) drawSecret(canvas, x0 + total - secretWidth(dots), cy, colour, dots)
         logRect(canvas, "toolicon:${key.tool}", RectF(icx - s, cy - s, icx + s, cy + s))
         if (words.isNotEmpty()) {
             textPaint.color = colour; textPaint.textAlign = Paint.Align.LEFT
@@ -3226,7 +3262,7 @@ class KeyGridView(context: Context) : View(context) {
     private fun icon(ink: Int) = iconPaint.apply { color = ink; style = Paint.Style.STROKE }
     private fun drawBackspace(canvas: Canvas, cx: Float, cy: Float, s: Float, ink: Int) = Icons.backspace(canvas, cx, cy, s, icon(ink))
     private fun drawUndo(canvas: Canvas, cx: Float, cy: Float, s: Float, ink: Int) = Icons.undo(canvas, cx, cy, s, icon(ink))
-    private fun drawEnter(canvas: Canvas, cx: Float, cy: Float, s: Float, ink: Int) = Icons.enter(canvas, cx, cy, s, icon(ink))
+    private fun drawEnter(canvas: Canvas, cx: Float, cy: Float, s: Float, ink: Int) = Icons.enter(canvas, cx, cy, s, icon(ink), enterLook)
     private fun drawClock(canvas: Canvas, cx: Float, cy: Float, r: Float, colour: Int) = Icons.clock(canvas, cx, cy, r, icon(colour))
     private fun drawGear(canvas: Canvas, cx: Float, cy: Float, r: Float, colour: Int) = Icons.gear(canvas, cx, cy, r, icon(colour))
 

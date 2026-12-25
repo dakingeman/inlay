@@ -1678,8 +1678,8 @@ class SettingsActivity : Activity() {
         Section("Clipboard", listOf(
             ToggleRow(this, "Remember copied text",
                 // pins are a controller's Y; a remote has no Y (the clipboard there is paste only)
-                if (Controls.of(this, settings).remote) "Your last ${Layouts.MAX_CLIP_CARDS} copies stay on this device. Passwords are never kept"
-                else "Last ${Layouts.MAX_CLIP_CARDS} copies, on this device. ${t(Job.SPACE)} pins one. Passwords are never kept",
+                if (Controls.of(this, settings).remote) "Your last ${Layouts.MAX_CLIP_CARDS} copies stay on this device. Copies marked as private are never kept"
+                else "Last ${Layouts.MAX_CLIP_CARDS} copies, on this device. ${t(Job.SPACE)} pins one. Copies marked as private are never kept",
                 settings.saveClipHistory) {
                 update(settings.copy(saveClipHistory = it))
             },

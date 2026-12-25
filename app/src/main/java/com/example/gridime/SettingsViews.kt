@@ -793,8 +793,10 @@ class SegmentedView(
     /** Room each option would like: its longest label plus comfortable padding. */
     private val iconRoom get() = if (icons == null) 0f else (ICON_DP + ICON_GAP_DP) * dp
     private val naturalSegment: Float get() = options.maxOf { text.measureText(it) } + 32f * dp + iconRoom
-    /** Room each option actually gets (less on narrow screens). */
-    private val segmentWidth: Float get() = (width - 2 * pad) / options.size
+    /** Where each option starts and ends: equal shares, or by the length of their words when the longest needs more than its share. */
+    private val edges = FloatArray(options.size + 1)
+    /** False when a label is still wider than its own part (checked on every screen size by SettingsTextFitTest). */
+    internal val fits: Boolean get() = options.indices.all { text.measureText(options[it]) + iconRoom <= edges[it + 1] - edges[it] }
 
     override fun onMeasure(widthSpec: Int, heightSpec: Int) {
         text.textSize = baseTextSize
@@ -807,9 +809,26 @@ class SegmentedView(
         super.onSizeChanged(w, h, oldw, oldh)
         // If the labels no longer fit, make the text a little smaller (never below 80 %)
         text.textSize = baseTextSize
+        val all = w - 2 * pad; val gap = 12f * dp + iconRoom
         val widest = options.maxOf { text.measureText(it) }
-        val room = segmentWidth - 12f * dp - iconRoom
-        if (widest > room && widest > 0f) text.textSize = baseTextSize * maxOf(0.8f, room / widest)
+        val room = all / options.size - gap
+        val shrink = if (widest > 0f) room / widest else 1f
+        if (shrink < 1f) text.textSize = baseTextSize * maxOf(0.8f, shrink)
+        edges[0] = pad
+        val byWords = shrink < 0.8f
+        if (byWords) {          // the largest text on a small phone: as small as it needs, which is still bigger than normal text
+            val words = options.sumOf { text.measureText(it).toDouble() }.toFloat()
+            text.textSize *= minOf(1f, (all - gap * options.size) / words)
+        }
+        val spare = (all - options.sumOf { (text.measureText(it) + gap).toDouble() }.toFloat()) / options.size
+        options.forEachIndexed { i, label -> edges[i + 1] = edges[i] + if (byWords) text.measureText(label) + gap + spare else all / options.size }
+    }
+
+    private fun middle(i: Int) = (edges[i] + edges[i + 1]) / 2f
+    /** Edge [i] for a selection that may be between two options. */
+    private fun edgeAt(at: Float, end: Int): Float {
+        val i = at.toInt().coerceIn(0, options.lastIndex); val j = (i + 1).coerceAtMost(options.lastIndex)
+        return edges[i + end] + (edges[j + end] - edges[i + end]) * (at - i)
     }
 
     fun select(index: Int) {
@@ -833,20 +852,19 @@ class SegmentedView(
         fill.color = SettingsStyle.track
         canvas.drawRoundRect(0f, 0f, width.toFloat(), h, r, r, fill)
 
-        val left = pad + indicator * segmentWidth
         fill.color = SettingsStyle.accent
-        canvas.drawRoundRect(left, pad, left + segmentWidth, h - pad, r - pad, r - pad, fill)
+        canvas.drawRoundRect(edgeAt(indicator, 0), pad, edgeAt(indicator, 1), h - pad, r - pad, r - pad, fill)
 
         val baseline = h / 2f - (text.descent() + text.ascent()) / 2f
         options.forEachIndexed { i, label ->
             val onIndicator = 1f - min(1f, abs(indicator - i))
             text.color = SettingsStyle.blend(SettingsStyle.textPrimary, SettingsStyle.onAccent, onIndicator)
             val icon = icons?.getOrNull(i)
-            if (icon == null) canvas.drawText(label, pad + segmentWidth * (i + 0.5f), baseline, text)
+            if (icon == null) canvas.drawText(label, middle(i), baseline, text)
             else {
                 // the picture and the word as one centred group
                 val group = ICON_DP * dp + ICON_GAP_DP * dp + text.measureText(label)
-                val x0 = pad + segmentWidth * (i + 0.5f) - group / 2f
+                val x0 = middle(i) - group / 2f
                 icon(canvas, x0 + ICON_DP * dp / 2f, h / 2f, text.color)
                 canvas.drawText(label, x0 + ICON_DP * dp + ICON_GAP_DP * dp + text.measureText(label) / 2f, baseline, text)
             }
@@ -860,7 +878,7 @@ class SegmentedView(
 
     override fun onTouchEvent(e: MotionEvent): Boolean {
         if (e.actionMasked == MotionEvent.ACTION_UP) {
-            val index = ((e.x - pad) / segmentWidth).toInt().coerceIn(0, options.lastIndex)
+            val index = options.indices.firstOrNull { e.x < edges[it + 1] } ?: options.lastIndex
             if (index != selectedIndex) {
                 select(index)
                 onTap(index)

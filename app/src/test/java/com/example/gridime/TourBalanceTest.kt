@@ -59,6 +59,7 @@ class TourBalanceTest {
             report.appendLine(line); report.appendLine("    " + b.pieces)
             if (words < BAND_LOW || words > BAND_HIGH) problems += "$screen $line: words out of proportion"
             b.cardFill?.let { if (it < FILL_MIN) problems += "$screen $line: card mostly empty" }
+            if (b.titleCut) problems += "$screen $line: the title is cut at the top"
             if (b.biggestBand > BAND_MAX) problems += "$screen $line: empty band"
             if (shots) {
                 val v = t.window.decorView
