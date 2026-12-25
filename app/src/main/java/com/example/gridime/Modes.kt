@@ -55,7 +55,7 @@ object ModeTable {
         modes.twoStick && !modes.split -> "Two-stick needs Split"
         modes.twoStick && modes.tvMode -> "Two-stick doesn't work in TV mode"
         modes.twoStick && kind != InputKind.PAD -> "Two-stick needs a controller"
-        modes.leanKeys && kind != InputKind.PAD -> "Lean keys need a controller"
+        modes.leanKeys && kind != InputKind.PAD -> "Fewer keys needs a controller"
         else -> null
     }
 

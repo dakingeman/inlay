@@ -164,11 +164,13 @@ class KeyGridView(context: Context) : View(context) {
     private val toolsOnColumns: Boolean get() {
         if (columnsOf !== settings || columnsWidth != width || columnsScale != scale || columnsMode != (if (splitOn) 1 else if (tv) 2 else 0) + 3 * toolStyle) {
             columnsOf = settings; columnsWidth = width; columnsScale = scale; columnsMode = (if (splitOn) 1 else if (tv) 2 else 0) + 3 * toolStyle
-            val column = (if (splitOn) splitUnit else contentWidth() / Layouts.UNITS) * Layouts.UNITS / settings.language.columns
+            val column = (if (splitOn) splitUnitFor(width.toFloat()) else contentWidth() / Layouts.UNITS) * Layouts.UNITS / settings.language.columns
             columnsFit = column >= u(if (toolStyle == 2) TOOL_COLUMN_ICON_DP else TOOL_COLUMN_DP)
         }
         return columnsFit
     }
+    /** The columns the tools stand on when the keyboard isn't split (0: none), for parting from there. */
+    private val joinedColumns get() = settings.language.columns.takeIf { contentWidth() / it >= u(if (toolStyle == 2) TOOL_COLUMN_ICON_DP else TOOL_COLUMN_DP) } ?: 0
     private var columnsOf: KeyboardSettings? = null
     private var columnsWidth = 0
     private var columnsScale = 0f
@@ -251,7 +253,10 @@ class KeyGridView(context: Context) : View(context) {
         val oldLook = if (s.toneIndex != settings.toneIndex && (solidBehind != 0 || !clear && !s.tone.clear) && opening == 1f && isShown && width > 0 && !quiet && spreads && ValueAnimator.areAnimatorsEnabled()) {
             val began = SystemClock.uptimeMillis(); picture().also { spreads = SystemClock.uptimeMillis() - began < Design.LIGHT_SLOW_PICTURE } } else null
         val oldGrounds = grounds()
+        val parts = s.split != settings.split && spreads && !quiet && !s.tone.clear && s.toneIndex == settings.toneIndex && !tv && s.tvMode == settings.tvMode &&
+            isShown && width > 0 && ValueAnimator.areAnimatorsEnabled()
         settings = s
+        if (parts) part(s.split) else if (closing || partAnim != null) settlePart()
         val tone = s.tone
         clear = tone.clear
         if (clear) {
@@ -1616,12 +1621,12 @@ class KeyGridView(context: Context) : View(context) {
     /** A press: whatever is still lighting up is done, in this frame. Keys being held stay down. */
     fun finishLight() {
         if (quiet) return
-        for (a in arrayOf(openAnim, pageAnim, waveAnim)) if (a?.isStarted == true) a.end()
+        for (a in arrayOf(openAnim, pageAnim, waveAnim, partAnim)) if (a?.isStarted == true) a.end()
         for (f in arrayOf(leftFocus, rightFocus)) if (f.downBy == null) lift(f)
     }
 
     /** For the checks: what is still lighting up, spreading or down. */
-    internal fun lightForCheck() = listOfNotNull("opening $opening".takeIf { opening < 1f }, "page".takeIf { pageLight != null }, "wave".takeIf { wave != null },
+    internal fun lightForCheck() = listOfNotNull("opening $opening".takeIf { opening < 1f }, "page".takeIf { pageLight != null }, "wave".takeIf { wave != null }, "parting".takeIf { partAnim != null },
         "left key down".takeIf { leftFocus.down > 0f }, "right key down".takeIf { rightFocus.down > 0f })
     /** The theme's lip under its keys (0: flat keys). */
     private val lipHeight get() = if ((look?.lip ?: 0) != 0) u(Design.RETRO_LIP_DP) else 0f
@@ -2188,7 +2193,7 @@ class KeyGridView(context: Context) : View(context) {
             measuringAgain = true
             try { return onMeasure(widthSpec, heightSpec) } finally { measuringAgain = false }
         }
-        val h = bodyTop + bodyHeight + (if (tv) u(TV_PANEL_PAD) + u(1f) else edge) + tvBottomMargin() + (if (splitOn) splitMargin else 0f)
+        val h = bodyTop + bodyHeight + (if (tv) u(TV_PANEL_PAD) + u(1f) else edge) + tvBottomMargin() + splitLift
         setMeasuredDimension(MeasureSpec.getSize(widthSpec), h.roundToInt())
     }
 
@@ -2228,7 +2233,7 @@ class KeyGridView(context: Context) : View(context) {
     private val bodyTop get() = keysTop + toolHeight + gap
     /** The keys' frame: four full rows, or the three Lean keys leaves. Every page keeps it, so the keyboard never jumps. */
     private val frameRows get() = leanRows ?: 4
-    private val bodyHeight get() = (if (settings.numberRow) numRowHeight + numRowGap else 0f) + frameRows * keyHeight + (frameRows - 1) * gap
+    private val bodyHeight get() = (if (settings.numberRow) numRowHeight + numRowGap else 0f) + frameRows * keyHeight + (frameRows - 1) * gap - splitLift
     private val numberRowSpace get() = if (hasNumberRow) numRowHeight + numRowGap else 0f
     /** A full key's height: the frame shared out between its rows (the same on every page). */
     private val slotHeight get() = (bodyHeight - numberRowSpace - (frameRows - 1) * gap) / frameRows
@@ -2262,9 +2267,9 @@ class KeyGridView(context: Context) : View(context) {
     private fun keyRect(r: Int, row: List<Key>, col: Int): RectF {
         val rows = allRows()
         if (rows.getOrNull(r) !== row) return makeKeyRect(r, row, col)
-        if (rectsOf !== rows || rectsWidth != width || rectsScale != scale || rectsTv != tv) {
+        if (rectsOf !== rows || rectsWidth != width || rectsScale != scale || rectsTv != tv || rectsPart != apart) {
             keptRects = rows.mapIndexed { i, keys -> keys.indices.map { makeKeyRect(i, keys, it) } }
-            rectsOf = rows; rectsWidth = width; rectsScale = scale; rectsTv = tv
+            rectsOf = rows; rectsWidth = width; rectsScale = scale; rectsTv = tv; rectsPart = apart
         }
         return keptRects[r][col]
     }
@@ -2273,13 +2278,24 @@ class KeyGridView(context: Context) : View(context) {
     private var rectsWidth = 0
     private var rectsScale = 0f
     private var rectsTv = false
+    private var rectsPart = 1f
 
     private fun makeKeyRect(r: Int, row: List<Key>, col: Int): RectF {
         val unit = if (splitOn) splitUnit else contentWidth() / Layouts.UNITS
         val origin = if (splitOn) splitKeysLeft(right = false) else contentLeft()
         val x = origin + keyLeftUnits(row, col) * unit
         val top = rowTop(r)
-        return RectF(x + gap / 2f, top, x + row[col].weight * unit - gap / 2f, top + rowHeight(r))
+        val rect = RectF(x + gap / 2f, top, x + row[col].weight * unit - gap / 2f, top + rowHeight(r))
+        // Parting: the tools stand in other places in Split, so each goes there from its own place on the normal keyboard
+        if (r == 0 && splitOn && apart < 1f) {
+            val whole = Layouts.toolRow(settings.selectAllButton, if (showWords) words else emptyList(), false, voiceAvailable, joinedColumns)
+            val i = whole.indexOfFirst { it.type == row[col].type && it.tool == row[col].tool && it.label == row[col].label }
+            if (i >= 0 && row[col].type == KeyType.TOOL) {
+                val u = contentWidth() / Layouts.UNITS; val l = contentLeft() + ((Layouts.UNITS - rowWidth(whole)) / 2f + rowWidth(whole.take(i))) * u
+                rect.left = between(l + gap / 2f, rect.left); rect.right = between(l + whole[i].weight * u - gap / 2f, rect.right)
+            }
+        }
+        return rect
     }
 
     /** The whole tool strip's band (both windows in Split): for fading it as one. */
@@ -2321,6 +2337,9 @@ class KeyGridView(context: Context) : View(context) {
     /** The widest half of any row, in units: half a row, or one column more in languages with odd columns. */
     private val splitHalf get() = Layouts.splitHalfUnits(settings.language)
     private val splitMargin get() = u(SPLIT_MARGIN_DP)
+    /** The room under the two windows. It comes out of the keys (about a dp and a half each), so the keyboard is as tall
+     *  as the normal one and the app behind never moves when you switch (1.4). */
+    private val splitLift get() = if (splitOn) splitMargin * apart else 0f
 
     /**
      * A unit's width in Split: keys about twice as wide as tall, smaller only when the screen needs it.
@@ -2336,20 +2355,52 @@ class KeyGridView(context: Context) : View(context) {
         // ...kept at this size: the keys take whatever width is left beside it
         return (w - 2 * (splitMargin + 2 * edge) - gapNormal) / (2 * splitHalf)
     }
-    private val splitUnit get() = splitUnitFor(width.toFloat())
+    private val splitUnit get() = between(contentWidth() / (2 * splitHalf), splitUnitFor(width.toFloat()))
+    private fun between(joined: Float, split: Float) = if (apart == 1f) split else joined + (split - joined) * apart
 
-    private fun splitFits(w: Float) = settings.split && allowSplit && !tv &&
+    /**
+     * Parting (1.4): the keyboard opens into its two halves, and closes up again, as one calm movement. [apart] is how far
+     * it has come: 0 the halves touch, exactly where the normal keyboard's keys are, 1 they stand at the sides. Every place in
+     * Split is worked out from it, so keys, words and highlight are drawn sharp at each step and nothing is stretched. While it
+     * closes the keyboard still counts as split ([closing]), and turns into the normal one in the frame the halves meet.
+     * A press finishes it at once ([finishLight]), so typing never waits. Too slow a device for it ([spreads]): it's simply there.
+     */
+    private var apart = 1f
+    private var closing = false
+    private var partAnim: ValueAnimator? = null
+    private fun part(open: Boolean) {
+        val from = if (partAnim != null) apart else if (open) 0f else 1f
+        val running = partAnim; partAnim = null; running?.cancel()
+        if (!open && !splitOn) return settlePart()          // it was turned on, but never fitted here
+        closing = !open; apart = from
+        var last = 0L; var slow = 0
+        partAnim = play(Design.PART_MS, Design.EASE_STANDARD) {
+            apart = from + ((if (open) 1f else 0f) - from) * it; focusReady = false
+            val now = SystemClock.uptimeMillis(); if (last > 0L && now - last > Design.LIGHT_SLOW_FRAME) slow++; last = now
+            if (slow >= Design.LIGHT_SLOW_FRAMES) spreads = false
+            if (it >= 1f || !spreads) settlePart()
+        }
+    }
+    private fun settlePart() {
+        val running = partAnim; partAnim = null
+        apart = 1f; focusReady = false
+        if (closing) { closing = false; requestLayout() }
+        running?.cancel(); invalidate()
+    }
+    internal val apartForCheck get() = if (splitOn) apart else 0f
+
+    private fun splitFits(w: Float) = (settings.split || closing) && allowSplit && !tv &&
         resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE &&
         splitUnitFor(w) >= SPLIT_MIN_UNIT_DP * dp * fit      // a floor in real dp: Large and Largest narrow their keys to fit
 
     /** The left edge of a window's keys. The windows sit in the bottom corners, the app showing between them. */
     private fun splitKeysLeft(right: Boolean) =
-        if (!right) splitMargin + edge else width - splitMargin - edge - splitHalf * splitUnit
+        between(contentLeft(), splitMargin + edge).let { if (!right) it else width - it - splitHalf * splitUnit }
 
     /** A window's panel: its keys with the keyboard's usual margin round them, its top flush with the view's top. */
     private fun splitPanel(right: Boolean): RectF {
-        val l = splitKeysLeft(right) - edge
-        return RectF(l, 0f, l + splitHalf * splitUnit + 2 * edge, height - splitMargin)
+        val outer = between(0f, splitMargin); val inner = splitKeysLeft(false) + splitHalf * splitUnit + edge
+        return if (right) RectF(width - inner, 0f, width - outer, height - splitLift) else RectF(outer, 0f, inner, height - splitLift)
     }
     internal fun splitPanelsForCheck() = if (splitOn) listOf(splitPanel(false), splitPanel(true)) else emptyList()
     /** Demos: the split panels' corner and their hairline's colour and width, so a picture of them matches the real ones. */
@@ -2357,7 +2408,7 @@ class KeyGridView(context: Context) : View(context) {
     internal fun panelRingForDemo() = Contrast.withAlpha(Contrast.inkFor(colBackdrop), Design.ALPHA_FAINT_STRONG) to u(Design.STROKE_HAIRLINE)
 
     /** Nested corners stay parallel: the panel's corner is the keys' corner plus the margin between them. */
-    private val splitPanelCorner get() = corner + edge
+    private val splitPanelCorner get() = (corner + edge) * apart
 
     private fun splitPanelsPath() = Path().apply {
         val c = splitPanelCorner
@@ -2385,7 +2436,7 @@ class KeyGridView(context: Context) : View(context) {
             val panels = splitPanelsPath()
             fillPaint.color = colBackground
             canvas.drawPath(panels, fillPaint)
-            ringPaint.color = Contrast.withAlpha(Contrast.inkFor(colBackdrop), Design.ALPHA_FAINT_STRONG)
+            ringPaint.color = Contrast.withAlpha(Contrast.inkFor(colBackdrop), (Design.ALPHA_FAINT_STRONG * apart).roundToInt())
             ringPaint.strokeWidth = u(Design.STROKE_HAIRLINE)
             val c = splitPanelCorner; val hi = ringPaint.strokeWidth / 2f
             listOf(false, true).forEach { canvas.drawRoundRect(RectF(splitPanel(it)).apply { inset(hi, hi) }, c - hi, c - hi, ringPaint) }
@@ -2989,7 +3040,7 @@ class KeyGridView(context: Context) : View(context) {
                 val name = full ?: settings.language.short.takeIf { labelFits(it, rect) }
                 if (showName && name != null) {
                     // The language you're typing in, quietly, like phone keyboards do
-                    drawLabel(canvas, name, cx, cy, fade(quietInk(ink, seen(bg)), nameAlpha), Design.TYPE_KEY_LABEL, 500)
+                    drawLabel(canvas, name, cx, cy, fade(quietInk(ink, seen(bg)), nameAlpha * (if (splitOn) apart else 1f)), Design.TYPE_KEY_LABEL, 500)
                     if (nameAlpha < 1f) { line(1f - nameAlpha); postInvalidateOnAnimation() }
                 } else line(1f)
             }

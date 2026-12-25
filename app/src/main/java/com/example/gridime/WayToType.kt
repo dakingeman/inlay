@@ -125,12 +125,13 @@ class WayPillWindow(private val keyboard: View) {
     private val popup = PopupWindow(pill, ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
         isTouchable = false; isFocusable = false; isClippingEnabled = false; animationStyle = 0
     }
-    private val hide = Runnable { dismiss() }
+    private val hide = Runnable { pill.animate().alpha(0f).setDuration(Design.MOTION_FADE).withEndAction { dismiss() }.start() }
     // The keyboard's height can change with the switch: the pill stays just above it
     private val follow = View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> keyboard.post { if (popup.isShowing) popup.update(0, top(), -1, -1) } }
 
     fun show(way: WayToType, usable: List<WayToType>, accent: Int) {
         pill.show(way, usable, accent)
+        pill.animate().cancel(); pill.alpha = 1f
         keyboard.removeCallbacks(hide)
         keyboard.postDelayed(hide, Design.PILL_STAY_MS)
         if (popup.isShowing || keyboard.windowToken == null) return
@@ -141,7 +142,7 @@ class WayPillWindow(private val keyboard: View) {
     }
 
     fun dismiss() {
-        keyboard.removeCallbacks(hide)
+        keyboard.removeCallbacks(hide); pill.animate().cancel()
         keyboard.removeOnLayoutChangeListener(follow)
         if (popup.isShowing) runCatching { popup.dismiss() }
     }

@@ -84,3 +84,25 @@ class LiveCaption(context: Context) : LinearLayout(context) {
         }
     }
 }
+
+/** Buttons: two lines under the picture about the row you're on, a quiet one and one to act on. Either may hold button badges. */
+class JobLines(context: Context) : LinearLayout(context) {
+    init { orientation = VERTICAL; gravity = Gravity.CENTER_HORIZONTAL }
+
+    /** What they say now (checks read it too). */
+    var says: List<String> = emptyList()
+        private set
+
+    fun show(quiet: String?, main: List<String>, style: ButtonStyle) {
+        val now = listOfNotNull(quiet) + main
+        if (now == says && childCount > 0) return
+        says = now
+        removeAllViews()
+        fun line(text: String, size: Float, colour: Int) = addView(BadgeLineView(context, HintText.parse(text), style, size, colour, badgeScale = Design.BADGE_INLINE, wrap = true)
+            .apply { alignCentre = true }, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
+                if (childCount > 0) topMargin = (Design.SPACE_M * resources.displayMetrics.density).toInt() })
+        quiet?.let { line(it, Design.TYPE_CAPTION, SettingsStyle.textSecondary) }
+        main.forEach { line(it, Design.TYPE_ROW, SettingsStyle.textPrimary) }
+        contentDescription = now.joinToString(". ") { HintText.parse(it).filterIsInstance<HintPart.Text>().joinToString(" ") { p -> p.text } }
+    }
+}

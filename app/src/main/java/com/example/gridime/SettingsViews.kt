@@ -201,10 +201,22 @@ abstract class SettingRow(
     /** A row with nothing to do right now: its name steps back to the hint's grey (still readable, never faded). */
     protected fun quietTitle() { titleView.setTextColor(SettingsStyle.textSecondary) }
 
+    /** "A Undo", where the row's control was. */
+    protected fun undoBadge() = BadgeLineView(context, listOf(HintPart.Badge(ControllerButton.A), HintPart.Text("Undo")),
+        buttonStyle, Design.TYPE_ROW, SettingsStyle.accent, badgeScale = Design.BADGE_INLINE)
+
     /** Changes the row's words in place (for rows that change state, like "Cleared · Undo"). */
     protected fun setTexts(title: String, subtitle: String) {
         titleView.text = title
         (subtitleView as? TextView)?.text = subtitle
+    }
+
+    /** Another line under the name (it may hold button badges), for rows whose line changes. */
+    protected fun setSubtitle(text: String) {
+        subtitleView?.let { textsView.removeView(it) }
+        subtitleView = subtitleView(context, text).also {
+            it.visibility = if (compact) View.GONE else View.VISIBLE
+            textsView.addView(it, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT)) }
     }
 
     init {
@@ -640,10 +652,12 @@ class ActionRow(
     title: String,
     subtitle: String?,
     private val enabled: Boolean = true,
+    /** It was just done, and A takes it back. */
+    undo: Boolean = false,
     private val onPress: () -> Unit
 ) : SettingRow(context, title, subtitle) {
     init {
-        if (enabled) setControl(ChevronView(context)) else quietTitle()
+        if (undo) setControl(undoBadge()) else if (enabled) setControl(ChevronView(context)) else quietTitle()
     }
 
     override val interactive get() = enabled
@@ -1538,8 +1552,7 @@ class ModeSwitchRow(
     private fun showNote() {
         noting = true
         setTexts(onNote, onNoteLine)
-        setControl(BadgeLineView(context, listOf(HintPart.Badge(ControllerButton.A), HintPart.Text("Undo")),
-            buttonStyle, Design.TYPE_ROW, SettingsStyle.accent, badgeScale = Design.BADGE_INLINE))
+        setControl(undoBadge())
     }
 
     private fun showSwitch() {

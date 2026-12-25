@@ -7,7 +7,7 @@ import android.view.KeyEvent
  * [JobMap], so no screen has to name a button itself: it asks which button does a job right now.
  *
  * One name per job, used everywhere: Type, Close, Delete (not Backspace), Space, Cursor left, Cursor right, Symbols,
- * Shift, Select text, Enter, Keyboard size (not Resize), Take suggestion. The old words stay as Find synonyms.
+ * Shift, Select text, Enter, Change size (not Resize), Take suggestion. The old words stay as Find synonyms.
  *
  * - [id] is what gets saved. It never changes, even if the name does.
  * - [defaultButton] is the button that does the job out of the box (null: none until a mode gives it one).
@@ -39,8 +39,8 @@ enum class Job(
     SHIFT("shift", "Shift", "A capital, caps lock, or more symbols", KeyEvent.KEYCODE_BUTTON_R2, true, screenKey = KeyType.SHIFT),
     SELECT_TEXT("select_text", "Select text", "Starts selecting. Twice selects all", KeyEvent.KEYCODE_BUTTON_SELECT, true, screenTool = Tool.SELECT),
     ENTER("enter", "Enter", "New line, or the app's action (Go, Send)", KeyEvent.KEYCODE_BUTTON_START, true, screenKey = KeyType.ENTER),
-    KEYBOARD_SIZE("keyboard_size", "Keyboard size", "Cycles normal, large, largest", KeyEvent.KEYCODE_BUTTON_THUMBL, true,
-        padOnly = true, alsoCalled = "resize"),
+    KEYBOARD_SIZE("keyboard_size", "Change size", "Cycles normal, large, largest", KeyEvent.KEYCODE_BUTTON_THUMBL, true,
+        padOnly = true, alsoCalled = "resize keyboard size"),
     TAKE_SUGGESTION("take_suggestion", "Take suggestion", "Types the first suggested word", KeyEvent.KEYCODE_BUTTON_THUMBR, true, screenTool = Tool.WORD),
 
     // Not on a button out of the box. Two-stick gives the halves their triggers (see Modes.kt), and the D-pad is never moved.

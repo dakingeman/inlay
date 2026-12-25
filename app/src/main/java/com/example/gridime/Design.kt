@@ -51,6 +51,12 @@ object Design {
     val SURFACE_BG: Int = Color.BLACK
     val SURFACE_CARD: Int = Color.parseColor("#111114")
     val SURFACE_RAISED: Int = Color.parseColor("#1C1C21")          // focused row
+    // How you type (WayCards): a small handheld in three tones, the chosen card's ones brighter
+    val WAY_CARD: Int = Color.parseColor("#18181C")
+    val WAY_BODY: Int = Color.parseColor("#2B2D35"); val WAY_BODY_ON: Int = Color.parseColor("#3C3F4A")
+    val WAY_SCREEN: Int = Color.parseColor("#0B0C0F")
+    val WAY_KEYS: Int = Color.parseColor("#8A8D98"); val WAY_KEYS_ON: Int = Color.parseColor("#D5D8E0")
+    val WAY_STICK: Int = Color.parseColor("#454852"); val WAY_STICK_ON: Int = Color.parseColor("#5A5E6B")
     // What's new close-ups (WhatsNewShowcase): the keyboard's graphite, drawn small
     val SHOWCASE_PANEL: Int = Color.parseColor("#0B0C0F")         // the window around a close-up
     val SHOWCASE_KEY: Int = Color.parseColor("#1C1D22")           // a key
@@ -203,6 +209,7 @@ object Design {
     const val ALPHA_TINT_TAG = 0x26    // 15 %: "this is yours" (tags: tint, never a ring)
     const val ALPHA_TINT_SOFT = 0x40   // 25 %: shift once, the active tool
     const val ALPHA_TINT_GLOW = 0x59   // 35 %: glow, lift, text selection
+    const val ALPHA_WAY_LIT = 0x9E     // 62 %: the lit stick on a How you type card that isn't chosen
     const val ALPHA_LIFT_MAX = 0xB3    // 70 %: the most the Lift highlight's tint may take to reach 3:1
     const val ALPHA_POINTED = 0xB3     // a device button pointed at, not pressed: its ring alone at 70 %
     const val ALPHA_STICK_RIM = 115    // the clicked-in stick's inner rim, dark ink on your colour (45 %)
@@ -251,6 +258,7 @@ object Design {
     const val LIGHT_WAVE_APART = 28f   //   from this far apart there's no light, the change shows by itself
     const val LIGHT_WAVE_TAIL = 330f   //   the light is wider than the edge and trails behind it (design units)
     const val LIGHT_WAVE_FADE = 3f     //   it is full after a third of the way, and gone again at the end
+    const val PART_MS = 180L           // Split: the keyboard parts into its two halves, or closes up again (EASE_STANDARD: moving around, never past its place)
     const val LIGHT_SLOW_FRAME = 40L   // a device that takes this long between frames, this many times in one spread, is too slow for it:
     const val LIGHT_SLOW_FRAMES = 3    //   the new theme shows at once, and so do the next ones
     const val LIGHT_SLOW_PICTURE = 100L //  the same when only taking the old theme's picture takes this long

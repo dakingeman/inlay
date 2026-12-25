@@ -43,9 +43,9 @@ object SettingsFind {
         "Keyboard size" to "bigger larger smaller big small zoom scale size",
         "Key layout" to "grid classic stagger qwerty",
         "Number row" to "numbers digits 1234 above letters top",
-        "Split" to "split halves two windows thumbs",
-        "Two-stick typing" to "both sticks two thumbs split halves fast expert dual triggers bumpers type",
-        "Lean keys" to "hide keys fewer keys smaller keyboard shrink minimal expert space delete shift enter symbols",
+        WayCardsRow.TITLE to "split halves two windows thumbs normal two sticks both sticks dual stick two-stick typing fast triggers bumpers quick switch mode",
+        SettingsActivity.TWO_STICK_BUTTONS_ROW to "two-stick typing triggers bumpers type",
+        SettingsActivity.FEWER_KEYS_ROW to "lean keys hide keys fewer keys smaller keyboard shrink minimal expert space delete shift enter symbols",
         "Key shape" to "round square corners",
         "Highlight style" to "cursor outline solid glow lift",
         "Highlight motion" to "animation glide instant fluid speed",
@@ -73,15 +73,18 @@ object SettingsFind {
         "Replay the tour" to "tutorial help how to onboarding",
         "Get updates automatically" to "obtainium update updates",
         // The Buttons tab's rows are named by their job (Jobs.kt, one name each); the old everyday words still find them
+        Job.TYPE.label to "capital letter quick symbol combo shortcut",
+        Job.SPACE.label to "next accent combo shortcut",
+        Job.KEYBOARD_SIZE.label to "switch how you type quick switch combo shortcut",
+        SettingsActivity.TEST_WHERE_ROW to "try your buttons test full screen in the page",
         Job.TAKE_SUGGESTION.label to "r3 word suggestion pick stick first suggested word ${Job.TAKE_SUGGESTION.alsoCalled}".trim(),
-        Job.CURSOR_LEFT.label to "move text cursor caret arrows lb fix typo mistake correct cursor left and right",
-        Job.CURSOR_RIGHT.label to "move text cursor caret arrows rb fix typo mistake correct cursor left and right",
+        Job.CURSOR_LEFT.label to "move text cursor caret arrows lb fix typo mistake correct cursor left and right jump word combo shortcut",
+        Job.CURSOR_RIGHT.label to "move text cursor caret arrows rb fix typo mistake correct cursor left and right jump word combo shortcut",
         Job.SHIFT.label to "caps lock capital capitals uppercase",
-        Job.SYMBOLS.label to "symbols numbers punctuation 123 special characters",
+        Job.SYMBOLS.label to "symbols numbers punctuation 123 special characters next language combo shortcut",
         Job.SELECT_TEXT.label to "copy paste cut select all highlight text",
         Job.CLOSE.label to "hide dismiss close the keyboard",
-        Job.DELETE.label to "backspace erase ${Job.DELETE.alsoCalled}".trim(),
-        "Quick symbol" to "symbols hold press a key one symbol",
+        Job.DELETE.label to "backspace erase undo combo shortcut ${Job.DELETE.alsoCalled}".trim(),
         "Back up settings" to "backup back up your settings export save file",
         "Restore from backup" to "restore from a backup import load file",
     )
@@ -94,8 +97,8 @@ object SettingsFind {
     /** What Settings used to call its tabs and groups: Find still goes by those names (they count like the group's own name). */
     private val OLD_PLACES: Map<String, String> = mapOf(
         "Controller" to "device", "Buttons" to "button guide button mapping", "Help" to "about",
-        "Sticks and D-pad" to "controls", "Size and layout" to "keys", "Style" to "letters", "Writing help" to "help while typing",
-        "Setup" to "your buttons", "Combinations" to "button guide combos combinations", "Your controller" to "your device",
+        "Sticks and D-pad" to "controls", "Size and keys" to "size and layout keys", "Style" to "letters", "Writing help" to "help while typing",
+        SettingsActivity.PICK_SECTION to "combinations combos what each button does", "Your controller" to "your device",
         "Voice typing" to "languages", "Your settings" to "setup and help backup", "About Inlay" to "inlay updates",
     )
 
@@ -107,7 +110,7 @@ object SettingsFind {
         "change", "set", "turn", "make", "get", "want", "with", "and", "or", "please", "settings", "setting", "option")
 
     /** The settings people look for most (from the questions asked on Reddit and GitHub), shown before anything is typed. */
-    val POPULAR = listOf("Keyboard size", "Theme", "Number row", "Split", "Button icons", "Try your buttons")
+    val POPULAR = listOf(WayCardsRow.TITLE, "Keyboard size", "Theme", "Try your buttons")
 
     /** Rows Find leaves out: facts to read rather than things to change, and the test build's own rows. */
     fun searchable(row: SettingRow) = row !is InfoRow && !row.rowTitle.startsWith("Test build")

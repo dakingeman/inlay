@@ -88,8 +88,8 @@ class ButtonRemap private constructor(private val map: JobMap) {
 
         /** The names of Settings' rows: the job's own name, so a button is never called two things (also what Find looks for). */
         fun rowTitle(job: Int): String = name(job)
-        /** The Buttons tab's last row: puts this controller's jobs back on their own buttons. */
-        const val RESET_ROW = "Reset this controller"
+        /** Under the Buttons tab's list: puts this controller's jobs back on their own buttons. */
+        const val RESET_ROW = "Put all back"
         /** The old rows were called "Delete button" (a job's name and the word button); Find still knows them by that. */
         fun oldRowTitle(job: Int): String = "${name(job)} button"
         const val OLD_RESET_ROW = "Reset button mapping"
@@ -97,7 +97,7 @@ class ButtonRemap private constructor(private val map: JobMap) {
         /** Everyday words for Find, by row name (merged into SettingsFind.WORDS). */
         val FIND_WORDS: Map<String, String> = Job.MAPPABLE.associate {
             rowTitle(it.defaultButton!!) to "remap rebind assign map mapping controls button ${oldRowTitle(it.defaultButton!!)} ${it.alsoCalled}".trim()   // old words (Backspace, Resize) still find it
-        } + (RESET_ROW to "remap rebind reassign undo default buttons mapping controls reset button mapping")
+        } + (RESET_ROW to "remap rebind reassign undo default buttons mapping controls reset buttons this controller put back button mapping")
 
         /** A shuffle among [BUTTONS], unmoved buttons left out; nothing moved when [map] isn't one. */
         private fun of(map: Map<Int, Int>): ButtonRemap {

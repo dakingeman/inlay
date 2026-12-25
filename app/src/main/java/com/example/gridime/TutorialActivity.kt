@@ -299,7 +299,7 @@ class TutorialActivity : Activity(), KeyGridView.Listener {
                     if (controls.sticks) "${Job.KEYBOARD_SIZE.label} · Normal, Large, Largest" to JobHints.t(Job.KEYBOARD_SIZE) else null,
                     Combo.NEXT_LANGUAGE.label to "hold ${JobHints.t(Combo.NEXT_LANGUAGE)}",
                     "Find any setting · in Settings" to "{START}",         // real button: Settings' own shortcut
-                    "Themes, Split and icons · in Look" to "Settings",
+                    "Split, themes and icons" to "Settings",
                     "Sound packs · in Sound & haptics" to "Settings"),
                 Demo.YOURS),
             // The end: what you've learnt, and a second go at anything that took a few tries

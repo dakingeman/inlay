@@ -19,10 +19,10 @@ class ButtonMapRow(
     val job: Int,
     /** The button that does it now. */
     private val button: Int,
+    /** The row's second line, on screens with no picture beside the list to say it (null: one line, its name and its button). */
+    private val line: String?,
     private val onPress: (ButtonMapRow) -> Unit
-) : SettingRow(context, ButtonRemap.rowTitle(job), detail(job)) {
-
-    private val title = ButtonRemap.rowTitle(job)
+) : SettingRow(context, ButtonRemap.rowTitle(job), null) {
 
     /** The button it's on now, as a hint badge: the device picture lights it while this row has the focus. */
     val buttons: String = ButtonRemap.badge(button)
@@ -30,7 +30,10 @@ class ButtonMapRow(
     /** True when the job isn't on its own button (the mark shows). */
     val moved: Boolean = button != job
 
-    init { showButton() }
+    init { if (line == null) minimumHeight = px(48f) else setLine(line); showButton() }
+
+    /** Under the name: a few words, or a combination with its buttons. */
+    fun setLine(text: String) { if (line != null) setSubtitle(text) }
 
     private fun showButton() {
         val badge = BadgeLineView(context, HintText.parse(buttons), buttonStyle,
@@ -46,13 +49,13 @@ class ButtonMapRow(
     /** Waiting for a button (true), or back to showing the one it's on (false). */
     fun listen(on: Boolean) {
         if (on) {
-            setTexts(title, "Press the new button · D-pad cancels")
+            setLine("Press the new button · D-pad cancels")
             setControl(TextView(context).apply {
                 text = "Waiting"; textSize = Design.TYPE_ROW; typeface = SettingsStyle.medium
                 setTextColor(SettingsStyle.accent)
             })
         } else {
-            setTexts(title, detail(job))
+            line?.let { setLine(it) }
             showButton()
         }
     }
@@ -60,10 +63,6 @@ class ButtonMapRow(
     override fun activate() {
         sounds?.confirm()
         onPress(this)
-    }
-
-    private companion object {
-        fun detail(job: Int) = ButtonRemap.DETAILS.getOrNull(ButtonRemap.BUTTONS.indexOf(job)) ?: ""
     }
 }
 
