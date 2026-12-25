@@ -1,8 +1,11 @@
 package com.example.gridime
 
+import android.content.Context
 import android.os.Build
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowInsets
+import android.view.WindowManager
 
 /**
  * "Use the full screen height" (1.3). With gesture navigation, Android 13 and newer draw a band of their own inside a
@@ -40,9 +43,21 @@ object FullHeight {
         return if (found) changed else null
     }
 
-    /** The strip at the bottom of [decor] where Android draws its thin home line now, in pixels (0: it isn't showing). */
-    fun lineRoom(decor: View): Int = if (Build.VERSION.SDK_INT < 30) 0 else
-        decor.rootWindowInsets?.getInsets(android.view.WindowInsets.Type.navigationBars())?.bottom ?: 0
+    /**
+     * The strip Android keeps for its thin home line on [context]'s display, in pixels. Asked as an app would: a keyboard's
+     * own window is told the whole band's height instead (112 px, not 55, on an Odin 2 Portal). It asks the system, so
+     * once each time the keyboard opens, never per frame.
+     */
+    fun lineHeight(context: Context): Int = if (Build.VERSION.SDK_INT < 30) 0 else runCatching {
+        @Suppress("DEPRECATION") val display = context.getSystemService(WindowManager::class.java).defaultDisplay
+        navigation(context.applicationContext.createDisplayContext(display).getSystemService(WindowManager::class.java).currentWindowMetrics.windowInsets)
+    }.getOrDefault(0)
+
+    /** The room the keys leave free in [decor]: [line], or none while Android isn't showing it (0 when it couldn't be told either). */
+    fun lineRoom(decor: View, line: Int): Int = if (Build.VERSION.SDK_INT < 30) 0 else minOf(line, decor.rootWindowInsets?.let(::navigation) ?: 0)
+
+    @androidx.annotation.RequiresApi(30)
+    private fun navigation(i: WindowInsets) = i.getInsets(WindowInsets.Type.navigationBars()).bottom
 
     /** The setting turned off: the band comes back. */
     fun showBand(decor: View) = walk(decor) { v -> if (v.javaClass.simpleName == BAND && v.visibility == View.GONE) v.visibility = View.VISIBLE }

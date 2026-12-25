@@ -355,6 +355,7 @@ class GridKeyboardService : InputMethodService(), KeyGridView.Listener {
     private var bandHidden = false
     private var skippedFrames = 0
     private var navColourWas: Int? = null
+    private var homeLine = 0                        // the strip Android keeps for its home line, asked for as the keyboard opens
 
     override fun onWindowShown() {
         super.onWindowShown()
@@ -378,6 +379,7 @@ class GridKeyboardService : InputMethodService(), KeyGridView.Listener {
         // the band's place shows what's behind it (the Clear theme reaches the bottom), with no contrast scrim
         @Suppress("DEPRECATION") run { if (navColourWas == null) navColourWas = win.navigationBarColor; win.navigationBarColor = android.graphics.Color.TRANSPARENT }
         if (android.os.Build.VERSION.SDK_INT >= 29) win.isNavigationBarContrastEnforced = false
+        homeLine = FullHeight.lineHeight(this)
         tidyBand(decor)
         // Checked just before every frame is drawn: when Android has brought the band (or its room) back, that frame is
         // skipped and laid out again without it, so a wrong frame never reaches the screen. (On a layout listener, the
@@ -405,7 +407,7 @@ class GridKeyboardService : InputMethodService(), KeyGridView.Listener {
         bandHidden = true
         val room = gridView?.let { FullHeight.dropRoomBelow(it, decor) } ?: false
         // Android still draws its thin home line there, over the keys: they stop above it (0 where the line is hidden)
-        val line = FullHeight.lineRoom(decor); val moved = gridView?.let { it.systemBottom != line } ?: false
+        val line = FullHeight.lineRoom(decor, homeLine); val moved = gridView?.let { it.systemBottom != line } ?: false
         if (moved) gridView?.systemBottom = line
         return band || room || moved
     }
