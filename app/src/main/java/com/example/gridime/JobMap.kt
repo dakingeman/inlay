@@ -43,7 +43,11 @@ class JobMap private constructor(private val at: Map<Job, Int>) {
      * The code the keyboard acts on for a press of [code]: the out-of-the-box code of the job it does now.
      * Anything that isn't a mappable button (the D-pad, a remote's OK) comes back as it is.
      */
-    fun role(code: Int): Int = byButton[code]?.role ?: code
+    fun role(code: Int): Int = if (code !in BUTTONS) code else when (val job = byButton[code]) {
+        Job.TYPE_LEFT_HALF -> LEFT_HALF
+        Job.TYPE_RIGHT_HALF -> RIGHT_HALF
+        else -> job?.role ?: code
+    }
 
     /** True when every mappable job is on its own button (the keyboard then behaves exactly as before). */
     val isDefault: Boolean get() = Job.MAPPABLE.all { at[it] == it.defaultButton }
@@ -66,16 +70,20 @@ class JobMap private constructor(private val at: Map<Job, Int>) {
      */
     fun without(missing: Set<Int>): JobMap = missing.fold(this) { m, button -> Job.ofRole(button)?.let { m.with(it, button) } ?: m }
 
-    /** The effective map for [modes]. Two-stick lays out its preset on top of this map; the other modes change no jobs. */
-    fun forMode(modes: Modes): JobMap {
+    /**
+     * The effective map for [modes]. Two-stick lays out its preset on top of this map; the other modes change no jobs.
+     * On a controller without the buttons in [missing], a job the preset would put on one of them takes a free button instead,
+     * in the list's order (so Shift before Keyboard size); what is left over goes without, on a button that isn't there.
+     */
+    fun forMode(modes: Modes, missing: Set<Int> = emptySet()): JobMap {
         if (!modes.twoStick) return JobMap(at.filterKeys { it.mappable || it == Job.MOVE_HIGHLIGHT })
-        val preset = if (modes.preset == TwoStickPreset.BUMPERS) BUMPERS_PRESET else TRIGGERS_PRESET
+        val preset = presetOf(modes.preset).filterValues { it !in missing }
         val mine = at.filterKeys { it.mappable || it == Job.MOVE_HIGHLIGHT }
         val taken = preset.values.toSet()
         // Jobs the preset doesn't place keep their button, unless the preset needs it: those take the buttons left free.
-        val kept = mine.filterKeys { it !in preset }.filterValues { it !in taken }
+        val kept = mine.filterKeys { it !in preset }.filterValues { it !in taken && it !in missing }
         val displaced = Job.MAPPABLE.filter { it !in preset && it !in kept }
-        val free = BUTTONS.filter { it !in taken && it !in kept.values }
+        val free = BUTTONS.filter { it !in taken && it !in kept.values }.sortedBy { it in missing }
         val placed = displaced.zip(free).toMap()
         return JobMap(mine + preset + placed + (Job.MOVE_HIGHLIGHT to DPAD))
     }
@@ -120,6 +128,16 @@ class JobMap private constructor(private val at: Map<Job, Int>) {
             Job.TYPE_LEFT_HALF to L1, Job.TYPE_RIGHT_HALF to R1, Job.SYMBOLS to L2, Job.SHIFT to R2,
             Job.DELETE to X, Job.SPACE to Y, Job.TYPE to A, Job.TAKE_SUGGESTION to R3,
             Job.CURSOR_LEFT to KeyEvent.KEYCODE_DPAD_LEFT, Job.CURSOR_RIGHT to KeyEvent.KEYCODE_DPAD_RIGHT)
+
+        private fun presetOf(preset: TwoStickPreset) = if (preset == TwoStickPreset.BUMPERS) BUMPERS_PRESET else TRIGGERS_PRESET
+
+        /** The two buttons that type the left and the right half in [preset]. Two-stick can't do without them. */
+        fun halfButtons(preset: TwoStickPreset): List<Int> =
+            listOf(Job.TYPE_LEFT_HALF, Job.TYPE_RIGHT_HALF).map { presetOf(preset).getValue(it) }
+
+        /** What [role] says for the buttons that type a half in two-stick: codes of their own, which no real button sends. */
+        const val LEFT_HALF = -101
+        const val RIGHT_HALF = -102
 
         /** A map from [assign] (each mappable job to its button), or the default when it isn't a shuffle of the twelve buttons. */
         fun of(assign: Map<Job, Int>): JobMap {

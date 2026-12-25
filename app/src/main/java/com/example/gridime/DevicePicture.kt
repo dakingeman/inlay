@@ -69,6 +69,8 @@ fun KeyboardSettings.forControls(c: Controls) = copy(
     comboHints = comboHints && !c.remote,
     rightStick = rightStick && c.sticks,
     hasSticks = c.sticks,
+    // Two-stick typing needs two sticks (the keyboard checks the controller itself, and that Split is showing)
+    twoStick = twoStick && !c.remote && c.sticks,
     // Lean keys needs buttons (ModeTable): never on a TV remote
     leanKeys = leanKeys && ModeTable.allowed(Modes(leanKeys = true), if (c.remote) InputKind.REMOTE else InputKind.PAD))
 

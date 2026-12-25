@@ -119,6 +119,41 @@ object ButtonRoles {
     /** For a check: stands in for what Android says each controller lacks. */
     internal var missingFor: ((String) -> Set<Int>)? = null
 
+    /**
+     * Where this controller's right stick is, as its two axes, or null when it has none. Controllers don't agree: most use
+     * Z / RZ, but some put the triggers there and the stick on RX / RY. Reading the wrong pair would turn a trigger press
+     * into stick moves, so Z / RZ counts only when the triggers have their own axes, and otherwise RX / RY.
+     */
+    fun rightStick(device: android.view.InputDevice): IntArray? {
+        fun has(axis: Int) = device.getMotionRange(axis, android.view.InputDevice.SOURCE_JOYSTICK) != null
+        val ownTriggers = (has(android.view.MotionEvent.AXIS_LTRIGGER) && has(android.view.MotionEvent.AXIS_RTRIGGER)) ||
+            (has(android.view.MotionEvent.AXIS_BRAKE) && has(android.view.MotionEvent.AXIS_GAS))
+        return when {
+            ownTriggers && has(android.view.MotionEvent.AXIS_Z) && has(android.view.MotionEvent.AXIS_RZ) ->
+                intArrayOf(android.view.MotionEvent.AXIS_Z, android.view.MotionEvent.AXIS_RZ)
+            has(android.view.MotionEvent.AXIS_RX) && has(android.view.MotionEvent.AXIS_RY) ->
+                intArrayOf(android.view.MotionEvent.AXIS_RX, android.view.MotionEvent.AXIS_RY)
+            else -> null
+        }
+    }
+
+    /** Whether the controller with this lasting name has a right stick. Like [missing], one Android can't tell about is taken to have it. */
+    fun hasRightStick(descriptor: String?): Boolean {
+        if (descriptor == null) return true
+        hasRightStickFor?.let { return it(descriptor) }
+        rightStickBy[descriptor]?.let { return it }
+        val pads = runCatching {
+            android.view.InputDevice.getDeviceIds().toList().mapNotNull { android.view.InputDevice.getDevice(it) }
+                .filter { it.descriptor == descriptor && it.supportsSource(android.view.InputDevice.SOURCE_JOYSTICK) }
+        }.getOrDefault(emptyList())
+        if (pads.isEmpty()) return true
+        return pads.any { rightStick(it) != null }.also { rightStickBy[descriptor] = it }
+    }
+    private val rightStickBy = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
+
+    /** For a check: stands in for what Android says about each controller's right stick. */
+    internal var hasRightStickFor: ((String) -> Boolean)? = null
+
     /** The name the controller with this lasting name gives itself ("Xbox Wireless Controller"), or null when it isn't known. */
     fun nameOf(descriptor: String?): String? {
         if (descriptor == null) return null

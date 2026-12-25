@@ -137,6 +137,7 @@ class KeyGridView(context: Context) : View(context) {
     var followsRemap = false
         set(v) { field = v; followJobMap(settings) }
     private val mapChanged: () -> Unit = {
+        if (refreshTwoStick()) requestLayout()
         followJobMap(settings)
         if (settings.leanKeys && buildPages()) requestLayout()       // Lean keys follows the buttons in hand
         else if (settings.leanKeys) { clampFocus(); skipGap(0) }
@@ -144,7 +145,7 @@ class KeyGridView(context: Context) : View(context) {
     }
 
     private fun followJobMap(s: KeyboardSettings) {
-        val map = s.jobMapFor(JobHints.controller)
+        val map = if (twoStickOn) s.twoStickMapFor(JobHints.controller) else s.jobMapFor(JobHints.controller)
         badges.shownAs = map.takeIf { followsRemap && !it.isDefault }?.let { m -> { b: ControllerButton -> m.shownButton(b) } } ?: { it }
     }
 
@@ -185,7 +186,8 @@ class KeyGridView(context: Context) : View(context) {
         if (!settings.leanKeys) return emptySet()
         val modes = Modes(leanKeys = true, tvMode = tv)
         val missing = ButtonRoles.missing(JobHints.controller)
-        return hiddenKeys(settings.jobMapFor(JobHints.controller).forMode(modes), modes) { it !in missing && (settings.hasSticks || it !in STICK_CLICKS) }
+        val map = if (twoStickOn) settings.twoStickMapFor(JobHints.controller) else settings.jobMapFor(JobHints.controller).forMode(modes)
+        return hiddenKeys(map, modes) { it !in missing && (settings.hasSticks || it !in STICK_CLICKS) }
     }
 
     /**
@@ -220,7 +222,7 @@ class KeyGridView(context: Context) : View(context) {
         toolStyle = s.toolStyle
         val layoutChanged = s.layout != settings.layout || s.language != settings.language || s.smartKeys != settings.smartKeys ||
             s.selectAllButton != settings.selectAllButton || s.numberRow != settings.numberRow || s.split != settings.split ||
-            s.leanKeys != settings.leanKeys
+            s.leanKeys != settings.leanKeys || s.twoStick != settings.twoStick
         val heightChanged = s.numberRow != settings.numberRow || s.split != settings.split
         resetAccents()
         settings = s
@@ -255,7 +257,8 @@ class KeyGridView(context: Context) : View(context) {
         colGlow = Contrast.withAlpha(colAccent, Design.ALPHA_TINT_GLOW)
         // A retro theme's button shapes only when you ask for them: the icons you picked say which real button to press
         badges.style = s.shownButtonStyle
-        val leanHeight = buildPages()
+        val twoHeight = refreshTwoStick()
+        val leanHeight = buildPages() || twoHeight
         if (!s.wordSuggestions) words = emptyList()
         if (layer == Layer.NUMPAD && !numeric) layer = Layer.LETTERS     // smart keys just turned off
         val level = s.sizeLevel.coerceIn(0, sizeScales.lastIndex)
@@ -265,8 +268,7 @@ class KeyGridView(context: Context) : View(context) {
         badges.scale = scale
         if (layoutChanged || sizeChanged) preferredCentre = null
         focusReady = false
-        clampFocus()
-        skipGap(0)                       // the highlight was on a key Lean keys just took off: it moves to the nearest one
+        eachFocus { settle() }           // the highlight was on a key Lean keys just took off: it moves to the nearest one
         invalidate()
     }
 
@@ -365,8 +367,26 @@ class KeyGridView(context: Context) : View(context) {
     /** The tour: numbers and symbols showing. */
     val onSymbols get() = layer == Layer.SYMBOLS
     private var heldShift = false          // R2 is held right now
-    private var selRow = 2                 // row 0 is the tool strip
-    private var selCol = 4
+    /** One highlight: the key it's on, and how it's drawn. There is one, or in two-stick typing one for each half. */
+    private class Focus {
+        var row = 2                        // row 0 is the tool strip
+        var col = 4
+        var centre: Float? = null
+        val rect = RectF()
+        val ghost = RectF(); var ghostAlpha = 0f; var ghostAnim: ValueAnimator? = null
+        var glide: ValueAnimator? = null
+        var press = 1f; var pressAnim: ValueAnimator? = null
+    }
+    private val leftFocus = Focus()
+    private val rightFocus = Focus()
+    /** The highlight that everything below is about. In two-stick, the half last aimed or typed with. */
+    private var at = leftFocus
+    private var selRow: Int
+        get() = at.row
+        set(v) { at.row = v }
+    private var selCol: Int
+        get() = at.col
+        set(v) { at.col = v }
     private var selecting = false
     private var selectedCount = 0
     private var clipPreview: String? = null
@@ -377,7 +397,137 @@ class KeyGridView(context: Context) : View(context) {
      * or down. Keeps vertical moves on a straight line, so Down then Up always
      * returns to the key you left. Any sideways move forgets it.
      */
-    private var preferredCentre: Float? = null
+    private var preferredCentre: Float?
+        get() = at.centre
+        set(v) { at.centre = v }
+
+    // =====================================================================
+    // TWO-STICK TYPING (1.4): in Split, each stick has its own highlight and never leaves its half
+    // =====================================================================
+    /** Two-stick typing is at work: it's on, Split is really showing, and the controller in hand can do it. The keyboard service asks this. */
+    var twoStickOn = false
+        private set
+    /** The page has two halves to aim in. The number pad and the clipboard have one highlight, which either stick moves. */
+    private val halves get() = twoStickOn && (layer == Layer.LETTERS || layer == Layer.SYMBOLS)
+
+    val hasHalves get() = halves
+
+    /** Works out [twoStickOn] again. True when the keyboard's height changed with it (Lean keys leaves off other keys then). */
+    private fun refreshTwoStick(): Boolean {
+        val now = settings.twoStick && splitOn && settings.twoStickLacks(JobHints.controller) == null
+        if (now == twoStickOn) return false
+        resetAccents()
+        val row = selRow; val col = selCol
+        twoStickOn = now
+        if (halves) { eachFocus { home() }; goTo(row, col) }
+        focusReady = false
+        followJobMap(settings)
+        return buildPages().also { eachFocus { settle() }; invalidate() }
+    }
+
+    /** Runs [block] about [f], then goes back to the highlight it was about. */
+    private inline fun <T> on(f: Focus, block: () -> T): T { val was = at; at = f; try { return block() } finally { at = was } }
+    /** Runs [block] for every highlight there is, the one in use last. */
+    private inline fun eachFocus(block: () -> Unit) { if (twoStickOn) on(if (at === leftFocus) rightFocus else leftFocus, block); block() }
+
+    /** The keys of [row] this highlight can be on: all of them, or its own half's. */
+    private fun reach(row: List<Key>): IntRange {
+        if (!halves) return row.indices
+        val cut = Layouts.splitIndex(row)
+        val mine = if (at === rightFocus) cut..row.lastIndex else 0 until cut
+        return if (mine.isEmpty()) row.indices else mine
+    }
+    /** Whether [row] has a key for this highlight (a half of the top bar can be all empty word places). */
+    private fun usable(row: List<Key>) = reach(row).any { row[it].type != KeyType.GAP }
+
+    /** The highlight to its starting key: the middle of the keys, or of its half. */
+    private fun home() {
+        selRow = homeRow
+        selCol = if (halves) allRows()[homeRow].let { r -> reach(r).let { (it.first + it.last) / 2 } } else if (layer == Layer.NUMPAD) 1 else 4
+        preferredCentre = null
+    }
+    /** The highlight to [row], [col]. In two-stick that's the highlight of the half that key is in. */
+    private fun goTo(row: Int, col: Int) {
+        if (halves) at = allRows().getOrNull(row)?.let { if (col < Layouts.splitIndex(it)) leftFocus else rightFocus } ?: at
+        selRow = row; selCol = col; preferredCentre = null
+    }
+    /** The highlight on a key that's there now, after the keys changed around it. */
+    private fun settle() {
+        clampFocus()
+        skipGap(0)
+        if (halves && allRows()[selRow].let { !usable(it) }) home()
+    }
+
+    /** One step of a stick: the left or right half's highlight (while the accents are open, their half's stick picks one). */
+    fun steer(right: Boolean, dx: Int, dy: Int) {
+        val f = if (right) rightFocus else leftFocus
+        when {
+            !halves -> moveFocus(dx, dy)
+            f !== at && accentsBusy -> on(f) { step(dx, dy) }          // the other hand is holding a letter for its accents
+            else -> { at = f; moveFocus(dx, dy) }
+        }
+    }
+
+    /**
+     * Pointing: where a stick is pushed is the key, across its half ([x], [y]: -1 to 1). At rest that's the middle.
+     * A key keeps the highlight until the stick is clearly past its edge, so a hand that trembles never makes it flicker.
+     */
+    fun aim(right: Boolean, x: Float, y: Float) {
+        if (!halves) return
+        val f = if (right) rightFocus else leftFocus
+        val push = kotlin.math.hypot(x, y)
+        val resting = push < AIM_REST
+        // The stick's circle spread over the half's rectangle, so its corners can be reached too
+        val spread = if (resting) 0f else push / max(kotlin.math.abs(x), kotlin.math.abs(y)) / AIM_FULL
+        val ax = (x * spread).coerceIn(-1f, 1f); val ay = (y * spread).coerceIn(-1f, 1f)
+        val moved = on(f) {
+            clampFocus()
+            val rows = allRows()
+            val first = rows.indices.first { usable(rows[it]) && !(it == 0 && stripCovered) }
+            val middle = homeRow + 0.5f
+            val down = if (ay < 0) middle + ay * (middle - first) else middle + ay * (rows.size - middle)
+            val r = if (selRow >= first && down > selRow - AIM_KEEP && down < selRow + 1 + AIM_KEEP) selRow else down.toInt().coerceIn(first, rows.lastIndex)
+            val row = rows[r]
+            val left = if (right) (splitKeysLeft(true) - splitKeysLeft(false)) / splitUnit else 0f
+            val across = left + (ax + 1f) / 2f * splitHalf
+            fun off(c: Int): Float { val l = keyLeftUnits(row, c); return max(l - across, across - l - row[c].weight) }
+            val c = if (r == selRow && row[selCol].type != KeyType.GAP && off(selCol) < AIM_KEEP * row[selCol].weight) selCol
+                else reach(row).filter { row[it].type != KeyType.GAP }.minByOrNull { off(it) } ?: selCol
+            if (r == selRow && c == selCol) false else {
+                if (f === heldFocus) resetAccents()                     // moved off the letter before its accents opened
+                selRow = r; selCol = c; preferredCentre = null
+                feedback?.move()
+                animateFocus()
+                true
+            }
+        }
+        if (moved && !resting && !accentsBusy) at = f
+    }
+
+    /** Types the key a half's highlight is on, and starts the hold for accents, as A does. */
+    fun pressHalf(right: Boolean) {
+        val f = if (right) rightFocus else leftFocus
+        if (halves && f !== at) {
+            if (accentsBusy) { commitAccents(); resetAccents() }        // the other hand's letter is done
+            at = f
+        }
+        pressA(if (right) HeldBy.RIGHT else HeldBy.LEFT)
+    }
+    fun releaseHalf(right: Boolean) = releaseA(by = if (right) HeldBy.RIGHT else HeldBy.LEFT)
+
+    /** What a press on a key is held with. Only that one's release ends the hold (in two-stick the next key goes down before the last comes up). */
+    enum class HeldBy { TYPE, LEFT, RIGHT }
+    private var heldBy = HeldBy.TYPE
+    /** The highlight the held letter (or its open accents) belongs to. */
+    private var heldFocus: Focus? = null
+    /** A letter is held for its accents, or they are open. */
+    private val accentsBusy get() = accents?.let { aHeld || it.open } == true
+    /** The accents are open and this half's stick picks one. */
+    fun picksAccent(right: Boolean) = halves && accents?.open == true && at === (if (right) rightFocus else leftFocus)
+    /** For the checks: where a half's highlight is (row, column) and what key that is. */
+    internal fun halfForCheck(right: Boolean): Triple<Int, Int, Key> = (if (right) rightFocus else leftFocus).let { Triple(it.row, it.col, allRows()[it.row][it.col]) }
+    internal fun halfRectForCheck(right: Boolean) = RectF((if (right) rightFocus else leftFocus).rect)
+    internal fun activeIsRightForCheck() = at === rightFocus
 
     private fun allRows(): List<List<Key>> {
         val body = (if (hasNumberRow) listOf(Layouts.numberRow()) else emptyList()) + when (layer) {
@@ -449,23 +599,25 @@ class KeyGridView(context: Context) : View(context) {
     fun focusBestWord() {
         val i = allRows()[0].indexOfFirst { it.best }
         if (i < 0) return
-        selRow = 0
-        selCol = i
-        preferredCentre = null
+        goTo(0, i)
         animateFocus()
     }
 
     /** When the strip changes under the highlight, keep it on whatever is now in the same place. */
     private inline fun keepStripFocus(change: () -> Unit) {
-        val onStrip = selRow == 0 && accents?.open != true
-        val centre = if (onStrip) centreOf(allRows()[0], selCol.coerceIn(0, allRows()[0].lastIndex)) else 0f
+        val foci = if (twoStickOn) listOf(leftFocus, rightFocus) else listOf(at)
+        val centres = foci.map { f -> on(f) {
+            if (selRow == 0 && accents?.open != true) centreOf(allRows()[0], selCol.coerceIn(0, allRows()[0].lastIndex)) else null } }
         change()
-        if (onStrip) {
+        foci.forEachIndexed { i, f -> centres[i]?.let { centre -> on(f) {
             selCol = nearestCol(allRows()[0], centre)
-            skipGap(0)
+            settle()
             animateFocus()
-        }
+        } } }
     }
+
+    /** [col], one step past either end of [keys] coming in at the other. */
+    private fun around(col: Int, keys: IntRange) = if (col < keys.first) keys.last else if (col > keys.last) keys.first else col
 
     /** Empty word slots are never focused: step past them (towards the first word when there's no direction). */
     private fun skipGap(dir: Int) {
@@ -473,7 +625,8 @@ class KeyGridView(context: Context) : View(context) {
         if (row.getOrNull(selCol)?.type != KeyType.GAP) return
         val best = row.indexOfFirst { it.best }
         val d = if (dir != 0) dir else if (selCol < best) 1 else -1
-        repeat(row.size) { if (row[selCol].type == KeyType.GAP) selCol = (selCol + d + row.size) % row.size }
+        val keys = reach(row)
+        repeat(row.size) { if (row[selCol].type == KeyType.GAP) selCol = around(selCol + d, keys) }
     }
 
     private fun fadeStripIn() {
@@ -519,15 +672,17 @@ class KeyGridView(context: Context) : View(context) {
     fun accentsMoved() = accents?.let { it.open && it.moved } == true
 
     /** A pressed (the service calls this on the first A down). */
-    fun pressA() {
+    fun pressA(by: HeldBy = HeldBy.TYPE) {
         onDemoInput?.invoke("A", true)
-        aHeld = true
+        val other = by != heldBy
+        aHeld = true; heldBy = by; heldFocus = at
         val a = accents
         if (a != null && a.open) {
-            if (a.sticky) closeAccents(keep = true)
-            return
+            if (a.sticky || other) closeAccents(keep = true)
+            if (!other) return
         }
-        if (a != null) resetAccents()
+        if (other) { removeCallbacks(toolHold); heldTool = null }
+        if (a != null) { resetAccents(); aHeld = true }
         clampFocus()
         val rows = allRows()
         val key = rows[selRow][selCol]
@@ -560,7 +715,8 @@ class KeyGridView(context: Context) : View(context) {
 
     /** A released. */
     /** A let go ([remote]: OK on a TV remote, where the accents stay open to choose with the arrows). */
-    fun releaseA(remote: Boolean = false) {
+    fun releaseA(remote: Boolean = false, by: HeldBy = HeldBy.TYPE) {
+        if (by != heldBy) return                  // the other hand has typed since: its hold goes on
         onDemoInput?.invoke("A", false)
         aHeld = false
         endToolHold()
@@ -842,10 +998,11 @@ class KeyGridView(context: Context) : View(context) {
             chip(Job.TYPE, "Type"),
             chip(Job.CLOSE, "Cancel")
         )
-        a.moved -> listOf(chip(Job.TYPE, "Let go to type"))
+        // (held with a trigger: the button is under your finger, so the words are enough)
+        a.moved -> listOf(if (heldBy == HeldBy.TYPE) chip(Job.TYPE, "Let go to type") else listOf(HintPart.Text("Let go to type")))
         else -> listOf(
             listOf(HintPart.Text("D-pad to choose")),
-            chip(Job.TYPE, "Let go to keep it open")
+            if (heldBy == HeldBy.TYPE) chip(Job.TYPE, "Let go to keep it open") else listOf(HintPart.Text("Let go to type"))
         )
     }
 
@@ -988,9 +1145,7 @@ class KeyGridView(context: Context) : View(context) {
         words = emptyList()
         if (buildPages()) requestLayout()
         layer = if (numeric) Layer.NUMPAD else Layer.LETTERS
-        selRow = homeRow                                    // middle of the keys
-        selCol = if (layer == Layer.NUMPAD) 1 else 4
-        preferredCentre = null
+        eachFocus { home() }                                // middle of the keys
         focusReady = false
         clampFocus()
         invalidate()
@@ -1005,8 +1160,9 @@ class KeyGridView(context: Context) : View(context) {
      * short row's end) it's the nearest key, so up and down always land somewhere sensible.
      */
     private fun nearestCol(row: List<Key>, centre: Float): Int {
-        var best = row.lastIndex; var bestD = Float.MAX_VALUE
-        for (i in row.indices) {
+        val keys = reach(row)
+        var best = keys.last; var bestD = Float.MAX_VALUE
+        for (i in keys) {
             if (row[i].isLeanGap) continue                  // Lean keys left this spot empty: the highlight goes to the nearest key
             val l = keyLeftUnits(row, i); val r = l + row[i].weight
             if (centre >= l - 0.001f && centre < r - 0.001f) return i
@@ -1040,7 +1196,7 @@ class KeyGridView(context: Context) : View(context) {
     private fun clampFocus() {
         val rows = allRows()
         selRow = selRow.coerceIn(0, rows.lastIndex)
-        selCol = selCol.coerceIn(0, rows[selRow].lastIndex)
+        selCol = selCol.coerceIn(reach(rows[selRow]))
     }
 
     private val capitals get() = layer == Layer.LETTERS && (shiftState != ShiftState.OFF || heldShift)
@@ -1052,11 +1208,9 @@ class KeyGridView(context: Context) : View(context) {
     // =====================================================================
     // ANIMATION
     // =====================================================================
-    private val focusRect = RectF()
+    private val focusRect get() = at.rect
     /** Subtle: where the highlight just was, fading out (it is already on the new key). */
-    private val ghostRect = RectF()
-    private var ghostAlpha = 0f
-    private var ghostAnim: ValueAnimator? = null
+    private val ghostRect get() = at.ghost
     private var focusReady = false
 
     /**
@@ -1089,7 +1243,7 @@ class KeyGridView(context: Context) : View(context) {
         val rows = allRows()
         val r = rows.getOrNull(row) ?: return null
         if (col !in r.indices || r[col].type == KeyType.GAP || r[col].type == KeyType.EMPTY) return null
-        selRow = row; selCol = col; focusReady = false; preferredCentre = null
+        goTo(row, col); focusReady = false
         return keyRect(row, r, col)
     }
     /** Logs [r] as it really lands on screen, through any scaling the canvas has at that moment. */
@@ -1115,9 +1269,8 @@ class KeyGridView(context: Context) : View(context) {
     internal fun rowCountForTest() = allRows().size
     internal fun rowSizeForTest(row: Int) = allRows()[row].size
     internal val gapForTest get() = gap
-    private var focusAnim: ValueAnimator? = null
-    private var pressScale = 1f
-    private var pulseAnim: ValueAnimator? = null
+    private val focusAnim get() = at.glide
+    private val pressScale get() = at.press
     private var comboFade = 0f             // 0 = tool strip, 1 = RT combo chips
     private var comboAnim: ValueAnimator? = null
 
@@ -1194,6 +1347,7 @@ class KeyGridView(context: Context) : View(context) {
             invalidate()
             return
         }
+        val f = at                         // each frame below belongs to this highlight, whichever is in use by then
         val to = targetRect()
         val from = RectF(focusRect)
         focusAnim?.cancel()
@@ -1215,10 +1369,10 @@ class KeyGridView(context: Context) : View(context) {
             // press; the spot it left fades out quickly, so the eye still sees where it came from (Emre, 8 Nov: "the
             // instant a button gets pressed, it reacts"). Fluid keeps its glide, for those who like it.
             ghostRect.set(from); focusRect.set(to)
-            ghostAnim?.cancel()
-            ghostAnim = ValueAnimator.ofFloat(GHOST_FROM, 0f).apply {
+            f.ghostAnim?.cancel()
+            f.ghostAnim = ValueAnimator.ofFloat(GHOST_FROM, 0f).apply {
                 duration = Design.MOTION_GHOST; interpolator = easeOut
-                addUpdateListener { ghostAlpha = it.animatedValue as Float; invalidate() }
+                addUpdateListener { f.ghostAlpha = it.animatedValue as Float; invalidate() }
                 start()
             }
             invalidate()
@@ -1236,7 +1390,7 @@ class KeyGridView(context: Context) : View(context) {
         )
         focusRect.set(from)
         invalidate()
-        focusAnim = ValueAnimator.ofFloat(0f, 1f).apply {
+        f.glide = ValueAnimator.ofFloat(0f, 1f).apply {
             duration = sinceLast.coerceIn(Design.MOTION_FOCUS_MIN, Design.MOTION_FOCUS)
             interpolator = null                       // edges are eased individually below
             addUpdateListener {
@@ -1244,7 +1398,7 @@ class KeyGridView(context: Context) : View(context) {
                 val base = easeOut.getInterpolation(t)
                 // Fluid: the leading edge runs ~30 % ahead in time, then both settle together
                 val lead = if (fluid) easeOut.getInterpolation(minOf(1f, t * LEAD_AHEAD)) else base
-                focusRect.set(
+                f.rect.set(
                     lerp(from.left, to.left, if (movingRight) base else lead),
                     lerp(from.top, to.top, if (movingDown) base else lead),
                     lerp(from.right, to.right, if (movingRight) lead else base),
@@ -1258,12 +1412,13 @@ class KeyGridView(context: Context) : View(context) {
 
     private fun pulse(from: Float = Design.PRESS_SQUEEZE) {
         if (quiet) return
-        pulseAnim?.cancel()
-        pulseAnim = ValueAnimator.ofFloat(from, 1f).apply {
+        val f = at
+        f.pressAnim?.cancel()
+        f.pressAnim = ValueAnimator.ofFloat(from, 1f).apply {
             duration = Design.MOTION_PRESS
             interpolator = easeOut
             addUpdateListener {
-                pressScale = it.animatedValue as Float
+                f.press = it.animatedValue as Float
                 invalidate()
             }
             start()
@@ -1335,13 +1490,17 @@ class KeyGridView(context: Context) : View(context) {
             return
         }
         if (a != null) resetAccents().also { invalidate() }     // moving away before they opened
+        step(dx, dy)
+    }
+
+    /** One step of the highlight itself. */
+    private fun step(dx: Int, dy: Int) {
         val rows = allRows()
         var wrapped = false
         if (dx != 0) {
-            val size = rows[selRow].size
-            val next = selCol + dx
-            wrapped = next < 0 || next >= size
-            selCol = (next + size) % size
+            val keys = reach(rows[selRow])
+            wrapped = selCol + dx !in keys
+            selCol = around(selCol + dx, keys)
             preferredCentre = null
             skipGap(dx)
         } else if (dy != 0) {
@@ -1365,6 +1524,7 @@ class KeyGridView(context: Context) : View(context) {
     private fun rowAfter(from: Int, dy: Int, count: Int): Int {
         var next = (from + dy + count) % count
         if (next == 0 && stripCovered && count > 1) next = (next + dy + count) % count
+        if (halves) allRows().let { rows -> repeat(count) { if (!usable(rows[next])) next = (next + dy + count) % count } }
         return next
     }
     internal fun focusRowForCheck() = selRow
@@ -1396,7 +1556,7 @@ class KeyGridView(context: Context) : View(context) {
     /** Where the highlight should be: on a key, or on an accent while they're open. */
     private fun targetRect(): RectF {
         val a = accents
-        if (a != null && a.open) return cellRect(a, a.index)
+        if (a != null && a.open && at === heldFocus) return cellRect(a, a.index)
         clampFocus()
         val rows = allRows()
         return keyRect(selRow, rows[selRow], selCol)
@@ -1519,11 +1679,11 @@ class KeyGridView(context: Context) : View(context) {
         heldShift = on
         if (settings.comboHints) fadeCombo(on) else comboFade = 0f
         // On the top bar when the chips come over it: down onto the row below, so the highlight is always on something you can see
-        if (on && stripCovered && selRow == 0 && allRows().size > 1 && (accents?.open != true)) {
+        if (on) eachFocus { if (stripCovered && selRow == 0 && allRows().size > 1 && (accents?.open != true)) {
             val rows = allRows(); val target = preferredCentre ?: centreOf(rows[0], selCol)
             preferredCentre = target; selRow = 1; selCol = nearestCol(rows[1], target); skipGap(0)
             animateFocus()
-        }
+        } }
         invalidate()
     }
 
@@ -1539,7 +1699,7 @@ class KeyGridView(context: Context) : View(context) {
     fun focusKey(type: KeyType) {
         allRows().forEachIndexed { r, row ->
             val c = row.indexOfFirst { it.type == type }
-            if (c >= 0) { selRow = r; selCol = c; preferredCentre = null; animateFocus(); return }
+            if (c >= 0) { goTo(r, c); animateFocus(); return }
         }
     }
 
@@ -1547,14 +1707,15 @@ class KeyGridView(context: Context) : View(context) {
     internal fun focusLabelNow(label: String) {
         allRows().forEachIndexed { r, row ->
             val c = row.indexOfFirst { (it.type == KeyType.CHAR || it.type == KeyType.DIGIT) && displayLabel(it).equals(label, ignoreCase = true) }
-            if (c >= 0) { selRow = r; selCol = c; preferredCentre = null; animateFocus(snap = true); return }
+            if (c >= 0) { goTo(r, c); animateFocus(snap = true); return }
         }
     }
 
     /** LT, or the ?123 key itself ([fromKey]: that's the key being pressed, not LT). */
     fun toggleLayer(fromKey: Boolean = false) {
         if (!fromKey) onDemoInput?.invoke("LT", null)
-        val centre = centreOf(allRows()[selRow], selCol)
+        val foci = if (twoStickOn) listOf(leftFocus, rightFocus) else listOf(at)
+        val centres = foci.map { f -> on(f) { clampFocus(); centreOf(allRows()[selRow], selCol) } }
         layer = when (layer) {
             // Text boxes: letters <-> symbols. Number boxes go round all three:
             // number pad -> letters -> symbols -> number pad, so every character is reachable.
@@ -1563,18 +1724,21 @@ class KeyGridView(context: Context) : View(context) {
             Layer.NUMPAD -> Layer.LETTERS.also { feedback?.on() }
             Layer.CLIPS -> Layer.LETTERS.also { feedback?.off() }
         }
-        clampFocus()
-        selCol = nearestCol(allRows()[selRow], centre)
-        preferredCentre = null
-        animateFocus()
+        foci.forEachIndexed { i, f -> on(f) {
+            clampFocus()
+            selCol = nearestCol(allRows()[selRow], centres[i])
+            preferredCentre = null
+            if (twoStickOn) settle()
+            animateFocus()
+        } }
     }
 
     // Quick symbols (1.3, MaestroLiendre): hold LT, press A on a symbol, let go, and you're back on your letter, like
     // RT for one capital. A tap on LT still just swaps the layer, exactly as before.
-    private var quickFrom: Triple<Layer, Int, Int>? = null
+    private var quickFrom: Pair<Layer, List<Triple<Focus, Int, Int>>>? = null
     /** LT down: the next layer as always, remembering where you were. */
     fun quickLayerStart() {
-        quickFrom = Triple(layer, selRow, selCol)
+        quickFrom = layer to (if (twoStickOn) listOf(leftFocus, rightFocus) else listOf(at)).map { Triple(it, it.row, it.col) }
         toggleLayer()
     }
     /** LT let go: after typing with it held ([used]), straight back to the layer and key you came from. */
@@ -1583,11 +1747,13 @@ class KeyGridView(context: Context) : View(context) {
         quickFrom = null
         if (!used || layer == from.first || layer == Layer.CLIPS) return
         layer = from.first
-        selRow = from.second; selCol = from.third
-        clampFocus()
-        preferredCentre = null
         feedback?.off()
-        animateFocus()
+        from.second.forEach { (f, row, col) -> on(f) {
+            selRow = row; selCol = col
+            clampFocus()
+            preferredCentre = null
+            animateFocus()
+        } }
     }
     internal fun layerForCheck() = layer.name
 
@@ -1616,14 +1782,8 @@ class KeyGridView(context: Context) : View(context) {
         if (layer != Layer.CLIPS) return
         onClipsClosed?.invoke()
         layer = layerBeforeClips
-        if (focusOnHistoryButton) {
-            selRow = 0
-            selCol = toolRow.indexOfFirst { it.tool == Tool.HISTORY }
-        } else {
-            selRow = homeRow
-            selCol = 4
-        }
-        preferredCentre = null
+        home()
+        if (focusOnHistoryButton) goTo(0, toolRow.indexOfFirst { it.tool == Tool.HISTORY })
         animateFocus()
     }
 
@@ -1779,6 +1939,11 @@ class KeyGridView(context: Context) : View(context) {
         val wasSplit = splitOn
         splitOn = splitFits(MeasureSpec.getSize(widthSpec).toFloat())
         if (wasSplit != splitOn) { focusReady = false; preferredCentre = null; clampFocus() }
+        // Two-stick starts or stops with Split. With Lean keys that can change the rows, so the height is worked out once more
+        if (refreshTwoStick() && !measuringAgain) {
+            measuringAgain = true
+            try { return onMeasure(widthSpec, heightSpec) } finally { measuringAgain = false }
+        }
         val h = bodyTop + bodyHeight + (if (tv) u(TV_PANEL_PAD) + u(1f) else edge) + tvBottomMargin() + (if (splitOn) splitMargin else 0f)
         setMeasuredDimension(MeasureSpec.getSize(widthSpec), h.roundToInt())
     }
@@ -1875,6 +2040,7 @@ class KeyGridView(context: Context) : View(context) {
      * Turned on in a narrow place (an upright handheld, a small preview), the keyboard is simply the normal one.
      */
     private var splitOn = false
+    private var measuringAgain = false
     /** Previews that must show the normal keyboard (the tour's demos) turn this off. */
     var allowSplit = true
         set(v) { if (field != v) { field = v; requestLayout(); invalidate() } }
@@ -1969,10 +2135,10 @@ class KeyGridView(context: Context) : View(context) {
             canvas.drawColor(colBackground, android.graphics.PorterDuff.Mode.SRC)
             drawPattern(canvas)
         }
-        clampFocus()
+        eachFocus { clampFocus() }
         val rows = allRows()
         if (!focusReady) {
-            focusRect.set(targetRect())
+            eachFocus { focusRect.set(targetRect()) }
             focusReady = true
         }
         val a = accents
@@ -2028,11 +2194,16 @@ class KeyGridView(context: Context) : View(context) {
         // ...and none on the empty clipboard's note: it isn't something to pick (audit, 30 Oct 2026)
         val onNote = rows.getOrNull(selRow)?.getOrNull(selCol)?.type == KeyType.EMPTY
         val highlightHidden = a != null && a.open
-        if (ghostAlpha > 0f && !highlightHidden) {
-            fillPaint.color = Contrast.withAlpha(focusFill, ((focusFill ushr 24) * ghostAlpha).roundToInt())
-            canvas.drawRoundRect(ghostRect, corner, corner, fillPaint)
-        }
-        if (!highlightHidden && !onNote) drawHighlight(canvas)
+        // (two-stick: the other half's highlight first, and it stays while this half's accents are open)
+        val drawn = if (halves) listOf(if (at === leftFocus) rightFocus else leftFocus, at) else listOf(at)
+        drawn.forEach { f -> on(f) {
+            val hidden = highlightHidden && f === heldFocus
+            if (f.ghostAlpha > 0f && !hidden) {
+                fillPaint.color = Contrast.withAlpha(focusFill, ((focusFill ushr 24) * f.ghostAlpha).roundToInt())
+                canvas.drawRoundRect(ghostRect, corner, corner, fillPaint)
+            }
+            if (!hidden && !onNote) drawHighlight(canvas)
+        } }
 
         // 3. Labels, icons, badges
         iconPaint.strokeWidth = u(Design.STROKE_ICON)
@@ -2041,7 +2212,7 @@ class KeyGridView(context: Context) : View(context) {
             if (alpha <= 0f) return@forEachIndexed
             val layerSaved = if (alpha < 1f) canvas.saveLayerAlpha(stripRect(), (alpha * 255).roundToInt()) else -1
             row.forEachIndexed { c, key ->
-                val focused = r == selRow && c == selCol && !highlightHidden
+                val focused = drawn.any { it.row == r && it.col == c && !(highlightHidden && it === heldFocus) }
                 val rect = keyRect(r, row, c)
                 if (focused && style == HighlightStyle.LIFT) {
                     // Lift: the content moves out with the lifted key by exactly the same step, so badges stay
@@ -2587,7 +2758,7 @@ class KeyGridView(context: Context) : View(context) {
         val accentsMatter = settings.language != Language.ENGLISH
         val switchLanguage = if (settings.languages.size > 1) chip(Combo.NEXT_LANGUAGE, "Language") else null
         return listOfNotNull(
-            listOf(badge(Combo.JUMP_WORD_LEFT.then), badge(Combo.JUMP_WORD_RIGHT.then), HintPart.Text("Jump word")),
+            cursorChip("Jump word"),
             chip(Combo.CAPITAL, "Capital"),
             if (accentsMatter) accent else undo,
             switchLanguage,
@@ -2599,6 +2770,9 @@ class KeyGridView(context: Context) : View(context) {
     private fun chip(combo: Combo, word: String) = listOf(badge(combo.then), HintPart.Text(word))
     /** A tip for [job] on its own. */
     private fun chip(job: Job, word: String, presses: Int = 1) = listOf(badge(job, presses), HintPart.Text(word))
+    /** A tip for the two cursor buttons (in two-stick, the D-pad's left and right). */
+    private fun cursorChip(word: String) = (if (twoStickOn) listOf(HintPart.Dpad('L'), HintPart.Dpad('R'))
+        else listOf(badge(Job.CURSOR_LEFT), badge(Job.CURSOR_RIGHT))) + HintPart.Text(word)
     /** The job's own badge (what the keyboard draws on a key): [BadgePainter.shownAs] swaps in the button the map gave it. */
     private fun badge(job: Job, presses: Int = 1) = HintPart.Badge(ButtonRemap.BUTTON_OF.getValue(job.defaultButton!!), presses)
 
@@ -2608,7 +2782,7 @@ class KeyGridView(context: Context) : View(context) {
 
     /** Shown on the space bar in select mode, most useful first. */
     private fun selectChips(): List<List<HintPart>> = listOfNotNull(
-        listOf(badge(Job.CURSOR_LEFT), badge(Job.CURSOR_RIGHT), HintPart.Text("Extend")),
+        cursorChip("Extend"),
         if (!settings.selectAllButton) chip(Job.SELECT_TEXT, "All", presses = 2) else null,
         chip(Job.CLOSE, "Done"),
         chip(Job.SHIFT, "Word")
@@ -3054,9 +3228,7 @@ class KeyGridView(context: Context) : View(context) {
                     e.y >= rect.top - gap / 2 && e.y <= rect.bottom + gap / 2
                 if (hit) {
                     if (rows[r][c].type == KeyType.GAP) return true
-                    selRow = r
-                    selCol = c
-                    preferredCentre = null
+                    goTo(r, c)
                     animateFocus(snap = true)
                     if (holdsTool(rows[r][c])) { startToolHold(rows[r][c]); return true }
                     press(rows[r][c])
@@ -3088,6 +3260,12 @@ object SplitRoom {
         return c.screenWidthDp >= need
     }
 }
+
+// Two-stick, pointing. A stick nearer the middle than this is at rest; pushed this far it's at the edge (few sticks reach
+// a full 1); and a key keeps the highlight this share of its size past its edge.
+private const val AIM_REST = 0.15f
+private const val AIM_FULL = 0.92f
+private const val AIM_KEEP = 0.18f
 
 /** A finger held on Delete: it starts repeating after this long, then every [TOUCH_REPEAT_MS], faster after a while. */
 private const val TOUCH_REPEAT_START_MS = 420L

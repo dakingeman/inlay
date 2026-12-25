@@ -135,6 +135,7 @@ class SettingsActivity : Activity() {
         settings = KeyboardSettings.load(this).copy(showPreview = false)    // opens with the keyboard put away
         SettingsStyle.accent = settings.activeAccent
         JobHints.apply(settings)
+        JobHints.twoStick = twoStickHere()
         // The volume buttons change the same volume the sounds play at (media),
         // so what you set here is exactly what you hear on the keyboard.
         volumeControlStream = AudioManager.STREAM_MUSIC
@@ -198,6 +199,11 @@ class SettingsActivity : Activity() {
     }
 
 
+    override fun onPause() {
+        super.onPause()
+        JobHints.twoStick = false                 // the tour and What's new teach on a normal keyboard
+    }
+
     override fun onDestroy() {
         JobHints.unlisten(mapInHandChanged)
         sheetAnim?.cancel()
@@ -228,8 +234,12 @@ class SettingsActivity : Activity() {
         val languagesChanged = (changed.languages.size >= 2) != (settings.languages.size >= 2)
         // TV mode on locks Split (and off frees it), right on the same page
         val tvChanged = (changed.tvMode == TvMode.ON) != (settings.tvMode == TvMode.ON)
+        // Two-stick typing gives the buttons other jobs: the rows about buttons follow, right on the same page
+        val twoStickChanged = changed.twoStick != settings.twoStick || changed.twoStickPreset != settings.twoStickPreset || changed.split != settings.split
         settings = changed
         ButtonRoles.apply(settings)
+        rebuilding = true                         // (the page is rebuilt once, below)
+        try { JobHints.twoStick = twoStickHere() } finally { rebuilding = false }
         if (accentChanged) {
             SettingsStyle.accent = settings.activeAccent
             invalidateAll(window.decorView)
@@ -242,7 +252,7 @@ class SettingsActivity : Activity() {
         preview.setTvMode(settings.tvMode == TvMode.ON)
         preview.setPreview("ocarina of time", "", "")
         if (pictureChanged) { tabs.remote = controls.remote; tabs.findKey = !controls.remote; refreshControlBar() }
-        if ((clearChanged || pictureChanged || languagesChanged || tvChanged) && !styleChanged) {
+        if ((clearChanged || pictureChanged || languagesChanged || tvChanged || twoStickChanged) && !styleChanged) {
             val focused = focusableRows.indexOfFirst { it.hasFocus() }.coerceAtLeast(0)
             showPage(currentPage, focusIndex = focused, animate = false)
         }
@@ -282,6 +292,7 @@ class SettingsActivity : Activity() {
      * names a button redraws now, the page rebuilt in place in the same frame, the focus kept where it was.
      */
     private val mapInHandChanged: () -> Unit = {
+        JobHints.twoStick.let { was -> twoStickHere().let { if (it != was && !isDestroyed) JobHints.twoStick = it } }   // the controller now in hand may not have two sticks
         // (While Try your buttons runs the page stays put; each press reads the guide's rows afresh, so its words follow anyway)
         if (setup == null && !testing && !rebuilding && !isDestroyed && ::tabs.isInitialized && focusableRows.isNotEmpty()) {
             val waiting = mapping?.rowTitle                      // a row waiting for its button keeps waiting, on the new page
@@ -460,6 +471,7 @@ class SettingsActivity : Activity() {
         val changedElsewhere = saved.sizeLevel != settings.sizeLevel || saved.activeLanguage != settings.activeLanguage
         settings = settings.copy(tutorialDone = saved.tutorialDone, whatsNewSeen = saved.whatsNewSeen, sizeLevel = saved.sizeLevel,
             activeLanguage = saved.activeLanguage)
+        JobHints.twoStick = twoStickHere()        // put away while the tour was in front
         if (changedElsewhere) {
             // L3 or RT + LT was pressed on the keyboard meanwhile: show it here too
             preview.applySettings(previewSettings().forControls(controls))
@@ -1763,6 +1775,7 @@ class SettingsActivity : Activity() {
             GuideRow(this, "${Job.ENTER.label} · Search · Go", t(Job.ENTER)),
             GuideRow(this, "${Job.CLOSE.label} · the keyboard, select mode or the clipboard", t(Job.CLOSE))
         )
+        val halves = if (!JobHints.twoStick) emptyList() else listOf(Job.TYPE_LEFT_HALF, Job.TYPE_RIGHT_HALF).map { GuideRow(this, it.label, t(it)) }
         val letters = mutableListOf(combo(GuideRow(this, Combo.CAPITAL.label, JobHints.t(Combo.CAPITAL))))
         if (settings.holdAccents) letters += GuideRow(this, "Accents · hold, then choose", "hold ${t(Job.TYPE)}")
         letters += combo(GuideRow(this, "${Combo.NEXT_ACCENT.label} · press again for more", JobHints.t(Combo.NEXT_ACCENT)))
@@ -1778,15 +1791,20 @@ class SettingsActivity : Activity() {
             GuideRow(this, "${Job.CURSOR_LEFT.label} and right", "${t(Job.CURSOR_LEFT)} ${t(Job.CURSOR_RIGHT)}"),
             combo(GuideRow(this, "${Combo.JUMP_WORD_LEFT.label} and right", JobHints.t(Combo.JUMP_WORD_LEFT, Combo.JUMP_WORD_RIGHT)))
         )
+        if (JobHints.twoStick) {
+            // The right stick has its own half to move in, so the D-pad has the text cursor
+            typo += stick(GuideRow(this, "Move the highlight on each half", "its own stick"))
+            typo += stick(GuideRow(this, "Go to the start or end · a line in long text", "{DUP} {DDOWN}"))
+        }
         // The right stick is fixed (its pushes aren't a job to move), so it is named by JobHints and not by a button's job
-        if (!controls.remote && !(settings.rightStick && controls.sticks)) {
+        else if (!controls.remote && !(settings.rightStick && controls.sticks)) {
             // one quiet row stands for the three: they come together with the switch that moves the cursor
             sticks += if (controls.sticks) locked("Move the cursor with the stick", "Move the text cursor, jump a word, go to the start or end",
                 "Turn on Right stick moves the text cursor first", "Right stick moves the text cursor")
             else locked("Move the cursor with the stick", "Move the text cursor, jump a word, go to the start or end",
                 "Turn on My handheld has sticks first", "My handheld has sticks")
         }
-        if (settings.rightStick && controls.sticks) {
+        if (settings.rightStick && controls.sticks && !JobHints.twoStick) {
             typo.add(1, stick(GuideRow(this, "Move the cursor with the stick · further is faster", "${JobHints.RIGHT_STICK} left or right")))
             typo += stick(GuideRow(this, "Jump a word with the stick", "${t(Job.SHIFT)} + ${JobHints.RIGHT_STICK} left or right"))
             typo += stick(GuideRow(this, "Go to the start or end · a line in long text", "${JobHints.RIGHT_STICK} up or down"))
@@ -1798,7 +1816,7 @@ class SettingsActivity : Activity() {
             GuideRow(this, "Select everything", t(Job.SELECT_TEXT, 2))
         )
         val keyboard = if (controls.sticks) listOf(GuideRow(this, "${Job.KEYBOARD_SIZE.label} · Normal, Large, Largest", t(Job.KEYBOARD_SIZE))) else emptyList()
-        return GuideRows(basics + letters + words + typo + copy + keyboard, combos, sticks)
+        return GuideRows(basics + halves + letters + words + typo + copy + keyboard, combos, sticks)
     }
 
     /** A TV remote has a ring, OK and Back: the keyboard's own keys do the rest. Shown as it always was. */
@@ -1888,12 +1906,15 @@ class SettingsActivity : Activity() {
             update(settings.copy(testFullScreen = it == 1))
         }
         if (c.remote) return listOf(Section("Setup", listOf(tryRow)), Section("TV remote", remoteGuide()), Section("Expert", listOf(leanKeysRow(c))))
-        val map = JobHints.map
+        val map = settings.jobMapFor(JobHints.controller)              // the mapping itself: what two-stick lays over it stays out of it
         val missing = ButtonRoles.missing(JobHints.controller)
         // A job whose button isn't there can't be swapped: the job it swaps with would be the one left without a button
         fun job(j: Job): SettingRow {
             val button = map.buttonFor(j) ?: j.defaultButton!!
+            val now = if (JobHints.twoStick) JobHints.map.buttonFor(j) ?: button else button
             return when {
+                // Two-stick typing gives this job another button while it's on: the row says which, and A goes to its switch
+                now != button -> locked(j.label, j.hint, "On ${buttonName(now)} while Two-stick typing is on", TWO_STICK_ROW)
                 button in missing -> locked(j.label, j.hint, "This controller has no ${JobHints.printed(ButtonRemap.BUTTON_OF.getValue(button))}", null)
                 !c.sticks && button in STICK_CLICKS && j.defaultButton in STICK_CLICKS -> locked(j.label, j.hint, "Turn on My handheld has sticks first", "My handheld has sticks")
                 else -> ButtonMapRow(this, j.defaultButton!!, button) { row -> startMapping(row) }
@@ -1906,9 +1927,9 @@ class SettingsActivity : Activity() {
             Section("Moving and selecting", listOf(Job.CURSOR_LEFT, Job.CURSOR_RIGHT, Job.SELECT_TEXT).map(::job)),
             Section("Keyboard", listOf(Job.CLOSE, Job.KEYBOARD_SIZE).map(::job)),
             // Lean keys: an expert mode, always here, never on by default (a remote gets a quiet row that says why)
-            Section("Expert", listOf(leanKeysRow(c))),
+            Section("Expert", listOf(leanKeysRow(c)) + twoStickRows(c)),
             Section("Combinations", g.combos),
-            Section("Right stick", g.sticks),
+            Section(if (JobHints.twoStick) "Sticks and D-pad" else "Right stick", g.sticks),
             // Last: the jobs come first, setting up and starting over come after them (Reset is quiet when nothing has moved)
             Section("Setup", listOf(
                 // Your buttons (ButtonSetup.kt): where each face button is and which one types, set by pressing them
@@ -1916,7 +1937,7 @@ class SettingsActivity : Activity() {
                 tryRow,
                 ActionRow(this, ButtonRemap.RESET_ROW,
                     if (map.isDefault) "Every job is on its own button" else "Puts every job back on its own button", enabled = !map.isDefault) {
-                    endMapping(); if (!JobHints.map.isDefault) update(settings.withJobMap(JobMap.DEFAULT, JobHints.controller))
+                    endMapping(); if (!settings.jobMapFor(JobHints.controller).isDefault) update(settings.withJobMap(JobMap.DEFAULT, JobHints.controller))
                 }))
         )
     }
@@ -1932,6 +1953,39 @@ class SettingsActivity : Activity() {
             return locked("Lean keys", hint, "Needs a controller with buttons", null)
         return ModeSwitchRow(this, "Lean keys", hint, settings.leanKeys,
             onNote = "Lean keys on", onNoteLine = "The keyboard is smaller now") { update(settings.copy(leanKeys = it)) }
+    }
+
+    /** The printed name of the button (or the D-pad) with this code. */
+    private fun buttonName(code: Int) = ButtonRemap.BUTTON_OF[code]?.let { JobHints.printed(it) } ?: "the D-pad"
+
+    /** Why two-stick typing can't be used here, and the row that would change that (null: nothing here can). Null when it can. */
+    private fun twoStickBlocked(c: Controls): Pair<String, String?>? = when {
+        c.remote -> "Needs a controller with two sticks" to null
+        !c.sticks -> "Turn on My handheld has sticks first" to "My handheld has sticks"
+        settings.twoStickLacks(JobHints.controller) != null -> settings.twoStickLacks(JobHints.controller)!! to null
+        settings.tvMode == TvMode.ON -> "Not in TV mode" to "TV mode"
+        !SplitRoom.splitPossible(this, settings.language) -> "Split doesn't fit here right now" to "Split"
+        !settings.split -> "Turn on Split first" to "Split"
+        else -> null
+    }
+    private fun twoStickHere() = settings.twoStick && twoStickBlocked(controls) == null
+
+    /**
+     * Two-stick typing (1.4, expert): in Split, each stick moves on its own half and a button on each side types it.
+     * Off until it's turned on; where it can't be, a quiet row says why. Its layout is one choice, two ways.
+     */
+    private fun twoStickRows(c: Controls): List<SettingRow> {
+        val hint = "Split only. Each stick moves on its own half"
+        twoStickBlocked(c)?.let { (why, row) -> return listOf(locked(TWO_STICK_ROW, hint, why, row)) }
+        val typing = JobMap.halfButtons(settings.twoStickPreset).joinToString(" and ") { buttonName(it) }
+        return listOfNotNull(
+            ToggleRow(this, TWO_STICK_ROW, hint, settings.twoStick) { update(settings.copy(twoStick = it)) },
+            if (!settings.twoStick) null else ChoiceRow(this, "Two-stick buttons", "$typing type their own half",
+                TwoStickPreset.values().map { it.label }, settings.twoStickPreset.ordinal) {
+                update(settings.copy(twoStickPreset = TwoStickPreset.values()[it])) },
+            // Test builds only: both ways of aiming, to feel on the Odin before one is picked
+            if (!settings.twoStick || !packageName.endsWith(".preview")) null else ChoiceRow(this, "Two-stick aim (test)", "Step from key to key, or point straight at one",
+                listOf("Step", "Point"), if (settings.twoStickPoint) 1 else 0) { update(settings.copy(twoStickPoint = it == 1)) })
     }
 
     /** "Buttons for AYN Odin 2": the controller in hand, by the name it gives itself, or "your controller". */
@@ -2557,6 +2611,7 @@ class SettingsActivity : Activity() {
         const val MAPPING_WAIT_MS = 8000L        // Button mapping stops waiting for a button after this long
         const val MAPPING_QUIET_MS = 300L        //   and a trigger's twin signal right after it is ignored
         /** Pressed while Button mapping waits: stop waiting (the D-pad can't be mapped, so it's always free to say no). */
+        const val TWO_STICK_ROW = "Two-stick typing"
         val MAPPING_CANCEL = setOf(KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT,
             KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_BACK)
         const val BUTTON_TEST_IDLE_MS = 8000L    // the button test ends on its own after this long without a press

@@ -1,0 +1,426 @@
+package com.example.gridime
+
+import android.os.Looper
+import android.os.SystemClock
+import android.view.InputDevice
+import android.view.KeyEvent
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup
+import android.view.inputmethod.BaseInputConnection
+import android.view.inputmethod.EditorInfo
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.time.Duration
+import kotlin.math.cos
+import kotlin.math.sin
+
+/**
+ * Two-stick typing (1.4), pressed: the real keyboard at the Odin's size, with pretend sticks, triggers and D-pad.
+ * Each stick moves on its own half and never leaves it, a button on each side types it, and every key can still be reached.
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], qualifiers = "w835dp-h469dp-land-368dpi")
+class TwoStickTest {
+    private val L1 = KeyEvent.KEYCODE_BUTTON_L1; private val R1 = KeyEvent.KEYCODE_BUTTON_R1
+    private val L2 = KeyEvent.KEYCODE_BUTTON_L2; private val R2 = KeyEvent.KEYCODE_BUTTON_R2
+    private val L3 = KeyEvent.KEYCODE_BUTTON_THUMBL; private val R3 = KeyEvent.KEYCODE_BUTTON_THUMBR
+    private val A = KeyEvent.KEYCODE_BUTTON_A; private val X = KeyEvent.KEYCODE_BUTTON_X; private val Y = KeyEvent.KEYCODE_BUTTON_Y
+    private val DEL = "key ${KeyEvent.KEYCODE_DEL}"
+    private val context get() = RuntimeEnvironment.getApplication()
+    /** Time passes, one task at a time: idleFor never ends while a held stick keeps the highlight gliding. */
+    private fun idle(ms: Long) {
+        val looper = shadowOf(Looper.getMainLooper()); val end = SystemClock.uptimeMillis() + ms
+        while (true) { val next = looper.nextScheduledTaskTime.toMillis(); if (next == 0L || next > end) break; looper.runOneTask() }
+        (end - SystemClock.uptimeMillis()).let { if (it > 0) org.robolectric.shadows.ShadowSystemClock.advanceBy(Duration.ofMillis(it)) }
+    }
+
+    private val full = 11; private val small = 12; private val oneStick = 13
+    private val base = KeyboardSettings(tutorialDone = true, whatsNewSeen = WhatsNew.VERSION, showPreview = false, picture = PictureChoice.HANDHELD,
+        autoCaps = false, split = true, twoStick = true, wordSuggestions = true)
+    private val bumpers = base.copy(twoStickPreset = TwoStickPreset.BUMPERS)
+    private val point = base.copy(twoStickPoint = true)
+
+    @Before fun pads() {
+        ButtonRoles.setForCheck(false); JobHints.resetForCheck()
+        ButtonRoles.descriptorOf = { mapOf(full to "full", small to "small", oneStick to "one")[it] }
+        ButtonRoles.missingFor = { if (it == "small") setOf(L3, R3) else emptySet() }
+        ButtonRoles.hasRightStickFor = { it != "one" }
+    }
+    @After fun reset() {
+        ButtonRoles.descriptorOf = null; ButtonRoles.missingFor = null; ButtonRoles.hasRightStickFor = null
+        ButtonRoles.setForCheck(false); JobHints.resetForCheck()
+    }
+
+    // ---- The keyboard, and a pretend controller --------------------------------------------------------------------
+
+    private val sent = mutableListOf<String>()
+    private lateinit var service: GridKeyboardService
+    private val grid get() = get(service, "gridView") as KeyGridView
+    /** What is in the box, before the cursor: the accents only open on the letter that is really there. */
+    private val box = StringBuilder("hello")
+    private inner class Recorder(view: View) : BaseInputConnection(view, false) {
+        override fun sendKeyEvent(event: KeyEvent): Boolean { if (event.action == KeyEvent.ACTION_DOWN) sent += "key ${event.keyCode}"; return true }
+        override fun commitText(text: CharSequence?, newCursorPosition: Int): Boolean { sent += "$text"; box.append(text); return true }
+        override fun getTextBeforeCursor(n: Int, flags: Int): CharSequence = box.takeLast(n)
+        override fun getTextAfterCursor(n: Int, flags: Int): CharSequence = "world".take(n)
+        override fun getSelectedText(flags: Int): CharSequence? = null
+        override fun deleteSurroundingText(before: Int, after: Int): Boolean { sent += "-$before"; box.setLength(maxOf(0, box.length - before)); return true }
+    }
+    private fun fieldOf(target: Any, name: String): java.lang.reflect.Field {
+        var c: Class<*>? = target.javaClass
+        while (c != null) { runCatching { c!!.getDeclaredField(name) }.getOrNull()?.let { it.isAccessible = true; return it }; c = c.superclass }
+        error("no field $name")
+    }
+    private fun get(target: Any, name: String): Any? = fieldOf(target, name).get(target)
+
+    /** Opens the keyboard, laid out as wide as the screen, and picks up the controller [device]. */
+    private fun open(settings: KeyboardSettings, device: Int = full, kind: Int = android.text.InputType.TYPE_CLASS_TEXT) {
+        axes.clear(); sent.clear(); pad = device
+        settings.save(context)
+        service = Robolectric.setupService(GridKeyboardService::class.java)
+        service.rightAxesForCheck = if (device == oneStick) null else intArrayOf(MotionEvent.AXIS_Z, MotionEvent.AXIS_RZ)
+        val view = service.onCreateInputView() as KeyGridView
+        Robolectric.buildActivity(android.app.Activity::class.java).setup().get().setContentView(android.widget.FrameLayout(context).apply { addView(view) })   // in a window: holds count time there
+        fieldOf(service, "mInputConnection").set(service, Recorder(view))
+        fieldOf(service, "mDecorViewVisible").set(service, true); fieldOf(service, "mWindowVisible").set(service, true)
+        service.onStartInputView(EditorInfo().apply { inputType = kind }, false)
+        FaceButtons.code(A, device)                                     // the controller in hand
+        layOut(); idle(450)
+        move()                                                          // the sticks seen at rest
+    }
+    private fun layOut() {
+        val w = context.resources.displayMetrics.widthPixels
+        grid.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        grid.layout(0, 0, w, grid.measuredHeight)
+        grid.draw(android.graphics.Canvas(android.graphics.Bitmap.createBitmap(w, grid.measuredHeight, android.graphics.Bitmap.Config.ARGB_8888)))
+    }
+
+    private var pad = full
+    private val axes = HashMap<Int, Float>()
+    /** One joystick sample: the axes given change, the others stay where they are. */
+    private fun move(vararg to: Pair<Int, Float>) {
+        axes.putAll(to)
+        val props = arrayOf(MotionEvent.PointerProperties().apply { id = 0; toolType = MotionEvent.TOOL_TYPE_UNKNOWN })
+        val coords = arrayOf(MotionEvent.PointerCoords().apply { axes.forEach { (a, v) -> setAxisValue(a, v) } })
+        val t = SystemClock.uptimeMillis()
+        val e = MotionEvent.obtain(t, t, MotionEvent.ACTION_MOVE, 1, props, coords, 0, 0, 1f, 1f, pad, 0, InputDevice.SOURCE_JOYSTICK, 0)
+        service.onGenericMotionEvent(e); e.recycle()
+    }
+    private fun stick(right: Boolean, x: Float, y: Float) =
+        if (right) move(MotionEvent.AXIS_Z to x, MotionEvent.AXIS_RZ to y) else move(MotionEvent.AXIS_X to x, MotionEvent.AXIS_Y to y)
+    private fun flick(right: Boolean, dx: Int, dy: Int) { stick(right, dx.toFloat(), dy.toFloat()); idle(30); stick(right, 0f, 0f); idle(130) }
+    private fun down(code: Int) { val t = SystemClock.uptimeMillis(); service.onKeyDown(code, KeyEvent(t, t, KeyEvent.ACTION_DOWN, code, 0, 0, pad, 0)) }
+    private fun up(code: Int) { val t = SystemClock.uptimeMillis(); service.onKeyUp(code, KeyEvent(t, t, KeyEvent.ACTION_UP, code, 0, 0, pad, 0)) }
+    private fun tap(code: Int) { down(code); idle(40); up(code); idle(20) }
+    private fun key(right: Boolean) = grid.halfForCheck(right).third.label
+    private fun spot(right: Boolean) = grid.halfForCheck(right).let { it.first to it.second }
+    /** The highlight is drawn on the key it's on, inside its own window. */
+    private fun assertAtHome(where: String) {
+        val panels = grid.splitPanelsForCheck()
+        for (right in listOf(false, true)) {
+            val (r, c, key) = grid.halfForCheck(right)
+            assertNotEquals("$where: never on an empty place", KeyType.GAP, key.type)
+            val box = grid.keyBoxesForCheck().filter { it.first == r }[c].third
+            assertTrue("$where: ${if (right) "right" else "left"} is inside its own window ($r, $c ${key.label})", panels[if (right) 1 else 0].contains(box.centerX(), box.centerY()))
+        }
+    }
+
+    // ---- The buttons ------------------------------------------------------------------------------------------------
+
+    @Test fun triggersType() {
+        open(base)
+        assertTrue(grid.twoStickOn)
+        val (l, r) = key(false) to key(true)
+        assertNotEquals(l, r)
+        tap(L2); tap(R2); tap(R2)
+        assertEquals("each trigger types its own half", listOf(l, r, r), sent); sent.clear()
+        tap(A); assertEquals("A types the half used last", listOf(r), sent); sent.clear()
+        tap(L1); tap(R1); assertEquals("LB deletes, RB is space", listOf(DEL, " "), sent); sent.clear()
+        tap(L3); assertTrue("L3 is Shift", grid.shiftOn)
+        tap(L2); assertEquals("and the next letter is a capital", listOf(l.uppercase()), sent); sent.clear()
+        tap(Y); assertEquals("Y brings the symbols", "SYMBOLS", grid.layerForCheck()); assertAtHome("symbols"); idle(200)
+        tap(Y); assertEquals("LETTERS", grid.layerForCheck())
+        grid.setSuggestions(listOf("zelda"), "ze"); tap(R3)
+        assertTrue("R3 takes the word: $sent", sent.any { it.startsWith("zelda") })
+    }
+
+    @Test fun bumpersType() {
+        open(bumpers)
+        val (l, r) = key(false) to key(true)
+        tap(L1); tap(R1); tap(A); assertEquals(listOf(l, r, r), sent); sent.clear()
+        tap(X); tap(Y); assertEquals(listOf(DEL, " "), sent); sent.clear()
+        tap(R2); assertTrue("RT is Shift", grid.shiftOn); tap(R2); tap(R2)
+        tap(L2); assertEquals("LT is Symbols", "SYMBOLS", grid.layerForCheck())
+    }
+
+    /** Triggers that only pull as an axis, and ones that send both a button and an axis: one letter a pull, however quick. */
+    @Test fun aTriggerPulledIsOneLetterAndTwoQuickOnesAreTwo() {
+        open(base); val r = key(true)
+        move(MotionEvent.AXIS_RTRIGGER to 1f); idle(40); move(MotionEvent.AXIS_RTRIGGER to 0f); idle(50)
+        move(MotionEvent.AXIS_RTRIGGER to 1f); idle(40); move(MotionEvent.AXIS_RTRIGGER to 0f); idle(300)
+        assertEquals("the ll in hello", listOf(r, r), sent); sent.clear()
+        repeat(2) {
+            down(R2); idle(5); move(MotionEvent.AXIS_RTRIGGER to 1f); idle(40)
+            up(R2); idle(5); move(MotionEvent.AXIS_RTRIGGER to 0f); idle(50)
+        }
+        assertEquals("sent twice, typed once each", listOf(r, r), sent)
+    }
+
+    /** Fast typing: the next key goes down before the last comes up. Neither is lost, neither opens accents by mistake. */
+    @Test fun rollingFromOneHandToTheOther() {
+        open(base); while (key(false) != "e") flickTowardsE()
+        down(L2); idle(60); down(R2); idle(60); up(L2); idle(60); up(R2)
+        assertEquals(listOf("e", key(true)), sent)
+        idle(900); assertFalse("nobody held a letter", grid.isAccentsOpen())
+    }
+    private fun flickTowardsE() { val (r, _) = spot(false); if (r > 1) flick(false, 0, -1) else flick(false, if (key(false) < "e") -1 else 1, 0) }
+
+    @Test fun holdingATriggerOpensItsLettersAccents() {
+        for (s in listOf(base, point)) {
+            open(s.copy(twoStickPoint = false)); while (key(false) != "e") flickTowardsE()
+            down(L2); idle(900)
+            assertTrue("held: the accents are open", grid.isAccentsOpen())
+            val was = spot(true); flick(true, 1, 0)
+            assertTrue("the other stick leaves them open", grid.isAccentsOpen()); assertNotEquals("and still moves its own half", was, spot(true))
+            sent.clear(); flick(false, 1, 0); assertTrue("its own stick picks one: $sent", sent.isNotEmpty())
+            sent.clear(); down(KeyEvent.KEYCODE_DPAD_RIGHT); idle(30); up(KeyEvent.KEYCODE_DPAD_RIGHT)
+            assertTrue("so does the D-pad: $sent", sent.isNotEmpty() && "key ${KeyEvent.KEYCODE_DPAD_RIGHT}" !in sent)
+            up(L2); idle(300); assertFalse("let go: kept", grid.isAccentsOpen())
+            assertEquals("back on the letter", "e", key(false)); assertAtHome("after accents")
+        }
+    }
+
+    /** Pointing: a stick still pushed at the e doesn't run through its accents; only moving on from there picks one. */
+    @Test fun pointingAtALetterThenItsAccents() {
+        open(point); stick(false, 0f, -0.45f); idle(20)
+        assertEquals("e", key(false))
+        down(L2); idle(900); assertTrue(grid.isAccentsOpen()); sent.clear()
+        stick(false, 0.02f, -0.45f); idle(300); assertEquals("nothing picked by a stick that hasn't moved", emptyList<String>(), sent)
+        stick(false, 0.6f, -0.45f); idle(40); assertTrue("a push picks", sent.isNotEmpty())
+        up(L2); idle(300); assertFalse(grid.isAccentsOpen())
+    }
+
+    @Test fun aQuickSymbolGoesBackToBothLetters() {
+        open(base); flick(false, 1, 0); flick(true, -1, 0)
+        val before = key(false) to key(true)
+        down(Y); idle(60); assertEquals("SYMBOLS", grid.layerForCheck())
+        tap(R2); up(Y); idle(60)
+        assertEquals("LETTERS", grid.layerForCheck()); assertEquals("both halves back where they were", before, key(false) to key(true))
+    }
+
+    @Test fun shiftHeldMakesCapitalsWithoutLeavingShiftOn() {
+        open(base); down(L3); idle(60); tap(L2); tap(R2); up(L3); idle(60)
+        assertEquals(sent.map { it.uppercase() }, sent); assertEquals(2, sent.size); assertFalse(grid.shiftOn)
+    }
+
+    @Test fun theDpadMovesTheTextCursor() {
+        open(base); val was = spot(false) to spot(true)
+        for ((axis, dir, code) in listOf(Triple(MotionEvent.AXIS_HAT_X, -1f, KeyEvent.KEYCODE_DPAD_LEFT), Triple(MotionEvent.AXIS_HAT_X, 1f, KeyEvent.KEYCODE_DPAD_RIGHT))) {
+            sent.clear(); move(axis to dir); idle(30); move(axis to 0f); idle(400); assertEquals("as a signal", listOf("key $code"), sent)
+            sent.clear(); tap(code); idle(400); assertEquals("as a button", listOf("key $code"), sent)
+            sent.clear(); move(axis to dir); down(code); idle(30); up(code); move(axis to 0f); idle(400); assertEquals("sent as both: once", listOf("key $code"), sent)
+        }
+        sent.clear(); down(KeyEvent.KEYCODE_DPAD_RIGHT); idle(900); up(KeyEvent.KEYCODE_DPAD_RIGHT); val n = sent.size
+        assertTrue("held, it goes on ($n)", n > 4); idle(500); assertEquals("and stops", n, sent.size)
+        assertEquals("the highlights stayed", was, spot(false) to spot(true))
+    }
+
+    // ---- The sticks -------------------------------------------------------------------------------------------------
+
+    @Test fun eachStickStaysOnItsOwnHalf() {
+        for (s in listOf(base, point)) for (language in listOf(Language.ENGLISH, Language.SWEDISH)) for (rows in listOf(false, true)) for (lean in listOf(false, true)) {
+            open(s.copy(language1 = language, numberRow = rows, leanKeys = lean))
+            assertTrue(grid.twoStickOn)
+            val rnd = java.util.Random(7)
+            repeat(60) {
+                val right = rnd.nextBoolean(); val other = spot(!right)
+                val a = rnd.nextFloat() * 6.283f; stick(right, cos(a), sin(a)); idle(60L + rnd.nextInt(500)); stick(right, 0f, 0f); idle(130)
+                assertEquals("the other half stands still", other, spot(!right))
+                assertAtHome("$language numbers $rows lean $lean point ${s.twoStickPoint}")
+                if (rnd.nextInt(6) == 0) tap(Y)
+                if (rnd.nextInt(9) == 0) { grid.setSuggestions(if (rnd.nextBoolean()) listOf("zelda") else emptyList(), "ze"); assertAtHome("after new words") }
+            }
+            layOut()                                     // it still draws
+            service.onDestroy()
+        }
+    }
+
+    /** Every key of each half, by stepping and by pointing, on both pages. */
+    @Test fun everyKeyCanBeReached() {
+        for (language in listOf(Language.ENGLISH, Language.SWEDISH)) for (rows in listOf(false, true)) for (lean in listOf(false, true)) for (page in 0..1) for (pointing in listOf(false, true)) {
+            open(base.copy(twoStickPoint = pointing, language1 = language, numberRow = rows, leanKeys = lean))
+            if (page == 1) tap(Y)
+            for (right in listOf(false, true)) {
+                val panel = grid.splitPanelsForCheck()[if (right) 1 else 0]
+                val wanted = grid.keyBoxesForCheck().groupBy { it.first }.flatMap { (r, keys) -> keys.mapIndexedNotNull { c, k -> if (k.second.type != KeyType.GAP && panel.contains(k.third.centerX(), k.third.centerY())) r to c else null } }.toSet()
+                val seen = mutableSetOf<Pair<Int, Int>>()
+                if (pointing) for (ring in 0..24) for (turn in 0 until 144) {
+                    val d = ring / 24f; val a = turn * 6.2832f / 144; grid.aim(right, d * cos(a), d * sin(a)); seen += spot(right)
+                } else repeat(wanted.map { it.first }.distinct().size) { repeat(8) { grid.steer(right, 1, 0); seen += spot(right) }; grid.steer(right, 0, 1); seen += spot(right) }
+                assertEquals("$language numbers $rows lean $lean page $page pointing $pointing right $right: out of reach", emptySet<Pair<Int, Int>>(), wanted - seen)
+                assertEquals("and nothing outside it", emptySet<Pair<Int, Int>>(), seen - wanted)
+            }
+            service.onDestroy()
+        }
+    }
+
+    /** A hand that trembles at a key's edge: the highlight doesn't flicker between two keys. */
+    @Test fun pointingHoldsStillAtAnEdge() {
+        open(point)
+        var x = 0f; while (key(true).let { stick(true, x, 0f); it == key(true) }) x += 0.01f
+        val on = key(true)
+        repeat(20) { stick(true, x + if (it % 2 == 0) 0.03f else -0.03f, 0f); assertEquals(on, key(true)) }
+    }
+
+    // ---- Where it isn't on ------------------------------------------------------------------------------------------
+
+    @Test fun withoutItTheKeyboardIsAsBefore() {
+        for ((what, s, device) in listOf(Triple("off", base.copy(twoStick = false), full), Triple("no Split", base.copy(split = false), full), Triple("one stick", base, oneStick),
+            Triple("no sticks", base.copy(picture = PictureChoice.VERTICAL), full), Triple("TV mode", base.copy(tvMode = TvMode.ON), full))) {
+            open(s, device)
+            assertFalse(what, grid.twoStickOn)
+            tap(L2); assertEquals("$what: LT is Symbols", "SYMBOLS", grid.layerForCheck()); tap(L2)
+            tap(X); tap(Y); assertEquals(what, listOf(DEL, " "), sent); sent.clear()
+            if (what != "TV mode") { stick(false, 1f, 0f); idle(2500); stick(false, 0f, 0f); assertTrue("$what: one highlight", sent.isEmpty()) }
+            service.onDestroy()
+        }
+    }
+
+    @Test fun aNumberBoxAndTheClipboardHaveOneHighlight() {
+        open(base, kind = android.text.InputType.TYPE_CLASS_NUMBER)
+        assertEquals("NUMPAD", grid.layerForCheck())
+        val was = grid.focusRowForCheck() to grid.focusColForCheck()
+        flick(true, 0, 1); assertNotEquals("the right stick moves it too", was, grid.focusRowForCheck() to grid.focusColForCheck())
+        tap(L2); tap(R2); assertEquals(2, sent.size); assertEquals("both triggers type it", sent[0], sent[1])
+        open(base); grid.toggleClips(); layOut()
+        val row = grid.focusRowForCheck(); tap(KeyEvent.KEYCODE_DPAD_DOWN); layOut(); assertTrue("the D-pad moves in the clipboard", grid.focusRowForCheck() != row || grid.isClipsOpen())
+        grid.toggleClips(); layOut(); assertAtHome("clipboard closed")
+    }
+
+    /** Pick up another controller, or put Split away, with a trigger held: nothing sticks, and the buttons go back to their own jobs. */
+    @Test fun itStopsAndStartsWithTheControllerInHand() {
+        open(base); down(L2); idle(60); sent.clear()
+        pad = oneStick; service.rightAxesForCheck = null; tap(X)
+        assertFalse(grid.twoStickOn); assertEquals("X deletes again", listOf(DEL), sent); idle(900); assertFalse(grid.isAccentsOpen())
+        pad = full; service.rightAxesForCheck = intArrayOf(MotionEvent.AXIS_Z, MotionEvent.AXIS_RZ); tap(L1); assertTrue(grid.twoStickOn)
+        sent.clear(); tap(L1); assertEquals(listOf(DEL), sent); layOut(); assertAtHome("back")
+    }
+
+    /**
+     * Every kind of controller, on both layouts. Whatever it lacks, two-stick is either fully there or the keyboard is
+     * the normal one, and typing, deleting, spaces, capitals and symbols can all be done.
+     */
+    @Test fun everyKindOfController() {
+        class Kind(val name: String, val missing: Set<Int>, val rightStick: Boolean, val picture: PictureChoice, val triggers: Boolean, val bumpers: Boolean)
+        val kinds = listOf(
+            Kind("two sticks that click", emptySet(), true, PictureChoice.HANDHELD, true, true),
+            Kind("two sticks without clicks", setOf(L3, R3), true, PictureChoice.HANDHELD, true, true),
+            Kind("two sticks, no triggers", setOf(L2, R2), true, PictureChoice.HANDHELD, false, true),
+            Kind("two sticks, no bumpers", setOf(L1, R1), true, PictureChoice.HANDHELD, true, false),
+            Kind("one stick", setOf(R3), false, PictureChoice.HANDHELD, false, false),
+            Kind("D-pad only", setOf(L3, R3), false, PictureChoice.VERTICAL, false, false),
+            Kind("D-pad only, no triggers either", setOf(L2, R2, L3, R3), false, PictureChoice.VERTICAL, false, false),
+            Kind("says it has none of its buttons", setOf(L1, R1, L2, R2, L3, R3, KeyEvent.KEYCODE_BUTTON_START, KeyEvent.KEYCODE_BUTTON_SELECT), true, PictureChoice.HANDHELD, false, false),
+            Kind("TV remote", emptySet(), false, PictureChoice.REMOTE, false, false))
+        for (k in kinds) for (s in listOf(base, bumpers)) {
+            ButtonRoles.missingFor = { k.missing }; ButtonRoles.hasRightStickFor = { k.rightStick }
+            val where = "${k.name}, ${s.twoStickPreset.label}"
+            open(s.copy(picture = k.picture)); if (!k.rightStick) service.rightAxesForCheck = null
+            val two = if (s.twoStickPreset == TwoStickPreset.BUMPERS) k.bumpers else k.triggers
+            assertEquals(where, two, grid.twoStickOn)
+            val map = if (two) s.twoStickMapFor("full") else s.jobMapFor("full")
+            fun there(job: Job) = map.buttonFor(job)?.takeIf { it !in k.missing }
+            if (two) for (j in listOf(Job.TYPE_LEFT_HALF, Job.TYPE_RIGHT_HALF)) assertTrue("$where: ${j.label} has a real button", there(j) != null)
+            sent.clear(); tap(A); assertEquals("$where: A types", 1, sent.size); sent.clear()
+            there(Job.DELETE)?.let { tap(it); assertEquals("$where: deletes", listOf(DEL), sent); sent.clear() }
+            there(Job.SPACE)?.let { tap(it); assertEquals("$where: space", listOf(" "), sent); sent.clear() }
+            there(Job.SHIFT)?.let { tap(it); assertTrue("$where: Shift", grid.shiftOn) }
+            there(Job.SYMBOLS)?.let { tap(it); assertEquals("$where: Symbols", "SYMBOLS", grid.layerForCheck()) }
+            // Without a button there is always the key
+            val keys = grid.keyBoxesForCheck().map { it.second.type }.toSet()
+            for (t in listOf(KeyType.DELETE, KeyType.SPACE, KeyType.LAYER, KeyType.ENTER) + (if (grid.layerForCheck() == "LETTERS") listOf(KeyType.SHIFT) else emptyList())) assertTrue("$where: the $t key is there", t in keys)
+            if (!two) {
+                val was = grid.focusRowForCheck() to grid.focusColForCheck(); tap(KeyEvent.KEYCODE_DPAD_DOWN)
+                assertNotEquals("$where: the D-pad moves the highlight", was, grid.focusRowForCheck() to grid.focusColForCheck())
+            }
+            service.onDestroy()
+        }
+    }
+
+    /** A controller Android can say nothing about (no name): taken to have everything, and it still works. */
+    @Test fun aControllerThatSaysNothingAboutItself() {
+        open(base, device = 99); assertTrue(grid.twoStickOn)
+        val (l, r) = key(false) to key(true); tap(L2); tap(R2); assertEquals(listOf(l, r), sent)
+        // ...and if its right stick turns out not to be there, that half is still one touch or one mapping away from typing: the other stays alive
+        service.rightAxesForCheck = null; flick(false, 1, 0); sent.clear(); tap(L2); assertEquals(listOf(key(false)), sent)
+    }
+
+    // ---- No stick clicks --------------------------------------------------------------------------------------------
+
+    @Test fun withoutStickClicksShiftHasAButton() {
+        val two = base.twoStickMapFor("small")
+        assertEquals("Shift takes the free button", X, two.buttonFor(Job.SHIFT))
+        open(base, small); assertTrue(grid.twoStickOn)
+        tap(X); assertTrue("X is Shift here", grid.shiftOn)
+        assertEquals("only what lives on a stick click goes without", setOf(Job.KEYBOARD_SIZE, Job.TAKE_SUGGESTION),
+            Job.MAPPABLE.filter { two.buttonFor(it) == L3 || two.buttonFor(it) == R3 }.toSet())
+    }
+
+    @Test fun aPresetNeedsItsTwoTypingButtons() {
+        ButtonRoles.missingFor = { setOf(L2, R2) }
+        open(base); assertFalse("no triggers to type with", grid.twoStickOn)
+        open(bumpers); assertTrue("bumpers can", grid.twoStickOn)
+    }
+
+    // ---- Settings ---------------------------------------------------------------------------------------------------
+
+    private fun <T : View> views(v: View, type: Class<T>): List<T> = (if (type.isInstance(v)) listOf(type.cast(v)!!) else emptyList()) +
+        ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { views(g.getChildAt(it), type) } } ?: emptyList())
+    private fun buttonsTab(s: KeyboardSettings, device: Int): SettingsActivity {
+        s.save(context); FaceButtons.code(A, device)
+        val a = Robolectric.buildActivity(SettingsActivity::class.java).setup().get(); idle(600)
+        a.tabsForCheck(SettingsActivity::class.java.getDeclaredMethod("getButtonsIndex").apply { isAccessible = true }.invoke(a) as Int); idle(400)
+        return a
+    }
+    private fun row(a: SettingsActivity, name: String) = views(a.window.decorView, SettingRow::class.java).firstOrNull { it.rowTitle == name }
+    private fun words(v: View) = views(v, android.widget.TextView::class.java).joinToString(" ") { it.text }
+
+    @Test fun theSettingsRow() {
+        val off = base.copy(twoStick = false)
+        for ((s, device, why) in listOf(Triple(off.copy(split = false), full, "Turn on Split first"), Triple(off, oneStick, "Needs a controller with two sticks"),
+            Triple(off.copy(tvMode = TvMode.ON), full, "Not in TV mode"), Triple(off.copy(picture = PictureChoice.VERTICAL), full, "Turn on My handheld has sticks first"))) {
+            JobHints.resetForCheck()
+            val a = buttonsTab(s, device); val r = row(a, "Two-stick typing")!!
+            assertTrue("$why: quiet", r is LockedRow); assertTrue("$why, got ${words(r)}", why in words(r)); a.finish(); idle(200)
+        }
+        JobHints.resetForCheck()
+        val a = buttonsTab(off, full)
+        assertTrue(row(a, "Two-stick typing") is ToggleRow); assertEquals(null, row(a, "Two-stick buttons"))
+        assertTrue(row(a, "Delete") is ButtonMapRow)
+        row(a, "Two-stick typing")!!.performClick(); idle(400)
+        assertTrue("saved", KeyboardSettings.load(context).twoStick)
+        assertTrue("its layout can be chosen", row(a, "Two-stick buttons") is ChoiceRow)
+        assertTrue("Delete says where it is now: ${words(row(a, "Delete")!!)}", row(a, "Delete") is LockedRow && "On LB while" in words(row(a, "Delete")!!))
+        assertTrue("Cursor left too", "On the D-pad while" in words(row(a, "Cursor left")!!))
+        assertTrue("Enter keeps its button, and its row stays live", row(a, "Enter") is ButtonMapRow)
+        assertEquals("the combinations follow", "{L3} + {L1}", a.combosCheck().first { it.first == "Undo" }.second)
+        row(a, "Two-stick typing")!!.performClick(); idle(400)
+        assertTrue("off again: every row is live", row(a, "Delete") is ButtonMapRow)
+        assertTrue("and nothing was mapped", KeyboardSettings.load(context).jobMapFor("full").isDefault)
+        a.finish(); idle(200)
+    }
+}

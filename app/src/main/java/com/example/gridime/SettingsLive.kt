@@ -47,6 +47,7 @@ class LiveCaption(context: Context) : LinearLayout(context) {
          * RT held ([rtHeld]) its combo. RT itself: what it does, then its combos.
          */
         fun describe(key: String, rtHeld: Boolean, rows: List<Pair<String, String>>, shift: String = JobHints.key("RT")): Pair<String, String?> {
+            if (JobHints.twoStick && key != "LS" && key in MOVES) return "Move the text cursor" to null
             if (key in MOVES) return "Move the highlight" to null
             fun keys(b: String) = DevicePicture.keysIn(b)
             fun held(b: String) = DevicePicture.holdKeysIn(b)

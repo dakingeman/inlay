@@ -114,6 +114,18 @@ class GridKeyboardService : InputMethodService(), KeyGridView.Listener {
     private var hatDx = 0
     private var hatDy = 0
 
+    // Two-stick typing: each stick moves the highlight of its own half (the grid says when it's at work)
+    private class HalfStick(handler: Handler) {
+        val steps = StickDirection(); val repeater = Repeater(handler)
+        var x = 0f; var y = 0f                        // where it is now
+        var fromX = 0f; var fromY = 0f                // where it was when the accents opened (pointing)
+        var picking = false
+        fun reset() { steps.reset(); repeater.stop(); x = 0f; y = 0f; picking = false }
+    }
+    private val leftHalf = HalfStick(handler)
+    private val rightHalf = HalfStick(handler)
+    private var twoStick = false
+
     // Triggers. L2 = letters/symbols. R2 tap = shift, R2 hold = modifier.
     private var leftTriggerDown = false
     private var rightTriggerDown = false
@@ -394,6 +406,8 @@ class GridKeyboardService : InputMethodService(), KeyGridView.Listener {
         stopRightStick()
         rightStick.reset()
         rightArmed = false
+        leftHalf.reset()
+        rightHalf.reset()
         hatDx = 0
         hatDy = 0
         r2Held = false
@@ -401,6 +415,7 @@ class GridKeyboardService : InputMethodService(), KeyGridView.Listener {
         rightTriggerDown = false
         leftTriggerDown = false
         movedTriggersDown.clear()
+        movedTriggerUp.clear()
         gridView?.setHeldShift(false)
     }
 
@@ -868,15 +883,16 @@ class GridKeyboardService : InputMethodService(), KeyGridView.Listener {
     // The job map (JobMap) comes after that: a press does the job its button has on the controller that sent it.
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         val code = FaceButtons.code(keyCode, event.deviceId)
+        followTwoStick()
         if (isMovedTrigger(code, event.deviceId) && gridView != null && isInputViewShown) {
-            if (event.repeatCount > 0 || !movedTrigger(code, true)) return true
+            if (event.repeatCount > 0 || !movedTrigger(code, true, axis = false)) return true
         }
         return keyDown(roleOf(code, event.deviceId), event, keyCode)
     }
 
     override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
         val code = FaceButtons.code(keyCode, event.deviceId)
-        if (isMovedTrigger(code, event.deviceId) && gridView != null && isInputViewShown && !movedTrigger(code, false)) return true
+        if (isMovedTrigger(code, event.deviceId) && gridView != null && isInputViewShown && !movedTrigger(code, false, axis = false)) return true
         return keyUp(roleOf(code, event.deviceId), event, keyCode)
     }
 
@@ -885,7 +901,16 @@ class GridKeyboardService : InputMethodService(), KeyGridView.Listener {
     private val jobMaps = HashMap<Int, JobMap>()
     private fun jobMapFor(deviceId: Int): JobMap {
         if (mapsOf !== settings) { jobMaps.clear(); mapsOf = settings }
-        return jobMaps.getOrPut(deviceId) { settings.jobMapFor(ButtonRoles.descriptor(deviceId)) }
+        return jobMaps.getOrPut(deviceId) { ButtonRoles.descriptor(deviceId).let { if (twoStick) settings.twoStickMapFor(it) else settings.jobMapFor(it) } }
+    }
+
+    /** Two-stick typing starts or stops with what's on the screen and in your hands: whatever was held is let go, and the buttons change jobs. */
+    private fun followTwoStick() {
+        val now = gridView?.twoStickOn == true
+        if (now == twoStick) return
+        twoStick = now
+        jobMaps.clear()
+        resetHeldInputs()
     }
     // The hints on the keys follow the pad in use too: FaceButtons.code (the first thing a press does) tells JobHints which one.
 
@@ -901,18 +926,24 @@ class GridKeyboardService : InputMethodService(), KeyGridView.Listener {
 
     // Many controllers send a trigger twice, as a button and as an axis. LT and RT's own jobs already take one and
     // ignore the other; a trigger doing another function (Delete, say) must too, or it would delete twice.
-    private val movedTriggersDown = mutableSetOf<Int>()
-    private val movedTriggerUpAt = HashMap<Int, Long>()
+    // Whichever signal comes first speaks for that press, down and up. Only the other one is ignored for a moment after,
+    // never the same one again: two quick pulls (ll in "hello") are two letters.
+    private val movedTriggersDown = HashMap<Int, Boolean>()                // the trigger, and whether its axis spoke first
+    private val movedTriggerUp = HashMap<Int, Pair<Long, Boolean>>()
 
     /** True when this down (or up) of a mapped trigger is the first of its pair and should act. */
-    private fun movedTrigger(button: Int, down: Boolean): Boolean {
+    private fun movedTrigger(button: Int, down: Boolean, axis: Boolean): Boolean {
         val now = SystemClock.uptimeMillis()
-        return if (down) {
-            if (button in movedTriggersDown || now - (movedTriggerUpAt[button] ?: 0L) < TRIGGER_DEDUPE_MS) false
-            else { movedTriggersDown += button; true }
-        } else {
-            if (!movedTriggersDown.remove(button)) false else { movedTriggerUpAt[button] = now; true }
+        if (!down) {
+            if (movedTriggersDown[button] != axis) return false
+            movedTriggersDown.remove(button)
+            movedTriggerUp[button] = now to axis
+            return true
         }
+        val echo = movedTriggerUp[button]?.let { (at, by) -> by != axis && now - at < TRIGGER_DEDUPE_MS } == true
+        if (button in movedTriggersDown || echo) return false
+        movedTriggersDown[button] = axis
+        return true
     }
 
     /** A trigger pulled or let go (joystick signal): its own job as before, or the function it's mapped to. */
@@ -923,7 +954,7 @@ class GridKeyboardService : InputMethodService(), KeyGridView.Listener {
             else { if (down) r2Down() else r2Up() }
             return
         }
-        if (!movedTrigger(button, down)) return
+        if (!movedTrigger(button, down, axis = true)) return
         val now = SystemClock.uptimeMillis()
         val event = KeyEvent(now, now, if (down) KeyEvent.ACTION_DOWN else KeyEvent.ACTION_UP, button, 0)
         if (down) keyDown(roleOf(button, deviceId), event, button) else keyUp(roleOf(button, deviceId), event, button)
@@ -939,10 +970,17 @@ class GridKeyboardService : InputMethodService(), KeyGridView.Listener {
         if (first && grid.isAccentsOpen() && keyCode !in ACCENT_KEYS) grid.commitAccents()
 
         when (keyCode) {
-            KeyEvent.KEYCODE_DPAD_UP -> if (first) startNav(0, -1, fromStick = false)
-            KeyEvent.KEYCODE_DPAD_DOWN -> if (first) startNav(0, 1, fromStick = false)
-            KeyEvent.KEYCODE_DPAD_LEFT -> if (first) startNav(-1, 0, fromStick = false)
-            KeyEvent.KEYCODE_DPAD_RIGHT -> if (first) startNav(1, 0, fromStick = false)
+            KeyEvent.KEYCODE_DPAD_UP -> if (first) startDpad(0, -1)
+            KeyEvent.KEYCODE_DPAD_DOWN -> if (first) startDpad(0, 1)
+            KeyEvent.KEYCODE_DPAD_LEFT -> if (first) startDpad(-1, 0)
+            KeyEvent.KEYCODE_DPAD_RIGHT -> if (first) startDpad(1, 0)
+
+            // Two-stick: these type the key their half's highlight is on
+            JobMap.LEFT_HALF, JobMap.RIGHT_HALF -> if (first) {
+                if (r2Held) r2UsedAsModifier = true
+                if (ltHeld) ltUsed = true
+                grid.pressHalf(right = keyCode == JobMap.RIGHT_HALF)
+            }
 
             // A, or OK on a TV remote: types, and starts the hold for accents
             KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_DPAD_CENTER -> if (first) {
@@ -1002,7 +1040,8 @@ class GridKeyboardService : InputMethodService(), KeyGridView.Listener {
         if (gridView == null || !isInputViewShown) return super.onKeyUp(rawCode, event)
         when (keyCode) {
             KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN,
-            KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> stopNav()
+            KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> stopDpad()
+            JobMap.LEFT_HALF, JobMap.RIGHT_HALF -> gridView?.releaseHalf(right = keyCode == JobMap.RIGHT_HALF)
             KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_DPAD_CENTER -> gridView?.releaseA(remote = keyCode == KeyEvent.KEYCODE_DPAD_CENTER)
             KeyEvent.KEYCODE_BUTTON_X -> deleteRepeater.stop()
             KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1 -> cursorRepeater.stop()
@@ -1142,17 +1181,19 @@ class GridKeyboardService : InputMethodService(), KeyGridView.Listener {
         if (gridView == null || !isInputViewShown) return false
         if (!event.isFromSource(InputDevice.SOURCE_JOYSTICK)) return false
         motionDeviceId = event.deviceId
+        followTwoStick()
         if (event.action == MotionEvent.ACTION_MOVE) {
+            val right = rightAxesFor(event)
             // Android bundles joystick samples into one event per screen frame. A quick D-pad or trigger tap can
             // start and end inside one bundle, so every sample is read in order, not just the last one: otherwise
             // fast taps went missing and the highlight seemed to lag behind the D-pad (forevernolv, 1.2 post)
             for (i in 0 until event.historySize) {
                 readTriggers({ a -> event.getHistoricalAxisValue(a, i) })
-                readDirections({ a -> event.getHistoricalAxisValue(a, i) }, event.getHistoricalEventTime(i))
+                readDirections({ a -> event.getHistoricalAxisValue(a, i) }, event.getHistoricalEventTime(i), right)
             }
             readTriggers({ a -> event.getAxisValue(a) })
-            readDirections({ a -> event.getAxisValue(a) }, event.eventTime)
-            if (settings.rightStick) readRightStick(event)
+            readDirections({ a -> event.getAxisValue(a) }, event.eventTime, right)
+            if (settings.rightStick && !twoStick) readRightStick(event)
         }
         // Claim every joystick sample. If any slipped through, Android would turn
         // it into its own D-pad presses and the highlight would jump twice.
@@ -1179,7 +1220,8 @@ class GridKeyboardService : InputMethodService(), KeyGridView.Listener {
         }
     }
 
-    private fun readDirections(axis: (Int) -> Float, time: Long) {
+    private fun readDirections(axis: (Int) -> Float, time: Long, right: IntArray?) {
+        if (twoStick) return readTwoStick(axis, time, right)
         val stickChanged = stick.update(axis(MotionEvent.AXIS_X), axis(MotionEvent.AXIS_Y), time)
         val hx = hatValue(axis(MotionEvent.AXIS_HAT_X))
         val hy = hatValue(axis(MotionEvent.AXIS_HAT_Y))
@@ -1195,35 +1237,77 @@ class GridKeyboardService : InputMethodService(), KeyGridView.Listener {
     }
 
     // =====================================================================
+    // TWO-STICK TYPING: each stick moves the highlight of its own half, and the D-pad takes over the text cursor
+    // =====================================================================
+    private fun readTwoStick(axis: (Int) -> Float, time: Long, right: IntArray?) {
+        val hx = hatValue(axis(MotionEvent.AXIS_HAT_X))
+        val hy = hatValue(axis(MotionEvent.AXIS_HAT_Y))
+        if (hx != hatDx || hy != hatDy) {
+            hatDx = hx; hatDy = hy
+            if (hx != 0 || hy != 0) startDpad(hx, if (hx != 0) 0 else hy) else stopDpad()
+        }
+        readHalf(false, axis(MotionEvent.AXIS_X), axis(MotionEvent.AXIS_Y), time)
+        if (right == null) return
+        val x = axis(right[0]); val y = axis(right[1])
+        // As for the text cursor: it counts once it has been seen at rest
+        if (rightArmed) readHalf(true, x, y, time) else if (abs(x) < 0.2f && abs(y) < 0.2f) rightArmed = true
+    }
+
+    /** One stick's sample: it points at a key, or steps from key to key (also through the accents, and on pages without halves). */
+    private fun readHalf(right: Boolean, x: Float, y: Float, time: Long) {
+        val grid = gridView ?: return
+        val half = if (right) rightHalf else leftHalf
+        half.x = x; half.y = y
+        if (!settings.twoStickPoint || !grid.hasHalves) return stepHalf(right, x, y, time)
+        val picking = grid.picksAccent(right)
+        if (picking != half.picking) {
+            // The stick is still pushed at the letter whose accents just opened: from here on, only what it moves by counts
+            half.picking = picking
+            half.fromX = x; half.fromY = y
+            half.steps.reset(); half.repeater.stop()
+        }
+        if (picking) stepHalf(right, x - half.fromX, y - half.fromY, time) else grid.aim(right, x, y)
+    }
+
+    private fun stepHalf(right: Boolean, x: Float, y: Float, time: Long) {
+        val half = if (right) rightHalf else leftHalf
+        if (!half.steps.update(x, y, time)) return
+        val dx = half.steps.dx; val dy = half.steps.dy
+        if (dx == 0 && dy == 0) half.repeater.stop()
+        else repeatStick(half.repeater, half.steps) { gridView?.steer(right, dx, dy) }
+    }
+
+    /** The D-pad: in two-stick it moves the text cursor, except where there's something to choose (accents, the clipboard, the number pad). */
+    private fun startDpad(dx: Int, dy: Int) {
+        val grid = gridView ?: return
+        if (!twoStick || !grid.hasHalves || grid.isAccentsOpen()) return startNav(dx, dy, fromStick = false)
+        if (dx == rightDx && dy == rightDy) return              // some controllers send the D-pad twice, as buttons and as a signal
+        startRightStick(dx, dy)
+    }
+    private fun stopDpad() {
+        stopNav()
+        if (twoStick) stopRightStick()
+    }
+
+    // =====================================================================
     // RIGHT STICK: the text cursor
     // Sideways = move the cursor (like LB / RB, further = faster; hold RT for whole words).
     // Up / down = a line up or down in long text, otherwise jump to the start or end.
     // In select mode it grows the selection, just like LB / RB.
     // =====================================================================
 
-    /**
-     * Controllers don't agree where the right stick lives. Most use Z / RZ, but some put
-     * the triggers there and the stick on RX / RY. Reading the wrong pair would turn a
-     * trigger press into cursor moves, so Inlay only uses Z / RZ when the triggers have
-     * their own axes, and otherwise RX / RY. No right stick found = it simply stays off.
-     */
+    /** Which two axes this controller's right stick is on ([ButtonRoles.rightStick]). No right stick found = it simply stays off. */
     private fun rightAxesFor(event: MotionEvent): IntArray? {
+        rightAxesForCheck?.let { return it }
         val device = event.device ?: return null
         if (device.id == rightAxesDevice) return rightAxes
-        fun has(axis: Int) = device.getMotionRange(axis, InputDevice.SOURCE_JOYSTICK) != null
-        val ownTriggers = (has(MotionEvent.AXIS_LTRIGGER) && has(MotionEvent.AXIS_RTRIGGER)) ||
-            (has(MotionEvent.AXIS_BRAKE) && has(MotionEvent.AXIS_GAS))
-        rightAxes = when {
-            ownTriggers && has(MotionEvent.AXIS_Z) && has(MotionEvent.AXIS_RZ) ->
-                intArrayOf(MotionEvent.AXIS_Z, MotionEvent.AXIS_RZ)
-            has(MotionEvent.AXIS_RX) && has(MotionEvent.AXIS_RY) ->
-                intArrayOf(MotionEvent.AXIS_RX, MotionEvent.AXIS_RY)
-            else -> null
-        }
+        rightAxes = ButtonRoles.rightStick(device)
         rightAxesDevice = device.id
         rightArmed = false
         return rightAxes
     }
+    /** For a check: the axes of a pretend controller's right stick. */
+    internal var rightAxesForCheck: IntArray? = null
 
     private fun readRightStick(event: MotionEvent) {
         val axes = rightAxesFor(event) ?: return
@@ -1246,6 +1330,8 @@ class GridKeyboardService : InputMethodService(), KeyGridView.Listener {
             rightSteps++
             // Sideways and multi-line up / down repeat; a jump to the start or end happens once
             if (rightDy != 0 && !multiLine()) return
+            // The D-pad (two-stick) can't be pushed lightly: it keeps the pace of the cursor buttons it stands in for
+            if (twoStick) { handler.postDelayed(this, max(CURSOR_FASTEST_MS, CURSOR_START_MS - rightSteps * 8L)); return }
             val pace = RIGHT_SLOWEST_MS - (RIGHT_SLOWEST_MS - RIGHT_FASTEST_MS) * rightStick.strength
             handler.postDelayed(this, max(RIGHT_FASTEST_MS, (pace * 0.94.pow(rightSteps)).toLong()))
         }
@@ -1300,18 +1386,23 @@ class GridKeyboardService : InputMethodService(), KeyGridView.Listener {
         if (dx == navDx && dy == navDy && navRepeater.isRunning) return
         navDx = dx
         navDy = dy
-        val speed = settings.stickSpeed.coerceIn(0, STICK_INTERVAL_MS.lastIndex)
-        val base = if (fromStick) STICK_INTERVAL_MS[speed] else Design.dpadRepeat(settings.dpadSpeed)
-        val delay = if (fromStick) STICK_DELAY_MS[speed] else Design.dpadDelay(settings.dpadSpeed)
-        navRepeater.start(delay, { n ->
-            // The stick works like a gas pedal: a light push repeats gently, a full push at
-            // the chosen Stick speed. The D-pad repeats at its own steady pace (D-pad speed).
-            val pedal = if (fromStick) STICK_LIGHT_PUSH - (STICK_LIGHT_PUSH - 1f) * stick.strength else 1f
-            val interval = base * pedal
-            max((interval * 0.5f).toLong(), (interval * 0.92.pow(n)).toLong())
-        }) {
+        if (fromStick) return repeatStick(navRepeater, stick) { gridView?.moveFocus(dx, dy) }
+        val base = Design.dpadRepeat(settings.dpadSpeed).toFloat()
+        navRepeater.start(Design.dpadDelay(settings.dpadSpeed), { n -> max((base * 0.5f).toLong(), (base * 0.92.pow(n)).toLong()) }) {
             gridView?.moveFocus(dx, dy)
         }
+    }
+
+    /**
+     * A stick works like a gas pedal: a light push repeats gently, a full push at the chosen Stick speed.
+     * The D-pad repeats at its own steady pace (D-pad speed).
+     */
+    private fun repeatStick(repeater: Repeater, stick: StickDirection, step: () -> Unit) {
+        val speed = settings.stickSpeed.coerceIn(0, STICK_INTERVAL_MS.lastIndex)
+        repeater.start(STICK_DELAY_MS[speed], { n ->
+            val interval = STICK_INTERVAL_MS[speed] * (STICK_LIGHT_PUSH - (STICK_LIGHT_PUSH - 1f) * stick.strength)
+            max((interval * 0.5f).toLong(), (interval * 0.92.pow(n)).toLong())
+        }) { step() }
     }
 
     private fun stopNav() {

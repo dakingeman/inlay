@@ -321,6 +321,9 @@ data class KeyboardSettings(
     val wordSuggestions: Boolean = true, // words in the tool strip while typing (R3 takes the first)
     val holdAccents: Boolean = true,     // hold A on a letter for its accents
     val numberRow: Boolean = false,      // a slim row of 1 to 0 above the letters
+    val twoStick: Boolean = false,       // 1.4 Two-stick typing: in Split, each stick moves on its own half (never on by default)
+    val twoStickPreset: TwoStickPreset = TwoStickPreset.TRIGGERS,   // ...and which buttons type each half
+    val twoStickPoint: Boolean = false,  // test builds only: the sticks point at keys instead of stepping (Emre picks on the Odin)
     val leanKeys: Boolean = false,       // 1.4 Lean keys: keys whose job a button already does are left off the screen (never on by default)
     val split: Boolean = false,          // Split: two windows, one at each side of the screen (wide screens only, never in TV mode)
     val picture: PictureChoice = PictureChoice.AUTO,   // which device the tour, What's new and Button guide show
@@ -383,6 +386,15 @@ data class KeyboardSettings(
      */
     fun jobMapFor(controller: String?): JobMap =
         (controller?.let { jobMapByController[it] }?.let { JobMap.parse(it) } ?: remap.jobMap).without(ButtonRoles.missing(controller))
+    /** The map the keyboard uses while two-stick typing is at work: the chosen layout over this controller's own map. */
+    fun twoStickMapFor(controller: String?): JobMap =
+        jobMapFor(controller).forMode(Modes(split = true, twoStick = true, preset = twoStickPreset), ButtonRoles.missing(controller))
+    /** Why two-stick typing can't work on this controller, or null when it can (one that can't be told is taken to have everything). */
+    fun twoStickLacks(controller: String?): String? {
+        if (!ButtonRoles.hasRightStick(controller)) return "Needs a controller with two sticks"
+        val gone = JobMap.halfButtons(twoStickPreset).firstOrNull { it in ButtonRoles.missing(controller) } ?: return null
+        return "This controller has no ${JobHints.printed(ButtonRemap.BUTTON_OF.getValue(gone))}"
+    }
     /** With [map] saved for [controller] (null: no lasting name, so it goes in the old global mapping, which every controller starts from). */
     fun withJobMap(map: JobMap, controller: String?): KeyboardSettings {
         if (controller == null) return copy(buttonRemap = ButtonRemap.of(map).save())
@@ -461,6 +473,9 @@ data class KeyboardSettings(
             .put(K_NUMBER_ROW, numberRow)
             .put(K_SPLIT, split)
             .put(K_LEAN_KEYS, leanKeys)
+            .put(K_TWO_STICK, twoStick)
+            .put(K_TWO_STICK_PRESET, twoStickPreset.name)
+            .put(K_TWO_STICK_POINT, twoStickPoint)
             .put(K_PICTURE, picture.name)
             .put(K_VERTICAL_STICKS, verticalSticks)
             .put(K_SWAP_FACE, swapFaceButtons)
@@ -549,6 +564,9 @@ data class KeyboardSettings(
         private const val K_NUMBER_ROW = "number_row"
         private const val K_SPLIT = "split"
         private const val K_LEAN_KEYS = "lean_keys"
+        private const val K_TWO_STICK = "two_stick"
+        private const val K_TWO_STICK_PRESET = "two_stick_preset"
+        private const val K_TWO_STICK_POINT = "two_stick_point"
         private const val K_PICTURE = "device_picture"
         private const val K_VERTICAL_STICKS = "vertical_sticks"
         private const val K_SWAP_FACE = "swap_face_buttons"
@@ -707,6 +725,9 @@ data class KeyboardSettings(
                 numberRow = p.bool(K_NUMBER_ROW, d.numberRow),
                 split = p.bool(K_SPLIT, d.split),
                 leanKeys = p.bool(K_LEAN_KEYS, d.leanKeys),
+                twoStick = p.bool(K_TWO_STICK, d.twoStick),
+                twoStickPreset = enumOr(p.str(K_TWO_STICK_PRESET), d.twoStickPreset),
+                twoStickPoint = p.bool(K_TWO_STICK_POINT, d.twoStickPoint),
                 picture = enumOr(p.str(K_PICTURE), d.picture),
                 verticalSticks = p.bool(K_VERTICAL_STICKS, d.verticalSticks),
                 swapFaceButtons = p.bool(K_SWAP_FACE, d.swapFaceButtons),

@@ -67,8 +67,7 @@ class JobReachabilityTest {
             val m = modes.copy(preset = preset)
             for ((mapName, base) in maps) {
                 val where = "${style.name} / $m / $mapName"
-                if (modes.twoStick && style.missing.isNotEmpty()) continue        // two sticks need two sticks
-                val map = base.without(style.missing).forMode(m)
+                val map = base.without(style.missing).forMode(m, style.missing)
                 val hidden = hiddenKeys(map, m) { it !in style.missing }
                 // A press as the keyboard reads it: the controller's setup first (FaceSetup.job), then the map.
                 val done = style.presses.mapNotNull { map.jobFor(style.setup.job(it)) }.toSet()

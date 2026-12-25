@@ -22,14 +22,21 @@ object JobHints {
     @Volatile var controller: String? = null
         private set
 
-    private var cachedFor: Triple<String, String, String?>? = null
+    private var cachedFor: List<Any?>? = null
     private var cached: JobMap = JobMap.DEFAULT
 
-    /** The map of the controller in hand. */
+    /**
+     * Settings says two-stick typing is on and can work here, so its words and pictures show the buttons as that lays them out.
+     * Only while Settings is in front: the tour and What's new teach on a normal keyboard.
+     */
+    var twoStick = false
+        set(v) { val before = map; field = v; if (map != before) tell() }
+
+    /** The map of the controller in hand, as its buttons work right now. */
     val map: JobMap
         get() {
-            val key = Triple(settings.jobMaps, settings.buttonRemap, controller)
-            if (cachedFor != key) { cached = settings.jobMapFor(controller); cachedFor = key }
+            val key = listOf(settings.jobMaps, settings.buttonRemap, controller, twoStick, settings.twoStickPreset)
+            if (cachedFor != key) { cached = if (twoStick) settings.twoStickMapFor(controller) else settings.jobMapFor(controller); cachedFor = key }
             return cached
         }
 
@@ -51,16 +58,17 @@ object JobHints {
     /** A press came from the controller with this lasting name (null: not one we can name; the one in hand stays). */
     fun inHand(descriptor: String?) {
         if (descriptor == null || descriptor == controller) return
-        val before = map; val lacked = ButtonRoles.missing(controller)
+        val before = map; val lacked = ButtonRoles.missing(controller); val twoSticks = ButtonRoles.hasRightStick(controller)
         controller = descriptor
-        if (map != before || ButtonRoles.missing(descriptor) != lacked) tell()      // the same map, but other buttons to do it with
+        // the same map, but other buttons (or sticks) to do it with
+        if (map != before || ButtonRoles.missing(descriptor) != lacked || ButtonRoles.hasRightStick(descriptor) != twoSticks) tell()
     }
 
     /** A screen that is gone must never stop the others from redrawing. */
     private fun tell() = listeners.forEach { ref -> ref.get()?.let { runCatching(it) } }
 
     /** For a check: forget the controller in hand and what was applied. */
-    internal fun resetForCheck() { controller = null; settings = KeyboardSettings(); cachedFor = null; listeners.clear() }
+    internal fun resetForCheck() { controller = null; settings = KeyboardSettings(); twoStick = false; cachedFor = null; listeners.clear() }
 
     /** For a check: the controller in hand, set directly (no listeners are told). */
     internal fun setControllerForCheck(descriptor: String?) { controller = descriptor }
@@ -92,7 +100,10 @@ object JobHints {
         val st = style
         return text.replace(jobToken) { r ->
             val job = Job.ofId(r.groupValues[1])
-            val name = job?.let { m.buttonFor(it) }?.let { ButtonRemap.BUTTON_OF[it] }?.name
+            val button = job?.let { m.buttonFor(it) }
+            if (button == android.view.KeyEvent.KEYCODE_DPAD_LEFT) return@replace "{DLEFT}"      // two-stick: the cursor's buttons
+            if (button == android.view.KeyEvent.KEYCODE_DPAD_RIGHT) return@replace "{DRIGHT}"
+            val name = button?.let { ButtonRemap.BUTTON_OF[it] }?.name
             if (name == null) "" else "{$name${r.groupValues[2].takeIf { it.isNotEmpty() }?.let { "x$it" } ?: ""}}"
         }.replace(nameToken) { r -> Job.ofId(r.groupValues[1])?.let { name(it, m, st) } ?: "" }
     }
