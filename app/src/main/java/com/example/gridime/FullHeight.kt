@@ -11,7 +11,7 @@ import android.view.ViewGroup
  *
  * The idea comes from Odin KB (github.com/duhmojo/odin-kb); this is Inlay's own code. Android doesn't offer it
  * officially, so it is careful: it only touches the band it recognises, and only takes back room once that band was
- * found. Anywhere it finds nothing (three-button navigation, another Android version), nothing changes at all.
+ * found. The thin home line itself stays Android's, and the keys stop above it ([lineRoom]). Anywhere it finds nothing (three-button navigation, another Android version), nothing changes at all.
  */
 object FullHeight {
     const val FROM_SDK = 33
@@ -39,6 +39,10 @@ object FullHeight {
         walk(decor) { v -> if (v.javaClass.simpleName == BAND) { found = true; if (v.visibility != View.GONE) { v.visibility = View.GONE; changed = true } } }
         return if (found) changed else null
     }
+
+    /** The strip at the bottom of [decor] where Android draws its thin home line now, in pixels (0: it isn't showing). */
+    fun lineRoom(decor: View): Int = if (Build.VERSION.SDK_INT < 30) 0 else
+        decor.rootWindowInsets?.getInsets(android.view.WindowInsets.Type.navigationBars())?.bottom ?: 0
 
     /** The setting turned off: the band comes back. */
     fun showBand(decor: View) = walk(decor) { v -> if (v.javaClass.simpleName == BAND && v.visibility == View.GONE) v.visibility = View.VISIBLE }

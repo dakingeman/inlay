@@ -27,6 +27,7 @@
 - **No job lands on a button your controller doesn't have.** On a controller without stick clicks, moving Change size or Take suggestion could leave another job, such as Space, on a button that isn't there. Those two rows now stay quiet and say why, a mapping brought over from another controller is put right, and Fewer keys keeps the key of any job without a button.
 - **The right stick works on controllers whose triggers are plain buttons**, such as the Switch Pro Controller. Inlay didn't recognise their right stick, so it couldn't move the text cursor.
 - **Two-screen handhelds no longer open in TV mode.** On the AYN Thor and the AYANEO Pocket DS, TV mode on Automatic took the second built-in screen for a TV and showed the small floating keyboard. Now only a screen outside the device counts. Thanks to Griizly (#5) for the report, and to btd1337 (#7, #8) for tracking down the cause and sending the Pocket DS's screen details.
+- **Android's thin home line no longer covers the keys.** With gesture navigation and the full screen height on, the line at the very bottom lay over the bottom row and the language on the space bar. The keys now stop just above it, in every way of typing.
 
 ## 1.3.0 — Split keyboard, your own buttons and a new tour
 

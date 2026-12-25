@@ -78,6 +78,9 @@ class KeyGridView(context: Context) : View(context) {
      */
     var previewFit = 0f
         set(v) { if (field != v) { field = v; requestLayout() } }
+    /** The strip at the very bottom Android draws its thin home line on, in pixels (0: none, or Android keeps the keyboard clear of it itself). No key goes there. */
+    var systemBottom = 0
+        set(v) { if (v != field) { field = v; requestLayout(); invalidate() } }
     /** The keyboard's height at scale 1 (the number row adds its own). */
     fun previewUnitHeightPx(level: Int = sizeLevel) = (designHeightDp() + (if (settings.numberRow) NUM_ROW_DP + NUM_ROW_GAP_DP else 0f)) * dp * sizeScales[level]
     /** The keyboard's width at scale 1 in the tour: always [PREVIEW_ASPECT] times the letters' height, so keys keep one pleasant shape. */
@@ -2164,7 +2167,8 @@ class KeyGridView(context: Context) : View(context) {
         val numberRowDp = if (settings.numberRow) NUM_ROW_DP + NUM_ROW_GAP_DP else 0f
         val designHeight = (designHeightDp() + tvExtraDp + numberRowDp) * dp * sizeScales[sizeLevel]
         val share = if (tv) TV_SCREEN_SHARE else MAX_SCREEN_SHARE
-        var newFit = min(1f, (screenHeight * share) / designHeight)
+        // (the line's room is inside the share too, so the app never loses more of the screen to a big keyboard)
+        var newFit = min(1f, (screenHeight * share - max(0f, systemBottom - EDGE_DP * dp)) / designHeight)
         if (keepProportions && !tv && previewFit > 0f) {
             newFit = previewFit
         } else if (keepProportions && !tv) {
@@ -2193,7 +2197,7 @@ class KeyGridView(context: Context) : View(context) {
             measuringAgain = true
             try { return onMeasure(widthSpec, heightSpec) } finally { measuringAgain = false }
         }
-        val h = bodyTop + bodyHeight + (if (tv) u(TV_PANEL_PAD) + u(1f) else edge) + tvBottomMargin() + splitLift
+        val h = bodyTop + bodyHeight + (if (tv) u(TV_PANEL_PAD) + u(1f) else edge) + tvBottomMargin() + splitLift + lineRoom
         setMeasuredDimension(MeasureSpec.getSize(widthSpec), h.roundToInt())
     }
 
@@ -2220,6 +2224,8 @@ class KeyGridView(context: Context) : View(context) {
     private val previewHeight get() = u(TV_PREVIEW_DP)
 
     /** TV mode keeps clear of the screen's bottom edge (about 5 %, Android TV's safe area). */
+    /** What the keyboard's own margin under the keys lacks to clear Android's line: the same in every way of typing. */
+    private val lineRoom get() = max(0f, systemBottom - if (tv) tvBottomMargin() else edge)
     private fun tvBottomMargin() = if (tv) resources.displayMetrics.heightPixels * TV_SAFE_BOTTOM else 0f
 
     /*
@@ -2400,7 +2406,8 @@ class KeyGridView(context: Context) : View(context) {
     /** A window's panel: its keys with the keyboard's usual margin round them, its top flush with the view's top. */
     private fun splitPanel(right: Boolean): RectF {
         val outer = between(0f, splitMargin); val inner = splitKeysLeft(false) + splitHalf * splitUnit + edge
-        return if (right) RectF(width - inner, 0f, width - outer, height - splitLift) else RectF(outer, 0f, inner, height - splitLift)
+        val bottom = height - splitLift - lineRoom * apart
+        return if (right) RectF(width - inner, 0f, width - outer, bottom) else RectF(outer, 0f, inner, bottom)
     }
     internal fun splitPanelsForCheck() = if (splitOn) listOf(splitPanel(false), splitPanel(true)) else emptyList()
     /** Demos: the split panels' corner and their hairline's colour and width, so a picture of them matches the real ones. */

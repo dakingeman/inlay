@@ -368,6 +368,7 @@ class GridKeyboardService : InputMethodService(), KeyGridView.Listener {
         val decor = win.decorView
         if (!FullHeight.wanted(settings)) {
             fullHeightWatch?.let { decor.viewTreeObserver.removeOnPreDrawListener(it) }; fullHeightWatch = null
+            gridView?.systemBottom = 0                      // Android keeps the room itself
             if (bandHidden) { FullHeight.showBand(decor); bandHidden = false; decor.requestApplyInsets() }
             navColourWas?.let { @Suppress("DEPRECATION") win.navigationBarColor = it }; navColourWas = null
             if (android.os.Build.VERSION.SDK_INT >= 30) win.setDecorFitsSystemWindows(true)
@@ -403,7 +404,10 @@ class GridKeyboardService : InputMethodService(), KeyGridView.Listener {
         if (!bandHidden && android.os.Build.VERSION.SDK_INT >= 30) window?.window?.setDecorFitsSystemWindows(false)
         bandHidden = true
         val room = gridView?.let { FullHeight.dropRoomBelow(it, decor) } ?: false
-        return band || room
+        // Android still draws its thin home line there, over the keys: they stop above it (0 where the line is hidden)
+        val line = FullHeight.lineRoom(decor); val moved = gridView?.let { it.systemBottom != line } ?: false
+        if (moved) gridView?.systemBottom = line
+        return band || room || moved
     }
 
     /** With the band gone, the app is told exactly where the keyboard starts, so it fits above it and every key takes touches. */
