@@ -201,7 +201,8 @@ class SettingsActivity : Activity() {
 
     override fun onPause() {
         super.onPause()
-        JobHints.twoStick = false                 // the tour and What's new teach on a normal keyboard
+        rebuilding = true                         // (this page is on its way out: it doesn't change under your eyes)
+        try { JobHints.twoStick = false } finally { rebuilding = false }      // the tour and What's new teach on a normal keyboard
     }
 
     override fun onDestroy() {
@@ -1977,13 +1978,19 @@ class SettingsActivity : Activity() {
      */
     private fun twoStickRows(c: Controls): List<SettingRow> {
         val hint = "Split only. Each stick moves on its own half"
-        twoStickBlocked(c)?.let { (why, row) -> return listOf(locked(TWO_STICK_ROW, hint, why, row)) }
         val typing = JobMap.halfButtons(settings.twoStickPreset).joinToString(" and ") { buttonName(it) }
+        val layout = ChoiceRow(this, TWO_STICK_BUTTONS_ROW, "$typing type their own half",
+            TwoStickPreset.values().map { it.label }, settings.twoStickPreset.ordinal) {
+            update(settings.copy(twoStickPreset = TwoStickPreset.values()[it])) }
+        twoStickBlocked(c)?.let { (why, row) ->
+            // This controller lacks the buttons of the layout that's picked, but has the other one's: the choice stays in reach
+            val otherWorks = c.sticks && !c.remote && settings.twoStickLacks(JobHints.controller) != null &&
+                TwoStickPreset.values().any { settings.copy(twoStickPreset = it).twoStickLacks(JobHints.controller) == null }
+            return if (otherWorks) listOf(locked(TWO_STICK_ROW, hint, why, TWO_STICK_BUTTONS_ROW), layout) else listOf(locked(TWO_STICK_ROW, hint, why, row))
+        }
         return listOfNotNull(
             ToggleRow(this, TWO_STICK_ROW, hint, settings.twoStick) { update(settings.copy(twoStick = it)) },
-            if (!settings.twoStick) null else ChoiceRow(this, "Two-stick buttons", "$typing type their own half",
-                TwoStickPreset.values().map { it.label }, settings.twoStickPreset.ordinal) {
-                update(settings.copy(twoStickPreset = TwoStickPreset.values()[it])) },
+            layout.takeIf { settings.twoStick },
             // Test builds only: both ways of aiming, to feel on the Odin before one is picked
             if (!settings.twoStick || !packageName.endsWith(".preview")) null else ChoiceRow(this, "Two-stick aim (test)", "Step from key to key, or point straight at one",
                 listOf("Step", "Point"), if (settings.twoStickPoint) 1 else 0) { update(settings.copy(twoStickPoint = it == 1)) })
@@ -2613,6 +2620,7 @@ class SettingsActivity : Activity() {
         const val MAPPING_QUIET_MS = 300L        //   and a trigger's twin signal right after it is ignored
         /** Pressed while Button mapping waits: stop waiting (the D-pad can't be mapped, so it's always free to say no). */
         const val TWO_STICK_ROW = "Two-stick typing"
+        const val TWO_STICK_BUTTONS_ROW = "Two-stick buttons"
         val MAPPING_CANCEL = setOf(KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT,
             KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_BACK)
         const val BUTTON_TEST_IDLE_MS = 8000L    // the button test ends on its own after this long without a press

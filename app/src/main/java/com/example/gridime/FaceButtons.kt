@@ -124,8 +124,13 @@ object ButtonRoles {
      * Z / RZ, but some put the triggers there and the stick on RX / RY. Reading the wrong pair would turn a trigger press
      * into stick moves, so Z / RZ counts only when the triggers have their own axes, and otherwise RX / RY.
      */
-    fun rightStick(device: android.view.InputDevice): IntArray? {
-        fun has(axis: Int) = device.getMotionRange(axis, android.view.InputDevice.SOURCE_JOYSTICK) != null
+    fun rightStick(device: android.view.InputDevice): IntArray? =
+        rightStickFrom(device.hasKeys(KeyEvent.KEYCODE_BUTTON_L2, KeyEvent.KEYCODE_BUTTON_R2).all { it }) {
+            device.getMotionRange(it, android.view.InputDevice.SOURCE_JOYSTICK) != null
+        }
+
+    /** [rightStick] from what Android says: the axes it [has], and whether its triggers are plain buttons ([triggerKeys]: a Switch Pro Controller). */
+    internal fun rightStickFrom(triggerKeys: Boolean, has: (Int) -> Boolean): IntArray? {
         val ownTriggers = (has(android.view.MotionEvent.AXIS_LTRIGGER) && has(android.view.MotionEvent.AXIS_RTRIGGER)) ||
             (has(android.view.MotionEvent.AXIS_BRAKE) && has(android.view.MotionEvent.AXIS_GAS))
         return when {
@@ -133,6 +138,9 @@ object ButtonRoles {
                 intArrayOf(android.view.MotionEvent.AXIS_Z, android.view.MotionEvent.AXIS_RZ)
             has(android.view.MotionEvent.AXIS_RX) && has(android.view.MotionEvent.AXIS_RY) ->
                 intArrayOf(android.view.MotionEvent.AXIS_RX, android.view.MotionEvent.AXIS_RY)
+            // No trigger axes at all and no other stick: Z / RZ can't be the triggers when those are buttons
+            triggerKeys && has(android.view.MotionEvent.AXIS_Z) && has(android.view.MotionEvent.AXIS_RZ) ->
+                intArrayOf(android.view.MotionEvent.AXIS_Z, android.view.MotionEvent.AXIS_RZ)
             else -> null
         }
     }

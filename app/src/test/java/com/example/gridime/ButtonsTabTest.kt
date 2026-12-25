@@ -76,7 +76,7 @@ class ButtonsTabTest {
         val a = open(base.copy(picture = PictureChoice.HANDHELD))
         val g = groups(a)
         assertEquals("the jobs come first, then Lean keys, then the combinations, then the setup", listOf("Writing", "Capitals and symbols", "Moving and selecting", "Keyboard", "Expert", "Combinations"), g.take(6).map { it.first })
-        assertEquals("Lean keys sits after the job groups and before Combinations", listOf("Lean keys"), g[4].second)
+        assertEquals("the expert rows sit after the job groups and before Combinations", listOf("Lean keys", "Two-stick typing"), g[4].second)
         assertEquals(listOf("Type", "Space", "Delete", "Enter", "Take suggestion"), g[0].second)
         assertEquals(listOf("Shift", "Symbols"), g[1].second)
         assertEquals(listOf("Cursor left", "Cursor right", "Select text"), g[2].second)

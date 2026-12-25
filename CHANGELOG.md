@@ -4,9 +4,11 @@
 
 **New**
 - **Button mapping.** Settings → Device → Button mapping puts any keyboard function on the button you want, like a game's controls: pick a function (Backspace, say), then press the button for it. The button that had it takes the other one's old function, so nothing is ever lost. Twelve functions: type, close, backspace, space, cursor left and right, symbols, shift, select text, enter, resize and take suggestion. The D-pad stays fixed and cancels while Settings waits. The keyboard's button hints follow the mapping; Settings and the tour keep the buttons as they are. Reset button mapping puts everything back. Saved in settings.json as `button_remap`, and included in Back up and restore.
+- **Two-stick typing (expert).** In Split, each stick moves its own highlight on its own half, and a button on each side types it. Two ready-made layouts: Triggers type (LT and RT) or Bumpers type (LB and RB). The D-pad moves the text cursor. Off by default, and your own button mapping comes back when it's off. Needs a controller with two sticks. Settings → Buttons → Expert.
 
 **Fixes**
 - **No job lands on a button your controller doesn't have.** On a controller without stick clicks, moving Keyboard size or Take suggestion could leave another job, such as Space, on a button that isn't there. Those two rows now stay quiet and say why, a mapping brought over from another controller is put right, and Lean keys keeps the key of any job without a button.
+- **The right stick works on controllers whose triggers are plain buttons**, such as the Switch Pro Controller. Inlay didn't recognise their right stick, so it couldn't move the text cursor.
 - **Two-screen handhelds no longer open in TV mode.** On the AYN Thor and the AYANEO Pocket DS, TV mode on Automatic took the second built-in screen for a TV and showed the small floating keyboard. Now only a screen outside the device counts. Thanks to Griizly (#5) for the report, and to btd1337 (#7, #8) for tracking down the cause and sending the Pocket DS's screen details.
 
 ## 1.3.0 — Split keyboard, your own buttons and a new tour

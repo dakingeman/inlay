@@ -39,8 +39,7 @@ class AccentHighlightSnapTest {
             repeat(30) { if (v.stepTowards("e") == true) return@repeat }
             looper.idleFor(Duration.ofMillis(300))
             var opened = false
-            val focus = KeyGridView::class.java.getDeclaredField("focusRect").apply { isAccessible = true }
-            fun rect() = RectF(focus.get(v) as RectF)
+            fun rect() = v.focusRectForCheck()
             val key = v.keysForTest().first { it.first == "CHAR:e" }.second
             val keyH = key.height()
             val toolH = (KeyGridView::class.java.getDeclaredMethod("getToolHeight").apply { isAccessible = true }.invoke(v) as Float)

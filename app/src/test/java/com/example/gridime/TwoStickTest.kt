@@ -336,10 +336,11 @@ class TwoStickTest {
             Kind("D-pad only, no triggers either", setOf(L2, R2, L3, R3), false, PictureChoice.VERTICAL, false, false),
             Kind("says it has none of its buttons", setOf(L1, R1, L2, R2, L3, R3, KeyEvent.KEYCODE_BUTTON_START, KeyEvent.KEYCODE_BUTTON_SELECT), true, PictureChoice.HANDHELD, false, false),
             Kind("TV remote", emptySet(), false, PictureChoice.REMOTE, false, false))
-        for (k in kinds) for (s in listOf(base, bumpers)) {
+        for (k in kinds) for (s in listOf(base, bumpers).flatMap { listOf(it, it.copy(leanKeys = true)) }) {
             ButtonRoles.missingFor = { k.missing }; ButtonRoles.hasRightStickFor = { k.rightStick }
-            val where = "${k.name}, ${s.twoStickPreset.label}"
+            val where = "${k.name}, ${s.twoStickPreset.label}, lean ${s.leanKeys}"
             open(s.copy(picture = k.picture)); if (!k.rightStick) service.rightAxesForCheck = null
+            val onLetters = grid.keyBoxesForCheck().map { it.second.type }.toSet()
             val two = if (s.twoStickPreset == TwoStickPreset.BUMPERS) k.bumpers else k.triggers
             assertEquals(where, two, grid.twoStickOn)
             val map = if (two) s.twoStickMapFor("full") else s.jobMapFor("full")
@@ -350,14 +351,40 @@ class TwoStickTest {
             there(Job.SPACE)?.let { tap(it); assertEquals("$where: space", listOf(" "), sent); sent.clear() }
             there(Job.SHIFT)?.let { tap(it); assertTrue("$where: Shift", grid.shiftOn) }
             there(Job.SYMBOLS)?.let { tap(it); assertEquals("$where: Symbols", "SYMBOLS", grid.layerForCheck()) }
-            // Without a button there is always the key
-            val keys = grid.keyBoxesForCheck().map { it.second.type }.toSet()
-            for (t in listOf(KeyType.DELETE, KeyType.SPACE, KeyType.LAYER, KeyType.ENTER) + (if (grid.layerForCheck() == "LETTERS") listOf(KeyType.SHIFT) else emptyList())) assertTrue("$where: the $t key is there", t in keys)
+            // A job without a button always has its key, with Lean keys on too
+            for ((job, t) in listOf(Job.DELETE to KeyType.DELETE, Job.SPACE to KeyType.SPACE, Job.SYMBOLS to KeyType.LAYER, Job.SHIFT to KeyType.SHIFT, Job.ENTER to KeyType.ENTER))
+                assertTrue("$where: ${job.label} has a button or a key", there(job) != null || t in onLetters)
             if (!two) {
                 val was = grid.focusRowForCheck() to grid.focusColForCheck(); tap(KeyEvent.KEYCODE_DPAD_DOWN)
                 assertNotEquals("$where: the D-pad moves the highlight", was, grid.focusRowForCheck() to grid.focusColForCheck())
             }
             service.onDestroy()
+        }
+    }
+
+    /** Where the right stick is, from what real controllers report (Android's own key layout files). */
+    @Test fun findingTheRightStick() {
+        val z = MotionEvent.AXIS_Z; val rz = MotionEvent.AXIS_RZ; val rx = MotionEvent.AXIS_RX; val ry = MotionEvent.AXIS_RY
+        val lt = MotionEvent.AXIS_LTRIGGER; val rt = MotionEvent.AXIS_RTRIGGER; val brake = MotionEvent.AXIS_BRAKE; val gas = MotionEvent.AXIS_GAS
+        fun find(keys: Boolean, vararg axes: Int) = ButtonRoles.rightStickFrom(keys) { it in axes }?.toList()
+        assertEquals("Xbox", listOf(z, rz), find(false, z, rz, lt, rt))
+        assertEquals("Bluetooth, brake and gas", listOf(z, rz), find(true, z, rz, brake, gas))
+        assertEquals("Switch Pro: its triggers are plain buttons", listOf(z, rz), find(true, z, rz))
+        assertEquals("the triggers sit on Z and RZ", listOf(rx, ry), find(true, z, rz, rx, ry))
+        assertEquals("one stick, triggers on Z and RZ", null, find(false, z, rz))
+        assertEquals("one stick", null, find(true)); assertEquals("one stick, own triggers", null, find(false, lt, rt))
+    }
+
+    /** A controller without the buttons of the layout that's picked: Settings says so, and the other layout stays in reach. */
+    @Test fun theOtherLayoutStaysInReach() {
+        for ((lacks, from, to) in listOf(Triple(setOf(L2, R2), base, TwoStickPreset.BUMPERS), Triple(setOf(L1, R1), bumpers, TwoStickPreset.TRIGGERS))) {
+            JobHints.resetForCheck(); ButtonRoles.missingFor = { lacks }
+            val a = buttonsTab(from, full)
+            assertTrue(row(a, "Two-stick typing") is LockedRow)
+            row(a, "Two-stick buttons")!!.performClick(); idle(400)
+            assertEquals(to, KeyboardSettings.load(context).twoStickPreset)
+            assertTrue("now it can be on", row(a, "Two-stick typing") is ToggleRow)
+            a.finish(); idle(200)
         }
     }
 
