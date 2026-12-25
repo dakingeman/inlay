@@ -188,7 +188,7 @@ class SettingsActivity : Activity() {
         // Android 16 no longer sends Back as a button: it comes in here, and goes the same way as B and a remote's Back
         if (android.os.Build.VERSION.SDK_INT >= 33) onBackInvokedDispatcher.registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT) {
             if (testing) endButtonTest()
-            else for (what in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) dispatchKeyEvent(KeyEvent(what, KeyEvent.KEYCODE_BACK))
+            else { val t = SystemClock.uptimeMillis(); for (what in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) dispatchKeyEvent(KeyEvent(t, t, what, KeyEvent.KEYCODE_BACK, 0)) }
         }
         // A soft tick whenever the focus moves to another row (console-style)
         window.decorView.viewTreeObserver.addOnGlobalFocusChangeListener { old, new ->
