@@ -133,6 +133,12 @@ class EverySwapTest {
         val quiet = views(v.window.decorView, LockedRow::class.java).filter { r -> views(r, android.widget.TextView::class.java).any { it.text.toString() == "Turn on My handheld has sticks first" } }.map { it.rowTitle }
         assertTrue("both quiet there too: $quiet", quiet.containsAll(listOf("Keyboard size", "Take suggestion")))
         v.finish(); idle(200)
+        // The same handheld with a mapping from elsewhere: Space sits on L3. Its row stays live, so Y can have it back
+        base.copy(picture = PictureChoice.VERTICAL, verticalSticks = false, buttonRemap = ButtonRemap.of(swapOf(Job.SPACE, L3)).save()).save(context)
+        val w = openButtons(); press(w, KeyEvent.KEYCODE_DPAD_DOWN, full)
+        assertTrue("Space can be picked", pick(w, Job.SPACE, Y, full))
+        assertTrue("and Y takes it back", KeyboardSettings.load(context).jobMapFor("full").isDefault)
+        w.finish(); idle(200)
     }
 
     /** Only the two jobs that live on the stick clicks may be without a button here. */

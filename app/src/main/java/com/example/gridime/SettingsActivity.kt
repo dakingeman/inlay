@@ -1895,7 +1895,7 @@ class SettingsActivity : Activity() {
             val button = map.buttonFor(j) ?: j.defaultButton!!
             return when {
                 button in missing -> locked(j.label, j.hint, "This controller has no ${JobHints.printed(ButtonRemap.BUTTON_OF.getValue(button))}", null)
-                !c.sticks && button in STICK_CLICKS -> locked(j.label, j.hint, "Turn on My handheld has sticks first", "My handheld has sticks")
+                !c.sticks && button in STICK_CLICKS && j.defaultButton in STICK_CLICKS -> locked(j.label, j.hint, "Turn on My handheld has sticks first", "My handheld has sticks")
                 else -> ButtonMapRow(this, j.defaultButton!!, button) { row -> startMapping(row) }
             }
         }
