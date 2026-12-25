@@ -1902,6 +1902,7 @@ class SettingsActivity : Activity() {
             GuideRow(this, Job.SPACE.label, t(Job.SPACE)),
             GuideRow(this, "${Job.SHIFT.label} · tap twice for caps lock. On the symbols, more symbols", t(Job.SHIFT)),
             GuideRow(this, "${Job.ENTER.label} · Search · Go", t(Job.ENTER)),
+            GuideRow(this, "Send, in chats where Enter makes a new line", "hold ${t(Job.ENTER)}"),
             GuideRow(this, "${Job.CLOSE.label} · the keyboard, select mode or the clipboard", t(Job.CLOSE))
         )
         val halves = if (!JobHints.twoStick) emptyList() else listOf(Job.TYPE_LEFT_HALF, Job.TYPE_RIGHT_HALF).map { GuideRow(this, it.label, t(it)) }
@@ -1992,7 +1993,9 @@ class SettingsActivity : Activity() {
             // Test builds only: a page to type in, so the real keyboard can be tried from here
             Section("Test build", if (!packageName.endsWith(".preview")) emptyList() else listOf(
                 ActionRow(this, "Test build: type here", "Opens a page to try the keyboard on") {
-                    startActivity(Intent().setClassName(this, "com.example.gridime.TypeHereActivity")) }))
+                    startActivity(Intent().setClassName(this, "com.example.gridime.TypeHereActivity")) },
+                ActionRow(this, "Test build: pretend chat", "Hold Enter to send. Nothing leaves this page") {
+                    startActivity(Intent().setClassName(this, "com.example.gridime.ChatHereActivity")) }))
         )
     }
 

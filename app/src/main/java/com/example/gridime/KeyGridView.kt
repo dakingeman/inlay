@@ -25,6 +25,12 @@ class KeyGridView(context: Context) : View(context) {
         fun onText(text: String)
         fun onDelete()
         fun onEnter()
+        /** Enter goes down, held by [by]: true when this box waits for the let-go (hold Enter to send, [EnterHold]). */
+        fun onEnterDown(by: HeldBy): Boolean = false
+        /** What [by] held is let go, or taken away ([cancelled]). */
+        fun onLetGo(by: HeldBy, cancelled: Boolean = false) {}
+        /** A finger comes down, before anything it does. */
+        fun onTouchDown() {}
         fun onTool(tool: Tool)
         /** A tool key held (with A or a finger): only the settings key has a hold, the keyboard picker. */
         fun onToolHold(tool: Tool) {}
@@ -438,6 +444,9 @@ class KeyGridView(context: Context) : View(context) {
     /** What Enter does in this box, as its icon says it. */
     var enterLook = EnterLook.NEW_LINE
         set(v) { if (field != v) { field = v; invalidate() } }
+    /** Hold Enter to send: the keyboard service gives it, the Enter key draws it. */
+    var enterHold: EnterHold? = null
+    val hasEnterKey get() = allRows().any { row -> row.any { it.type == KeyType.ENTER } }
     private var clips: List<String> = emptyList()
 
     /**
@@ -629,7 +638,7 @@ class KeyGridView(context: Context) : View(context) {
     fun releaseHalf(right: Boolean) = releaseA(by = if (right) HeldBy.RIGHT else HeldBy.LEFT)
 
     /** What a press on a key is held with. Only that one's release ends the hold (in two-stick the next key goes down before the last comes up). */
-    enum class HeldBy { TYPE, LEFT, RIGHT, TOUCH }
+    enum class HeldBy { TYPE, LEFT, RIGHT, TOUCH, BUTTON }
     private var heldBy = HeldBy.TYPE
     /** The highlight the held letter (or its open accents) belongs to. */
     private var heldFocus: Focus? = null
@@ -853,6 +862,7 @@ class KeyGridView(context: Context) : View(context) {
     /** A released. */
     /** A let go ([remote]: OK on a TV remote, where the accents stay open to choose with the arrows). */
     fun releaseA(remote: Boolean = false, by: HeldBy = HeldBy.TYPE) {
+        listener?.onLetGo(by)
         letUp(by)
         if (by != heldBy) return                  // the other hand has typed since: its hold goes on
         onDemoInput?.invoke("A", false)
@@ -2196,7 +2206,7 @@ class KeyGridView(context: Context) : View(context) {
             }
             KeyType.ENTER -> {
                 feedback?.confirm()
-                listener?.onEnter()
+                if (by == null || listener?.onEnterDown(by) != true) listener?.onEnter()
             }
             KeyType.DELETE -> {
                 feedback?.delete()
@@ -2603,6 +2613,8 @@ class KeyGridView(context: Context) : View(context) {
             if (!hidden && !onNote) drawHighlight(canvas)
         } }
 
+        drawEnterHold(canvas, rows, if (highlightHidden) emptyList() else drawn)
+
         // 3. Labels, icons, badges
         iconPaint.strokeWidth = u(Design.STROKE_ICON)
         rows.forEachIndexed { r, row ->
@@ -2962,17 +2974,23 @@ class KeyGridView(context: Context) : View(context) {
     /** How far a lifted key grows on each side: the same small step for every key, at most a quarter of the gap. */
     private fun liftGrow(r: RectF) = min(r.height() * (LIFT_SCALE - 1f) / 2f, gap / 4f)
 
-    private fun drawHighlight(canvas: Canvas, radius: Float = corner) {
-        val lifting = style == HighlightStyle.LIFT
+    private fun highlightGrow() = if (style == HighlightStyle.LIFT) liftGrow(focusRect) else 0f
+    /** The highlight's own shape, as it is drawn this moment (pressed, lifted, down on its lip). */
+    private fun highlightRect(): RectF {
         val cx = focusRect.centerX()
         val cy = focusRect.centerY()
         // Lift grows the key, but by the same small step on every side and never more than a
         // quarter of the gap, so wide keys (space, enter) don't reach their neighbours
-        val grow = if (lifting) liftGrow(focusRect) else 0f
+        val grow = highlightGrow()
         val hw = focusRect.width() / 2f * pressScale + grow
         val hh = focusRect.height() / 2f * pressScale + grow
+        return RectF(cx - hw, cy - hh + at.down * lipHeight, cx + hw, cy + hh)
+    }
+
+    private fun drawHighlight(canvas: Canvas, radius: Float = corner) {
+        val grow = highlightGrow()
+        val pill = highlightRect(); val cx = pill.centerX()
         val down = at.down * lipHeight
-        val pill = RectF(cx - hw, cy - hh + down, cx + hw, cy + hh)
         logRect(canvas, "pill", pill)
         val r = min(radius + grow, pill.height() / 2f)
 
@@ -3043,10 +3061,13 @@ class KeyGridView(context: Context) : View(context) {
 
     private val undoOnDelete get() = heldShift && settings.undoCombo
 
+    private fun inkOn(key: Key, bg: Int, focused: Boolean): Int =
+        look?.inks?.get(key.type)?.takeIf { !focused && Contrast.ratio(it, bg) >= Design.RETRO_INK_MIN } ?: Contrast.inkFor(bg)
+
     private fun drawKeyContent(canvas: Canvas, key: Key, rect: RectF, focused: Boolean) {
         val bg = visibleBg(key, focused)
         // A retro key's own label colour (the PlayStation's symbols) when it reads; plain ink otherwise
-        val ink = look?.inks?.get(key.type)?.takeIf { !focused && Contrast.ratio(it, bg) >= Design.RETRO_INK_MIN } ?: Contrast.inkFor(bg)
+        val ink = inkOn(key, bg, focused)
         // Quiet words (tools, the other suggestions): soft, but never under 4.5:1 on what's really behind them
         // (retro grounds are mid-tones and patterned, so their quiet words get the same 4.5 : 1 promise)
         val soft = if (clear || look != null) quietInk(ink, bg, Design.ALPHA_INK_SOFT) else Contrast.withAlpha(ink, Design.ALPHA_INK_SOFT)
@@ -3655,7 +3676,41 @@ class KeyGridView(context: Context) : View(context) {
     private fun icon(ink: Int) = iconPaint.apply { color = ink; style = Paint.Style.STROKE }
     private fun drawBackspace(canvas: Canvas, cx: Float, cy: Float, s: Float, ink: Int) = Icons.backspace(canvas, cx, cy, s, icon(ink))
     private fun drawUndo(canvas: Canvas, cx: Float, cy: Float, s: Float, ink: Int) = Icons.undo(canvas, cx, cy, s, icon(ink))
-    private fun drawEnter(canvas: Canvas, cx: Float, cy: Float, s: Float, ink: Int) = Icons.enter(canvas, cx, cy, s, icon(ink), enterLook)
+    private fun drawEnter(canvas: Canvas, cx: Float, cy: Float, s: Float, ink: Int) {
+        val m = enterHold?.mark() ?: return Icons.enter(canvas, cx, cy, s, icon(ink), enterLook)
+        if (m.line > 0f) Icons.enter(canvas, cx, cy, s, icon(fade(ink, m.line)), enterLook)
+        if (m.send > 0f) Icons.enter(canvas, cx, cy, s, icon(fade(ink, m.send)), EnterLook.SEND)
+    }
+
+    /** Checks: what is behind the Enter key's icon, the highlight colour, and the icon's own. */
+    internal fun enterColoursForCheck(lit: Boolean) = Key(KeyType.ENTER).let { k -> val bg = visibleBg(k, lit); Triple(bg, colAccent, inkOn(k, bg, lit)) }
+
+    /** Hold Enter to send: the key fills from its left edge, under the icon and inside the key's own shape (the highlight's, when it's lit). */
+    private fun drawEnterHold(canvas: Canvas, rows: List<List<Key>>, lit: List<Focus>) {
+        val hold = enterHold ?: return
+        when (val wait = hold.nextIn()) { -1L -> return; 0L -> postInvalidateOnAnimation(); else -> postInvalidateDelayed(wait) }
+        val m = hold.mark()?.takeIf { it.fill > 0f } ?: return
+        rows.forEachIndexed { r, row -> row.forEachIndexed { c, key ->
+            if (key.type != KeyType.ENTER) return@forEachIndexed
+            val f = lit.firstOrNull { it.row == r && it.col == c }
+            var radius = corner; val down = downAt(r, c)
+            val shape = if (f == null) RectF(keyRect(r, row, c)).apply { top += down; bottom -= lipHeight - down } else on(f) { highlightRect() }
+            if (f != null) {
+                radius = min(corner + on(f) { highlightGrow() }, shape.height() / 2f)
+                // inside the highlight's own ring, so the ring stays whole
+                val ring = max(if (style == HighlightStyle.GLOW || tv) u(if (tv) Design.RING_GLOW_TV else Design.RING_GLOW) + u(Design.RING_GAP) else 0f,
+                    if (style == HighlightStyle.OUTLINE) u(Design.RING_OUTLINE) else 0f)
+                shape.inset(ring, ring); radius = max(0f, radius - ring)
+            }
+            val bg = visibleBg(key, f != null)
+            fillPaint.color = fade(EnterHold.fill(bg, colAccent, inkOn(key, bg, f != null)), m.strength)
+            val x = shape.left + shape.width() * m.fill
+            logRect(canvas, "enterfill", RectF(shape).apply { right = x })
+            canvas.save(); canvas.clipRect(shape.left, shape.top, x, shape.bottom)
+            canvas.drawRoundRect(shape, radius, radius, fillPaint)
+            canvas.restore()
+        } }
+    }
     private fun drawClock(canvas: Canvas, cx: Float, cy: Float, r: Float, colour: Int) = Icons.clock(canvas, cx, cy, r, icon(colour))
     private fun drawGear(canvas: Canvas, cx: Float, cy: Float, r: Float, colour: Int) = Icons.gear(canvas, cx, cy, r, icon(colour))
 
@@ -3699,10 +3754,13 @@ class KeyGridView(context: Context) : View(context) {
     }
 
     override fun onTouchEvent(e: MotionEvent): Boolean {
-        if (e.actionMasked == MotionEvent.ACTION_UP || e.actionMasked == MotionEvent.ACTION_CANCEL) letUp(HeldBy.TOUCH)
+        if (e.actionMasked == MotionEvent.ACTION_UP || e.actionMasked == MotionEvent.ACTION_CANCEL) {
+            letUp(HeldBy.TOUCH); listener?.onLetGo(HeldBy.TOUCH, cancelled = e.actionMasked == MotionEvent.ACTION_CANCEL)
+        }
         if (e.actionMasked == MotionEvent.ACTION_UP) { stopTouchRepeat(); endToolHold(); return true }
         if (e.actionMasked == MotionEvent.ACTION_CANCEL) { stopTouchRepeat(); removeCallbacks(toolHold); heldTool = null; return true }
         if (e.actionMasked != MotionEvent.ACTION_DOWN) return true
+        listener?.onTouchDown()
         // Accents open: tap one to type it, tap anywhere else to keep the plain letter
         accents?.takeIf { it.open }?.let { a ->
             val hit = a.list.indices.firstOrNull { i ->

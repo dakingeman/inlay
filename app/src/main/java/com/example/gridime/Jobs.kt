@@ -38,7 +38,7 @@ enum class Job(
     SYMBOLS("symbols", "Symbols", "Press for symbols, hold for quick ones", KeyEvent.KEYCODE_BUTTON_L2, true, screenKey = KeyType.LAYER),
     SHIFT("shift", "Shift", "A capital, caps lock, or more symbols", KeyEvent.KEYCODE_BUTTON_R2, true, screenKey = KeyType.SHIFT),
     SELECT_TEXT("select_text", "Select text", "Starts selecting. Twice selects all", KeyEvent.KEYCODE_BUTTON_SELECT, true, screenTool = Tool.SELECT),
-    ENTER("enter", "Enter", "New line, or the app's action (Go, Send)", KeyEvent.KEYCODE_BUTTON_START, true, screenKey = KeyType.ENTER),
+    ENTER("enter", "Enter", "New line, Go or Send. Hold to send", KeyEvent.KEYCODE_BUTTON_START, true, screenKey = KeyType.ENTER, alsoCalled = "send message chat new line"),
     KEYBOARD_SIZE("keyboard_size", "Change size", "Cycles normal, large, largest", KeyEvent.KEYCODE_BUTTON_THUMBL, true,
         padOnly = true, alsoCalled = "resize keyboard size"),
     TAKE_SUGGESTION("take_suggestion", "Take suggestion", "Types the first suggested word", KeyEvent.KEYCODE_BUTTON_THUMBR, true, screenTool = Tool.WORD),

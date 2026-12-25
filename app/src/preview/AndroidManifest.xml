@@ -8,5 +8,12 @@
             android:excludeFromRecents="true"
             android:exported="true"
             android:theme="@android:style/Theme.Material.NoActionBar" />
+        <!-- ...and a pretend chat, for holding Enter to send -->
+        <activity
+            android:name=".ChatHereActivity"
+            android:label="Pretend chat"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
     </application>
 </manifest>

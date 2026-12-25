@@ -92,14 +92,18 @@ class WayPill(context: Context) : View(context) {
     /** One word instead of the ways: the language just switched to, where no space bar can say it (Fewer keys). */
     var name: String? = null
         private set
+    /** Hold Enter to send, where the page has no Enter key: the same icon and fill, and the word Send. */
+    private var hold: EnterHold? = null
 
     fun show(way: WayToType, usable: List<WayToType>, accent: Int) {
-        this.way = way; this.usable = usable; this.accent = accent; name = null
+        this.way = way; this.usable = usable; this.accent = accent; name = null; hold = null
         contentDescription = way.label
         invalidate()
     }
-    fun show(name: String) { this.name = name; contentDescription = name; invalidate() }
-    private val wide get() = name?.let { word.measureText(it) + 2 * (PART_PAD + EDGE) * dp } ?: full
+    fun show(name: String) { this.name = name; hold = null; contentDescription = name; invalidate() }
+    fun show(hold: EnterHold, accent: Int) { show("Send"); this.hold = hold; this.accent = accent }
+    private val sign get() = if (hold != null) (ENTER_SIZE * 2 + SIGN_GAP) * dp else 0f
+    private val wide get() = name?.let { word.measureText(it) + sign + 2 * (PART_PAD + EDGE) * dp } ?: full
 
     override fun onMeasure(w: Int, h: Int) = setMeasuredDimension((wide * fit).roundToInt(), (HEIGHT * dp * fit).roundToInt())
 
@@ -114,7 +118,8 @@ class WayPill(context: Context) : View(context) {
         fill.style = Paint.Style.FILL
         name?.let {
             word.color = Design.TEXT_PRIMARY
-            return canvas.drawText(it, (PART_PAD + EDGE) * dp, h / 2 - (word.ascent() + word.descent()) / 2, word)
+            hold?.let { h -> drawHold(canvas, h, full, h0 = HEIGHT * dp) }
+            return canvas.drawText(it, (PART_PAD + EDGE) * dp + sign, h / 2 - (word.ascent() + word.descent()) / 2, word)
         }
         var x = EDGE * dp
         for (w in WayToType.values()) {
@@ -128,7 +133,23 @@ class WayPill(context: Context) : View(context) {
         }
     }
 
-    private companion object { const val HEIGHT = 44f; const val EDGE = 5f; const val PART_PAD = 14f; const val SIGN_GAP = 8f }
+    private fun drawHold(canvas: Canvas, hold: EnterHold, w: Float, h0: Float) {
+        val m = hold.mark()
+        if (m == null) { if (!hold.held) { alpha = 0f; return } }          // over: nothing left to show (the window goes by itself)
+        else {
+            if (!hold.held) alpha = m.strength.coerceAtLeast(m.send)
+            fill.color = EnterHold.fill(Design.SURFACE_CARD, accent, Design.TEXT_PRIMARY)
+            canvas.save(); canvas.clipRect(0f, 0f, w * m.fill, h0); canvas.drawRoundRect(0f, 0f, w, h0, h0 / 2, h0 / 2, fill); canvas.restore()
+            val cx = (PART_PAD + EDGE + ENTER_SIZE) * dp
+            fill.style = Paint.Style.STROKE; fill.strokeWidth = Design.STROKE_ICON * dp; fill.strokeCap = Paint.Cap.ROUND; fill.strokeJoin = Paint.Join.ROUND
+            fun icon(look: EnterLook, a: Float) { if (a > 0f) { fill.color = Contrast.withAlpha(Design.TEXT_PRIMARY, (255 * a).roundToInt()); Icons.enter(canvas, cx, h0 / 2, ENTER_SIZE * 0.85f * dp, fill, look) } }
+            icon(EnterLook.NEW_LINE, m.line); icon(EnterLook.SEND, m.send)
+            fill.style = Paint.Style.FILL
+        }
+        postInvalidateOnAnimation()
+    }
+
+    private companion object { const val ENTER_SIZE = 8f; const val HEIGHT = 44f; const val EDGE = 5f; const val PART_PAD = 14f; const val SIGN_GAP = 8f }
 }
 
 /**
@@ -146,14 +167,15 @@ class WayPillWindow(private val keyboard: View) {
 
     fun show(way: WayToType, usable: List<WayToType>, accent: Int) = show { pill.show(way, usable, accent) }
     fun show(name: String) = show { pill.show(name) }
+    fun show(hold: EnterHold, accent: Int) = show(EnterHold.HOLD_MS + EnterHold.SENT_MS) { pill.show(hold, accent) }
     internal fun nameForCheck() = pill.name
 
-    private fun show(what: () -> Unit) {
+    private fun show(stay: Long = Design.PILL_STAY_MS, what: () -> Unit) {
         val was = pill.name; what()
         if (pill.name != was) dismiss()                  // another size: a new window
         pill.animate().cancel(); pill.alpha = 1f
         keyboard.removeCallbacks(hide)
-        keyboard.postDelayed(hide, Design.PILL_STAY_MS)
+        keyboard.postDelayed(hide, stay)
         if (popup.isShowing || keyboard.windowToken == null) return
         pill.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
         // The keyboard may be closing at this very moment; then there is nothing to show it on

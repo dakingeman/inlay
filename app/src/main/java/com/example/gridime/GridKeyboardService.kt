@@ -221,6 +221,7 @@ class GridKeyboardService : InputMethodService(), KeyGridView.Listener {
             view.onClipsClosed = { settleClipRemoval() }
             wayPill?.dismiss(); wayPill = null
             view.nextWay = ::nextWay
+            view.enterHold = enterHold
             view.teachHalves = !note(FirstTips.TWO_STICKS).exists()
             view.onHalvesLearnt = { runCatching { note(FirstTips.TWO_STICKS).createNewFile() } }
             view.onLeanLearnt = { runCatching { note(FirstTips.FEWER_KEYS).writeText(".".repeat(FirstTips.OPENINGS)) } }
@@ -289,6 +290,8 @@ class GridKeyboardService : InputMethodService(), KeyGridView.Listener {
             box++; pendingWord = null
             if (gridView?.teachHalves == false && !note(FirstTips.TWO_STICKS).exists()) gridView?.teachHalves = true       // Replay the tour (Settings) forgot it
         }
+        holdSends = EnterHold.offered(info)
+        if (!restarting || !holdSends) enterHold.cancel()           // (the same box, restarted by its app: a held Enter goes on)
         gridView?.apply {
             applySettings(settings.forControls(Controls.of(this@GridKeyboardService, settings)))
             settleClipRemoval()
@@ -442,6 +445,7 @@ class GridKeyboardService : InputMethodService(), KeyGridView.Listener {
     }
 
     private fun resetHeldInputs() {
+        enterHold.cancel()
         settleClipRemoval()
         gridView?.resetAccents()
         gridView?.liftKeys()
@@ -595,6 +599,7 @@ class GridKeyboardService : InputMethodService(), KeyGridView.Listener {
     }
 
     override fun onDelete() {
+        enterHold.other()                       // a finger still on Delete from before, repeating
         autoSpaced = null
         sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL)
         if (selecting) exitSelectMode(collapse = false)
@@ -618,6 +623,32 @@ class GridKeyboardService : InputMethodService(), KeyGridView.Listener {
         }
         scheduleAppSync()
     }
+
+    // Hold Enter to send (1.4): only where Enter is a new line and the app names Send as well
+    private var holdSends = false
+    private val enterHold = EnterHold(handler,
+        // As text, not as a key press: a letter typed straight after can't overtake it in the app's own queue
+        newLine = { autoSpaced = null; currentInputConnection?.commitText("\n", 1); scheduleAppSync() },
+        send = { feedback.confirm(); autoSpaced = null; currentInputConnection?.performEditorAction(EditorInfo.IME_ACTION_SEND); scheduleAppSync() },
+        // Any question will do: the app answers it only after what it was already busy with, a let-go on its way included
+        askApp = { currentInputConnection?.getTextBeforeCursor(1, 0) }, changed = ::showEnterHold)
+    /** No Enter key on the page: the pill above the keyboard shows the hold instead. Never both. */
+    private val enterPill = Runnable { gridView?.let { if (enterHold.held && !it.hasEnterKey) pill(it).show(enterHold, settings.activeAccent) } }
+    private fun showEnterHold() {
+        gridView?.invalidate()
+        handler.removeCallbacks(enterPill)
+        if (enterHold.held && gridView?.hasEnterKey == false) handler.postDelayed(enterPill, Design.MOTION_HOLD_WAIT)
+    }
+
+    override fun onEnterDown(by: KeyGridView.HeldBy): Boolean {
+        val grid = gridView ?: return false
+        if (!holdSends || r2Held || selecting || grid.isClipsOpen()) return false
+        if (by == KeyGridView.HeldBy.BUTTON) grid.resetAccents()        // a letter still held won't open its accents over this
+        enterHold.press(by)
+        return true
+    }
+    override fun onLetGo(by: KeyGridView.HeldBy, cancelled: Boolean) { if (cancelled) enterHold.cancel(by) else enterHold.letGo(by) }
+    override fun onTouchDown() = enterHold.other()
 
     override fun onTool(tool: Tool) {
         autoSpaced = null
@@ -725,6 +756,7 @@ class GridKeyboardService : InputMethodService(), KeyGridView.Listener {
             firstDelay = DELETE_DELAY_MS,
             intervalFor = { n -> if (n < DELETE_WORDS_AFTER) max(DELETE_FASTEST_MS, DELETE_START_MS - n * 7L) else DELETE_WORD_MS }
         ) { n ->
+            enterHold.other()
             val ic = currentInputConnection ?: return@start
             val hasSelection = selStart != selEnd
             when {
@@ -900,6 +932,7 @@ class GridKeyboardService : InputMethodService(), KeyGridView.Listener {
             firstDelay = CURSOR_DELAY_MS,
             intervalFor = { n -> max(CURSOR_FASTEST_MS, CURSOR_START_MS - n * 8L) }
         ) {
+            enterHold.other()
             if (r2Held) {
                 r2UsedAsModifier = true
                 if (!atTextEdge(dir)) { feedback.move(); jumpWord(dir) }
@@ -1046,6 +1079,13 @@ class GridKeyboardService : InputMethodService(), KeyGridView.Listener {
         // page they opened began to light up: setHeldShift and toggleLayer end it for them.)
         if (first && keyCode != KeyEvent.KEYCODE_BUTTON_L2 && keyCode != KeyEvent.KEYCODE_BUTTON_R2) grid.finishLight()
 
+        // Enter held to send: any other press puts its new line in first, B only takes it back
+        if (first && enterHold.held) {
+            if (keyCode == KeyEvent.KEYCODE_BUTTON_B || keyCode == KeyEvent.KEYCODE_BACK) { enterHold.cancel(); feedback.back(); bConsumed = true; return true }
+            // (the triggers may come twice, as a button and as a signal: onL2 and r2Down know which one counts)
+            if (keyCode in PRESSES) enterHold.other()
+        }
+
         // Accents open: any button except the D-pad, A and B types what's showing, then does its usual job
         if (first && grid.isAccentsOpen() && keyCode !in ACCENT_KEYS) grid.commitAccents()
 
@@ -1090,7 +1130,7 @@ class GridKeyboardService : InputMethodService(), KeyGridView.Listener {
             KeyEvent.KEYCODE_BUTTON_THUMBL -> if (first) { if (r2Held) switchWay() else cycleSize() }
             KeyEvent.KEYCODE_BUTTON_START -> if (first) {
                 feedback.confirm()
-                onEnter()
+                if (!onEnterDown(KeyGridView.HeldBy.BUTTON)) onEnter()
             }
 
             // B (or a remote's Back) closes the accents, select mode or the clipboard first; otherwise it's Android's Back
@@ -1120,11 +1160,13 @@ class GridKeyboardService : InputMethodService(), KeyGridView.Listener {
 
     private fun keyUp(keyCode: Int, event: KeyEvent, rawCode: Int): Boolean {
         if (gridView == null || !isInputViewShown) return super.onKeyUp(rawCode, event)
+        if (event.isCanceled) enterHold.cancel()                     // the controller went away, or Android took the press back
         when (keyCode) {
             KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN,
             KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> stopDpad()
             JobMap.LEFT_HALF, JobMap.RIGHT_HALF -> gridView?.releaseHalf(right = keyCode == JobMap.RIGHT_HALF)
             KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_DPAD_CENTER -> gridView?.releaseA(remote = keyCode == KeyEvent.KEYCODE_DPAD_CENTER)
+            KeyEvent.KEYCODE_BUTTON_START -> onLetGo(KeyGridView.HeldBy.BUTTON)
             KeyEvent.KEYCODE_BUTTON_X -> deleteRepeater.stop()
             KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1 -> cursorRepeater.stop()
             KeyEvent.KEYCODE_BUTTON_R2 -> r2Up()
@@ -1198,6 +1240,7 @@ class GridKeyboardService : InputMethodService(), KeyGridView.Listener {
         val now = SystemClock.uptimeMillis()
         if (now - lastL2Time < TRIGGER_DEDUPE_MS) return
         lastL2Time = now
+        enterHold.other()
         gridView?.commitAccents()
         // Hold RT + LT: next language (when more than one is picked in Settings)
         if (r2Held && settings.languages.size > 1) {
@@ -1234,6 +1277,7 @@ class GridKeyboardService : InputMethodService(), KeyGridView.Listener {
     private fun r2Down() {
         if (r2Held) return
         if (SystemClock.uptimeMillis() - r2LastRelease < TRIGGER_DEDUPE_MS) return
+        enterHold.other()
         gridView?.commitAccents()
         r2Held = true
         r2Since = SystemClock.uptimeMillis()
@@ -1483,6 +1527,7 @@ class GridKeyboardService : InputMethodService(), KeyGridView.Listener {
     }
 
     private fun rightStep() {
+        enterHold.other()
         val ic = currentInputConnection ?: return
         // Up and down in a multi-line box: at the very start or end, the app would move its focus away
         if (rightDx == 0 && !selecting && multiLine() && atTextEdge(rightDy)) return
@@ -1517,6 +1562,7 @@ class GridKeyboardService : InputMethodService(), KeyGridView.Listener {
         navDx = dx
         navDy = dy
         if (fromStick) return repeatStick(navRepeater, stick) { gridView?.moveFocus(dx, dy) }
+        enterHold.other()
         val base = Design.dpadRepeat(settings.dpadSpeed).toFloat()
         navRepeater.start(Design.dpadDelay(settings.dpadSpeed), { n -> max((base * 0.5f).toLong(), (base * 0.92.pow(n)).toLong()) }) {
             gridView?.moveFocus(dx, dy)
@@ -1593,6 +1639,14 @@ class GridKeyboardService : InputMethodService(), KeyGridView.Listener {
             KeyEvent.KEYCODE_BUTTON_L2, KeyEvent.KEYCODE_BUTTON_SELECT,
             KeyEvent.KEYCODE_BUTTON_THUMBL, KeyEvent.KEYCODE_BUTTON_START,
             KeyEvent.KEYCODE_BUTTON_THUMBR, KeyEvent.KEYCODE_DPAD_CENTER
+        )
+
+        /** Every button that does something here at once: while Enter is held to send, they put its new line in first. */
+        val PRESSES = setOf(
+            KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_CENTER,
+            KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_BUTTON_X, KeyEvent.KEYCODE_BUTTON_Y, KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1,
+            KeyEvent.KEYCODE_BUTTON_SELECT, KeyEvent.KEYCODE_BUTTON_START, KeyEvent.KEYCODE_BUTTON_THUMBL, KeyEvent.KEYCODE_BUTTON_THUMBR,
+            JobMap.LEFT_HALF, JobMap.RIGHT_HALF
         )
 
         /** The buttons that work the accents while they're open. Everything else types what's showing first. */

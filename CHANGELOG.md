@@ -13,6 +13,7 @@
 - **Choose how long to hold for accents.** If letters turn into accents by accident, make the hold longer in Settings → Typing → Writing help. The shortest is the pace it always had; with Android's Remove animations on, the hold now lasts as long as it does for everyone else.
 - **Ten little lights in Try your buttons.** They come on when you're on to something, and never say what's next.
 - **"? ? ?" at the end of the themes.** Press A on it for a clue to something hidden.
+- **Hold Enter to send.** In chats where Enter makes a new line, hold it: the key fills and turns into Send. A tap is still a new line. It works where the app offers Send to keyboards.
 - **Enter shows what it will do.** In a search box it's a magnifying glass, and it changes for Go, Send, Next and Done. In a normal box it's still the new line arrow.
 
 **Changed**
