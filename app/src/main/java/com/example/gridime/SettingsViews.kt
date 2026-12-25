@@ -194,7 +194,7 @@ abstract class SettingRow(
         if (i < 0) return
         titleView.text = android.text.SpannableString(t).apply {
             setSpan(android.text.style.ForegroundColorSpan(SettingsStyle.textSecondary), i, t.length, 0)
-            setSpan(android.text.style.TypefaceSpan("sans-serif"), i, t.length, 0)
+            setSpan(android.text.style.TypefaceSpan(SettingsStyle.regular), i, t.length, 0)
         }
     }
 

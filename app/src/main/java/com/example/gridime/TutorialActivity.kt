@@ -92,8 +92,8 @@ class TutorialActivity : Activity(), KeyGridView.Listener {
     private val rtName get() = JobHints.name(Job.SHIFT)
     private val ltName get() = JobHints.name(Job.SYMBOLS)
     private val selectName get() = JobHints.name(Job.SELECT_TEXT)
-    /** The right bumper is Settings' own Find shortcut, whatever the map says: that's navigation, not a keyboard job. */
-    private val rbName get() = when (settings.shownButtonStyle) { ButtonStyle.XBOX -> "RB"; ButtonStyle.PLAYSTATION -> "R1"; ButtonStyle.SWITCH -> "R" }
+    /** Start is Settings' own Find shortcut, whatever the map says: that's navigation, not a keyboard job. */
+    private val findName get() = JobHints.printed(ControllerButton.START, settings.shownButtonStyle)
 
     /**
      * What the demos type: classic games people emulate, typed the way you'd search a game library.
@@ -231,7 +231,7 @@ class TutorialActivity : Activity(), KeyGridView.Listener {
                 "Hold ${JobHints.n(Job.SYMBOLS)} and press ${JobHints.n(Job.TYPE)} on a symbol to type just that one, then let go to get back to your letters. Hold ${JobHints.n(Job.TYPE)} on a symbol for related ones, like \u20AC\u00A0\u2192 \$\u00A0\u00A3\u00A0\u00A5.",
                 emptyList(), Demo.MORE, For.CONTROLLER, scene = WhatsNewShowcase.Scene.SYMBOLS),
             Page("And a few more",
-                "Find any setting with $rbName, type by voice with a voice app, keep each app's language, and back up your settings.",
+                "Find any setting with $findName, type by voice with a voice app, keep each app's language, and back up your settings.",
                 emptyList(), Demo.MORE, For.CONTROLLER, scene = WhatsNewShowcase.Scene.MORE),
             // A teaser for the Konami Code, never the answer (Emre, 8 Nov: light words; the D-pad does the hinting).
             // Controllers only (a remote can't enter it), and gone once the secret has been found.
@@ -298,7 +298,7 @@ class TutorialActivity : Activity(), KeyGridView.Listener {
                 if (remote) emptyList() else listOfNotNull(
                     if (controls.sticks) "${Job.KEYBOARD_SIZE.label} · Normal, Large, Largest" to JobHints.t(Job.KEYBOARD_SIZE) else null,
                     Combo.NEXT_LANGUAGE.label to "hold ${JobHints.t(Combo.NEXT_LANGUAGE)}",
-                    "Find any setting · in Settings" to "{R1}",         // real button: Settings' own shortcut
+                    "Find any setting · in Settings" to "{START}",         // real button: Settings' own shortcut
                     "Themes, Split and icons · in Look" to "Settings",
                     "Sound packs · in Sound & haptics" to "Settings"),
                 Demo.YOURS),
@@ -2748,7 +2748,7 @@ class TutorialActivity : Activity(), KeyGridView.Listener {
             full.equals(l.goal, ignoreCase = true) -> note("Small ${typed.lastOrNull() ?: ""}. ${JobHints.name(Job.DELETE)} deletes it, then $rtName first.")
             missing != null -> note("One too many. Type ${missing.trim().ifEmpty { "a space" }} again.")
             full.length - l.goal.length > 2 || slips > 4 -> { note("Let's try that again."); restartSoon() }
-            typed.isNotEmpty() -> note("Typed ${typed.last()}. X deletes it.")
+            typed.isNotEmpty() -> note("Typed ${typed.last()}. ${JobHints.name(Job.DELETE)} deletes it.")
             else -> { note("Let's try that again."); restartSoon() }
         }
         armStuck()

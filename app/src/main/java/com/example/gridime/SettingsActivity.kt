@@ -1599,7 +1599,7 @@ class SettingsActivity : Activity() {
                 Language.values().map { it.label }, settings.language1.ordinal) {
                 update(settings.copy(language1 = Language.values()[it], activeLanguage = 0))
             },
-            StepperRow(this, "Second language", say("Switch: hold ${t(Job.SHIFT)}, press ${t(Job.SYMBOLS)}",
+            StepperRow(this, "Second language", say("Switch: hold ${t(Job.SHIFT)} and press ${t(Job.SYMBOLS)}",
                     remote = "Optional. Needs a controller to switch"),
                 extraLanguageOptions(), extraIndex(settings.language2)) {
                 update(settings.copy(language2 = extraFrom(it), activeLanguage = 0))
@@ -1670,7 +1670,7 @@ class SettingsActivity : Activity() {
                 settings.selectAllButton) {
                 update(settings.copy(selectAllButton = it))
             },
-            if (controls.remote) null else ToggleRow(this, "Undo shortcut", "Hold ${t(Job.SHIFT)}, press ${t(Job.DELETE)} to undo",
+            if (controls.remote) null else ToggleRow(this, "Undo shortcut", "Hold ${t(Job.SHIFT)} and press ${t(Job.DELETE)} to undo",
                 settings.undoCombo) {
                 update(settings.copy(undoCombo = it))
             }

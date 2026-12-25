@@ -367,7 +367,7 @@ class BadgePainter(private val dp: Float) {
                 canvas.drawRect(fx, fy, cx + g, cy + g, glyph)
                 val bx = cx - g; val by = cy - g; val sw = glyph.strokeWidth
                 canvas.drawPath(Path().apply {
-                    moveTo(bx, fy - sw); lineTo(bx, by); lineTo(bx + q, by); lineTo(bx + q, fy - sw)
+                    moveTo(fx - sw, by + q); lineTo(bx, by + q); lineTo(bx, by); lineTo(bx + q, by); lineTo(bx + q, fy - sw)
                 }, glyph)
             }
         }
