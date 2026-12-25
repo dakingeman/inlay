@@ -186,22 +186,29 @@ object Palette {
         Tone("Outline", Color.BLACK, Color.BLACK, Color.parseColor("#0B0B0D"), edge = Color.parseColor("#62656D")),
         // Clear: see-through. Real colours are worked out from the See-through setting
         Tone("Clear", Color.TRANSPARENT, Color.parseColor("#B3000000"), Color.parseColor("#C7000000"),
-            edge = Color.parseColor("#26FFFFFF"), clear = true)
+            edge = Color.parseColor("#26FFFFFF"), clear = true),
+        // 1.4: two line-drawn themes with their own highlight, the first ones outside the Retro collection to have one
+        Tone("Blueprint", Color.parseColor("#0A1A30"), Color.parseColor("#0D2140"), Color.parseColor("#142D54"), edge = Color.parseColor("#4E78AE"),
+            ownHighlight = Color.parseColor("#F2F6FF"), ownStyle = HighlightStyle.SOLID,
+            look = RetroLook(RetroLook.Pattern.GRID, Color.parseColor("#11284C"), shape = KeyShape.SHARP)),
+        Tone("Terminal", Color.parseColor("#0A0703"), Color.parseColor("#120D05"), Color.parseColor("#1C1407"), edge = Color.parseColor("#7A5418"),
+            ownHighlight = Color.parseColor("#FFB43A"), ownStyle = HighlightStyle.SOLID,
+            look = RetroLook(RetroLook.Pattern.NONE, 0, shape = KeyShape.SHARP, inks = KeyType.values().associateWith { Color.parseColor("#FFB43A") }))
     )
 
+    /** Where Wallpaper sits: after all the others. */
+    val WALLPAPER: Int get() = baseTones.size
     /** Wallpaper colours (Android 12+), like Gboard's Material You theme. Filled in by [init]. */
     private var wallpaperTone: Tone? = null
 
-    /** Reads the wallpaper colours. Call once from the keyboard and from Settings. */
+    /** Reads the wallpaper colours. Called whenever the keyboard or Settings opens, so a new wallpaper shows. */
     fun init(context: android.content.Context) {
         if (android.os.Build.VERSION.SDK_INT < 31) return
         wallpaperTone = runCatching {
-            Tone(
-                "Wallpaper",
-                context.getColor(android.R.color.system_neutral1_900),
-                context.getColor(android.R.color.system_neutral2_700),
-                context.getColor(android.R.color.system_neutral2_800)
-            )
+            // The wallpaper's own colour, deep (1.4; it was the near-greys, which looked the same on most wallpapers)
+            val ground = Contrast.over(Contrast.withAlpha(Color.BLACK, Design.WALLPAPER_DEEPEN), context.getColor(android.R.color.system_accent2_900))
+            val key = context.getColor(android.R.color.system_accent2_800); val special = context.getColor(android.R.color.system_accent2_900)
+            Tone("Wallpaper", ground, key, special, ownHighlight = Contrast.accentOn(context.getColor(android.R.color.system_accent1_200), key, special, ground))
         }.getOrNull()
     }
 
@@ -250,7 +257,9 @@ object Palette {
     internal var labTone: Tone? = null
     const val LAB_TONE = 999
     fun toneAt(index: Int): Tone = if (index == LAB_TONE) labTone ?: retro[0] else if (index >= RETRO_BASE) retroShown[(index - RETRO_BASE).coerceIn(0, retroShown.lastIndex)]
-        else tones[index.coerceIn(0, tones.lastIndex)]
+        else tones[known(index)]
+    /** [index], or the first theme when this device hasn't got that one (Wallpaper before Android 12, from a backup): never the one that happens to be last. */
+    fun known(index: Int): Int = if (index in tones.indices) index else 0
 
     /** A custom accent from a hue (0..359), kept as bright and soft as the preset colours. */
     /**
@@ -457,7 +466,7 @@ data class KeyboardSettings(
             .put(K_HUE, customHue)
             .put(K_STRENGTH, customStrength)
             .put(K_BRIGHTNESS, customBrightness)
-            .put(K_TONE, toneIndex)
+            .put(K_TONE_2, toneIndex)
             .put(K_FONT, font.name)
             .put(K_WEIGHT, letterWeight)
             .put(K_SIZE, sizeLevel)
@@ -549,6 +558,9 @@ data class KeyboardSettings(
         private const val K_MOTION = "highlight_motion"
         private const val K_HIGHLIGHT = "highlight_style"
         private const val K_TONE = "tone"
+        /** 1.4: Wallpaper always comes last, so it moved when Blueprint and Terminal joined. A file without this one is from before (backups too). */
+        private const val K_TONE_2 = "tone_2"
+        private const val WALLPAPER_1_3 = 11
         private const val K_FONT = "font"
         private const val K_WEIGHT = "letter_weight"
         private const val K_SIZE = "size_level"
@@ -702,13 +714,16 @@ data class KeyboardSettings(
                 else -> ACCENT_1_1.getOrElse(old) { d.accentIndex }
             }
             val (cHue, cStrength, cBright) = if (accent == -2) customFor(Color.parseColor(INDIGO)) else Triple(hue, strength, brightness)
+            // The theme's place in the list, moved to its new one when the file is from before 1.4
+            val toneMoved = p.int(K_TONE_2, Int.MIN_VALUE) == Int.MIN_VALUE
+            fun tone(i: Int) = if (toneMoved && i == WALLPAPER_1_3) Palette.WALLPAPER else i
             return KeyboardSettings(
                 buttonStyle = enumOr(p.str(K_STYLE), d.buttonStyle),
                 accentIndex = if (accent == -2) -1 else accent,
                 customHue = cHue,
                 customStrength = cStrength,
                 customBrightness = cBright,
-                toneIndex = p.int(K_TONE, d.toneIndex),
+                toneIndex = if (toneMoved) tone(p.int(K_TONE, d.toneIndex)) else p.int(K_TONE_2, d.toneIndex),
                 font = enumOr(p.str(K_FONT), d.font),
                 letterWeight = p.int(K_WEIGHT, d.letterWeight),
                 sizeLevel = p.int(K_SIZE, d.sizeLevel).coerceIn(0, 2),     // an early 1.1 build had a 4th "TV" size
@@ -745,8 +760,10 @@ data class KeyboardSettings(
                 labBuzzStyle = p.int(K_LAB_BUZZ_STYLE, d.labBuzzStyle),
                 secretNew = p.bool(K_SECRET_NEW, d.secretNew),
                 secretRowNew = p.bool(K_SECRET_ROW, d.secretRowNew),
-                retroUnlocked = p.bool(K_RETRO, d.retroUnlocked), themeHighlight = p.bool(K_THEME_HL, d.themeHighlight), themeIcons = p.bool(K_THEME_ICONS, d.themeIcons), themeStyle = p.bool(K_THEME_STYLE, p.bool(K_THEME_HL, d.themeStyle)),
-                themeSound = p.bool(K_THEME_SOUND, d.themeSound), lastInlayTone = p.int(K_LAST_INLAY, d.lastInlayTone),
+                retroUnlocked = p.bool(K_RETRO, d.retroUnlocked), themeHighlight = p.bool(K_THEME_HL, d.themeHighlight)
+                    // Wallpaper had no highlight of its own before 1.4: a colour you picked for it stays yours
+                    && !(toneMoved && p.int(K_TONE, d.toneIndex) == WALLPAPER_1_3 && accent != d.accentIndex), themeIcons = p.bool(K_THEME_ICONS, d.themeIcons), themeStyle = p.bool(K_THEME_STYLE, p.bool(K_THEME_HL, d.themeStyle)),
+                themeSound = p.bool(K_THEME_SOUND, d.themeSound), lastInlayTone = tone(p.int(K_LAST_INLAY, d.lastInlayTone)),
                 secretSoundNew = p.bool(K_SOUND_NEW, d.secretSoundNew), secretSoundShown = p.bool(K_SOUND_SHOWN, d.secretSoundShown),
                 secretSoundRowNew = p.bool(K_SOUND_ROW, d.secretSoundRowNew),
                 buttonsRowNew = p.bool(K_BUTTONS_ROW, d.buttonsRowNew),

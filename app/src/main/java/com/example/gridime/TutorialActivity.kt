@@ -1886,10 +1886,10 @@ class TutorialActivity : Activity(), KeyGridView.Listener {
                     val shown = if (k == 0) base else base.copy(
                         toneIndex = (settings.toneIndex + k) % tones.size,
                         accentIndex = (settings.accentIndex.coerceAtLeast(0) + k * 3) % Palette.accents.size,
-                        buttonStyle = styles[(settings.buttonStyle.ordinal + k) % styles.size], themeIcons = false)
+                        buttonStyle = styles[(settings.buttonStyle.ordinal + k) % styles.size], themeIcons = false, themeHighlight = true, themeStyle = true)
                     demo.applySettings(shown)
-                    picture.accent = shown.accent
-                    panel.loopAccent = shown.accent
+                    picture.accent = shown.activeAccent
+                    panel.loopAccent = shown.activeAccent
                     picture.show(controls.kind, shown.buttonStyle, controls.sticks)
                     null
                 }

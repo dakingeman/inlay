@@ -796,6 +796,7 @@ class SettingsActivity : Activity() {
 
     private fun showPage(index: Int, focusIndex: Int, animate: Boolean) {
         rebuilding = true
+        if (index != currentPage) { atMystery = false; clue = 0 }
         currentPage = index
         tabs.select(index)
         // Look opened: the new themes have been seen, the sign goes
@@ -2351,33 +2352,54 @@ class SettingsActivity : Activity() {
             listOf("Inlay", "Retro"), if (retro) 1 else 0) {
             val toRetro = it == 1
             if (toRetro == settings.retroTheme) return@ChoiceRow
-            pickTheme(if (toRetro) Palette.RETRO_BASE else settings.lastInlayTone.coerceIn(0, Palette.tones.lastIndex))
+            pickTheme(if (toRetro) Palette.RETRO_BASE else Palette.known(settings.lastInlayTone))
             reshowPage()
         }.apply {
             newMark = settings.secretRowNew
             onFound = { newMark = false; settings = settings.copy(secretRowNew = false); settings.save(this@SettingsActivity) }
         }
-        rows += if (retro) StepperRow(this, "Theme", null, Palette.retroShown.map { it.name }, settings.toneIndex - Palette.RETRO_BASE,
+        if (retro) rows += StepperRow(this, "Theme", null, Palette.retroShown.map { it.name }, settings.toneIndex - Palette.RETRO_BASE,
             descriptions = Palette.retroShown.map { it.note ?: "" }) { pickTheme(Palette.RETRO_BASE + it) }
-        else StepperRow(this, "Theme", "Dark suits OLED. Clear shows the app behind",
-            Palette.tones.map { it.name }, settings.toneIndex.coerceIn(0, Palette.tones.lastIndex)) { pickTheme(it) }
+        else {
+            // Until the Retro collection is found, the list ends in "? ? ?" (Emre's pick 2A, 25 Dec): A gives a clue at a time.
+            // It's never a theme: nothing is picked or saved. A remote has no buttons to enter the code with.
+            val names = Palette.tones.map { it.name }; val slot = names.size
+            val mystery = !settings.retroUnlocked && !controls.remote
+            if (!mystery) atMystery = false
+            val about = "Dark suits OLED. Clear shows the app behind"
+            rows += StepperRow(this, "Theme", about, if (mystery) names + "? ? ?" else names, if (atMystery) slot else Palette.known(settings.toneIndex),
+                descriptions = List(slot) { about } + mysteryClue(),
+                onPress = { i -> if (i != slot) null else if (clue < 2) { clue++; mysteryClue() } else { atMystery = false; clue = 0; jumpToRow("Try your buttons"); "" } }) {
+                atMystery = it == slot
+                if (!atMystery) pickTheme(it)
+            }
+        }
         return rows
+    }
+    private var atMystery = false          // the Theme row rests on "? ? ?" (kept when the page is rebuilt)
+    private var clue = 0
+    private fun mysteryClue() = when (clue) {
+        0 -> "Three hidden themes. An old cheat code opens them"
+        1 -> "Clue 2: enter it where your buttons light up"
+        else -> "Clue 3: it starts with up, up… Press ${JobHints.printed(ControllerButton.A, settings.shownButtonStyle)} to go there"
     }
 
     /** A theme was picked: the Clear slider or the retro rows may come or go, and a first retro theme marks its sounds. */
     private fun pickTheme(index: Int) {
-        val wasRetro = settings.retroTheme
+        val wasRetro = settings.retroTheme; val ownBefore = settings.tone.ownHighlight != null
         val nowRetro = index >= Palette.RETRO_BASE
         var next = settings.copy(toneIndex = index, lastInlayTone = if (nowRetro) settings.lastInlayTone else index)
         // Into the Retro collection: it starts as designed, on Match theme (a mix made between retro themes stays)
         if (nowRetro && !wasRetro) next = next.copy(themeHighlight = true, themeStyle = true, themeSound = true)
+        // Blueprint, Terminal and Wallpaper bring their own highlight too: they start on Match theme the same way
+        else if (!ownBefore && next.tone.ownHighlight != null) next = next.copy(themeHighlight = true, themeStyle = true)
         val firstRetro = nowRetro && !wasRetro && Palette.toneAt(index).ownSound != null && next.themeSound && !settings.secretSoundShown
         if (firstRetro) next = next.copy(secretSoundNew = true, secretSoundRowNew = true, secretSoundShown = true)
         update(next)
         if (firstRetro) markTab(soundIndex)
         // A retro theme's own colour, style and sounds sit in rows on this page (Match theme): rebuild them whenever a
         // retro theme is involved, so the Match theme dot is always the new theme's colour (it kept the old one)
-        if (nowRetro || wasRetro) reshowPage()
+        if (nowRetro || wasRetro || ownBefore || settings.tone.ownHighlight != null) reshowPage()
     }
     /** A retro theme's own highlight is on: the highlight colour and style rows step aside (they'd change nothing). */
     private val soundIndex get() = pages.indexOfFirst { it.title == "Sound & haptics" }

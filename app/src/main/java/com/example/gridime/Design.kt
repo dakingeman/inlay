@@ -204,6 +204,7 @@ object Design {
     const val ALPHA_POINTED = 0xB3     // a device button pointed at, not pressed: its ring alone at 70 %
     const val ALPHA_STICK_RIM = 115    // the clicked-in stick's inner rim, dark ink on your colour (45 %)
     const val ALPHA_INK_SOFT = 170     // quiet labels and icons (all measured above 4.5:1)
+    const val WALLPAPER_DEEPEN = 140   // the Wallpaper theme's ground: its darkest colour, 55 % of the way to black
     const val ALPHA_INK_STRONG = 210   // chip text, digits
 
     // ---- Type (sp in Settings and the tour, design units on the keyboard) -------

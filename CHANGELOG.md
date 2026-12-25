@@ -6,10 +6,13 @@
 - **Button mapping.** Settings → Device → Button mapping puts any keyboard function on the button you want, like a game's controls: pick a function (Backspace, say), then press the button for it. The button that had it takes the other one's old function, so nothing is ever lost. Twelve functions: type, close, backspace, space, cursor left and right, symbols, shift, select text, enter, resize and take suggestion. The D-pad stays fixed and cancels while Settings waits. The keyboard's button hints follow the mapping; Settings and the tour keep the buttons as they are. Reset button mapping puts everything back. Saved in settings.json as `button_remap`, and included in Back up and restore.
 - **Two-stick typing (expert).** In Split, each stick moves its own highlight on its own half, and a button on each side types it. Two ready-made layouts: Triggers type (LT and RT) or Bumpers type (LB and RB). The D-pad moves the text cursor. Off by default, and your own button mapping comes back when it's off. Needs a controller with two sticks. Settings → Buttons → Expert.
 - **More symbols, one press away.** On the symbols page, tap RT to swap the numbers for ~ ^ | \ { } [ ] < >, and again to swap back. Hold RT for a look, or to type just one. It works with whichever button you gave Shift, and there's a key for it on the page too. With Number row on, both lines already show.
+- **Two new themes, Blueprint and Terminal.** White on blueprint blue with a drawing grid, and amber on black like an old computer screen. Each brings its own highlight, and any colour can replace it.
+- **"? ? ?" at the end of the themes.** Press A on it for a clue to something hidden.
 - **Enter shows what it will do.** In a search box it's a magnifying glass, and it changes for Go, Send, Next and Done. In a normal box it's still the new line arrow.
 
 **Changed**
 - **The top row lines up with the letters.** Each tool, word and icon stands above a column of keys, in Split too, and its icons are redrawn as one even family.
+- **The Wallpaper theme takes after your wallpaper.** It used to be close to grey whatever the wallpaper. Now the keys carry its colour, deep and dark, and the highlight can match it. If you use this theme it will look different; a highlight colour you picked stays. Android 12 and newer.
 - **Lighter on memory.** Each redraw uses about a fifth of the memory it did, and Split about a tenth.
 - **Private copies stay private.** When an app marks a copy as private, as password managers do, Paste shows a lock and six dots instead of the start of it. Copies that aren't marked still show, passwords included.
 

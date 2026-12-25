@@ -409,10 +409,18 @@ class StepperRow(
     lead: String? = null,
     /** True when [onChange] makes its own sound (e.g. a sound-pack sample). */
     private val silent: Boolean = false,
+    /** A on the option shown: a new line to show under the title, "" when it went somewhere, or null to step on as usual. */
+    private val onPress: ((Int) -> String?)? = null,
     private val onChange: (Int) -> Unit
 ) : SettingRow(context, title, lead ?: descriptions?.getOrNull(selected) ?: subtitle, stacked = SettingsStyle.isNarrow(context)) {
 
-    private val stepper = StepperView(context, options, selected) { onChange(it) }
+    private val stepper: StepperView = StepperView(context, options, selected, middle = ::pressed) { describe(it); onChange(it) }
+    private fun describe(index: Int) { descriptions?.getOrNull(index)?.let { setTexts(title, it) } }
+    private fun pressed(): Boolean {
+        val line = onPress?.invoke(stepper.selectedIndex) ?: return false
+        if (line.isNotEmpty()) { setTexts(title, line); sounds?.key() }
+        return true
+    }
 
     init {
         setControl(stepper)
@@ -425,13 +433,13 @@ class StepperRow(
         return true
     }
 
-    override fun activate() = choose((stepper.selectedIndex + 1) % stepper.count)
+    override fun activate() { if (!pressed()) choose((stepper.selectedIndex + 1) % stepper.count) }
 
     private fun choose(index: Int) {
         if (index !in 0 until stepper.count || index == stepper.selectedIndex) return
         stepper.select(index)
         if (!silent) sounds?.key()
-        descriptions?.getOrNull(index)?.let { setTexts(title, it) }
+        describe(index)
         onChange(index)
     }
 
@@ -991,6 +999,8 @@ class StepperView(
     context: Context,
     private val options: List<String>,
     initial: Int,
+    /** A tap between the arrows: true when it did something of its own, false to step on. */
+    private val middle: () -> Boolean = { false },
     private val onTap: (Int) -> Unit
 ) : View(context) {
 
@@ -1072,7 +1082,7 @@ class StepperView(
             val next = when {
                 e.x < arrowZone -> selectedIndex - 1
                 e.x > width - arrowZone -> selectedIndex + 1
-                else -> (selectedIndex + 1) % options.size
+                else -> if (middle()) return true else (selectedIndex + 1) % options.size
             }
             if (next in options.indices && next != selectedIndex) {
                 select(next)

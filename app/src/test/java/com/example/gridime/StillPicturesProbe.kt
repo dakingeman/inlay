@@ -103,6 +103,7 @@ class NewDrawingsProbe : RealKeyboard() {
             java.io.File(dir, "$n.png").outputStream().use { b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) } }
         for (st in 0..2) { grid.applySettings(base.copy(toolStyle = st)); grid.setClipPreview("hunter2", true); save("private-$st") }
         for (l in EnterLook.values()) { grid.enterLook = l; save("enter-$l") }
+        for (n in listOf("Blueprint", "Terminal", "Wallpaper")) { val i = Palette.tones.indexOfFirst { it.name == n }; if (i >= 0) for (sp in listOf(false, true)) { open(base.copy(toneIndex = i, split = sp)); idle(400); save("theme-$n-$sp") } }
         for (lay in KeyLayout.values()) { open(base.copy(layout = lay)); grid.toggleLayer(); idle(400); save("sym-$lay-1"); grid.cycleShift(); idle(400); save("sym-$lay-2") }
     }
 }

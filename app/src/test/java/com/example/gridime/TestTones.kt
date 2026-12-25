@@ -9,7 +9,9 @@ package com.example.gridime
 object TestTones {
     private fun tone(l: Double, h: Double) = AccentLight.color(l, 0.04, h)
     val wallpapers: List<Tone> = (0 until 360 step 30).map { h ->
-        Tone("Wallpaper (hue $h)", tone(0.224, h.toDouble()), tone(0.397, h.toDouble()), tone(0.31, h.toDouble()))
+        val key = tone(0.31, h.toDouble()); val special = tone(0.224, h.toDouble())
+        val ground = Contrast.over(Contrast.withAlpha(android.graphics.Color.BLACK, Design.WALLPAPER_DEEPEN), special)
+        Tone("Wallpaper (hue $h)", ground, key, special, ownHighlight = Contrast.accentOn(AccentLight.color(0.86, 0.09, h.toDouble()), key, special, ground))
     }
     /** Every solid theme a user can end up with. */
     val solid: List<Tone> get() = Palette.tones.filter { !it.clear && it.name != "Wallpaper" } + wallpapers
