@@ -120,6 +120,11 @@ class ButtonsTabTest {
         press(a, X, wait = 400); assertEquals("back to LB, not all the way", L1, map().buttonFor(Job.DELETE))
         press(a, KeyEvent.KEYCODE_DPAD_DOWN); press(a, KeyEvent.KEYCODE_DPAD_UP)
         assertTrue("moved on: its own words again", lines(a).any { it.endsWith("Undo") && "+" in it })
+        // Put back by hand, with the button itself: X still takes that back, as the line under the picture says
+        press(a, KeyEvent.KEYCODE_BUTTON_A); press(a, X, wait = 400); assertTrue(map().isDefault)
+        assertTrue(lines(a).last() == "{X} Undo")
+        press(a, X, wait = 400); assertEquals("X does what the line says", L1, map().buttonFor(Job.DELETE))
+        press(a, KeyEvent.KEYCODE_DPAD_DOWN); press(a, KeyEvent.KEYCODE_DPAD_UP)
         press(a, X, wait = 400); assertTrue("X puts a moved job back on its own button", map().isDefault)
         a.finish(); idle(200)
     }
@@ -131,6 +136,24 @@ class ButtonsTabTest {
         fun map() = KeyboardSettings.load(context).jobMapFor("pad-a")
         reset().performClick(); idle(300); assertTrue(map().isDefault)
         reset().performClick(); idle(300); assertEquals("exactly as it was", moved.save(), map().save())
+        a.finish(); idle(200)
+    }
+
+    /** An Undo belongs to the controller it was made on: picking up another one never writes the first one's buttons to it. */
+    @Test fun undoStaysWithItsOwnController() {
+        val moved = JobMap.DEFAULT.with(Job.DELETE, L1)
+        fun map(pad: String) = KeyboardSettings.load(context).jobMapFor(pad)
+        val a = open(base.copy(picture = PictureChoice.HANDHELD).withJobMap(moved, "pad-a")); toTop(a)
+        fun reset() = views(content(a), ActionRow::class.java).first { it.rowTitle == ButtonRemap.RESET_ROW }
+        reset().performClick(); idle(300); assertTrue(map("pad-a").isDefault)
+        ButtonRoles.setupFor(12); press(a, KeyEvent.KEYCODE_DPAD_DOWN, device = 12, wait = 300)
+        reset().performClick(); idle(300); assertTrue("Put all back's Undo wrote A's buttons to B", map("pad-b").isDefault)
+        // and a change on A isn't B's to undo
+        ButtonRoles.setupFor(11); press(a, KeyEvent.KEYCODE_DPAD_DOWN, wait = 300)
+        views(content(a), ButtonMapRow::class.java).first { it.rowTitle == "Delete" }.requestFocusFromTouch(); idle(200)
+        press(a, KeyEvent.KEYCODE_BUTTON_A); press(a, L1, wait = 400); assertEquals(L1, map("pad-a").buttonFor(Job.DELETE))
+        ButtonRoles.setupFor(12); press(a, KeyEvent.KEYCODE_BUTTON_X, device = 12, wait = 400)
+        assertEquals("A keeps its change", L1, map("pad-a").buttonFor(Job.DELETE)); assertTrue(map("pad-b").isDefault)
         a.finish(); idle(200)
     }
 

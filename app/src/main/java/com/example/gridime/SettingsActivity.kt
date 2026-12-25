@@ -812,14 +812,14 @@ class SettingsActivity : Activity() {
                 "{L2} {R2} Jump",                              // up and down one group on the page
                 "{A} Select",
                 if (up) "{START} Find" else null,
-                if (movedRow() != null) (if (lastSwap != null) "{X} Undo" else "{X} Put back") else if (up) "{Y} Hide keyboard" else "{Y} Show keyboard",
+                if (movedRow() != null) (if (swapOn(movedRow()?.job) != null) "{X} Undo" else "{X} Put back") else if (up) "{Y} Hide keyboard" else "{Y} Show keyboard",
                 "{B} Close"
             )
         )
     }
 
     /** The job row you're on, when it isn't on its own button: X puts it back. */
-    private fun movedRow() = (focusableRows.firstOrNull { it.hasFocus() } as? ButtonMapRow)?.takeIf { it.moved && mapping == null }
+    private fun movedRow() = (focusableRows.firstOrNull { it.hasFocus() } as? ButtonMapRow)?.takeIf { (it.moved || swapOn(it.job) != null) && mapping == null }
 
     private fun switchPage(index: Int) {
         if (index == currentPage) return
@@ -1961,7 +1961,7 @@ class SettingsActivity : Activity() {
                 else -> ButtonMapRow(this, j.defaultButton!!, button, if (wideScreen) null else jobLine(j)) { row -> startMapping(row) }
             }
         }
-        val undo = putBack?.takeIf { map.isDefault }
+        val undo = resetUndo()
         return listOf(
             Section("", listOf(tryRow)),
             Section(PICK_SECTION, listOf(Job.TYPE, Job.SPACE, Job.DELETE, Job.ENTER, Job.SHIFT, Job.SYMBOLS, Job.CURSOR_LEFT, Job.CURSOR_RIGHT,
@@ -1971,9 +1971,9 @@ class SettingsActivity : Activity() {
                     if (undo != null) "Done. Every job is on its own button" else if (map.isDefault) "Every job is on its own button" else "Puts every job back on its own button",
                     enabled = undo != null || !map.isDefault, undo = undo != null) {
                     endMapping(); lastSwap = null
-                    val now = settings.jobMapFor(JobHints.controller)
-                    putBack = if (undo == null) now else null
-                    if (undo != null || !now.isDefault) update(settings.withJobMap(undo ?: JobMap.DEFAULT, JobHints.controller))
+                    val controller = JobHints.controller; val now = settings.jobMapFor(controller); val back = resetUndo()
+                    putBack = if (back == null) controller to now else null
+                    if (back != null || !now.isDefault) update(settings.withJobMap(back ?: JobMap.DEFAULT, controller))
                 }))
         ) + controllerSections()
     }
@@ -2037,8 +2037,11 @@ class SettingsActivity : Activity() {
     /** The last button given to a job here: the map before it, so X can take it back while you're still on its row. */
     private class Swap(val job: Int, val controller: String?, val before: JobMap, val took: String)
     private var lastSwap: Swap? = null
-    /** The map before Put all back, while its row offers Undo. */
-    private var putBack: JobMap? = null
+    /** The swap just made to [job], if it was made on the controller in hand (an Undo never crosses controllers). */
+    private fun swapOn(job: Int?) = lastSwap?.takeIf { it.job == job && it.controller == JobHints.controller }
+    /** The controller Put all back was pressed for, and its map before, while the row offers Undo. */
+    private var putBack: Pair<String?, JobMap>? = null
+    private fun resetUndo() = putBack?.takeIf { it.first == JobHints.controller && settings.jobMapFor(it.first).isDefault }?.second
 
     /** The combinations [j]'s button is the second half of, that work with the settings as they are. */
     private fun combosOf(j: Job) = Combo.values().filter { it.then == j && when (it) {
@@ -2050,7 +2053,7 @@ class SettingsActivity : Activity() {
 
     /** Where there's no room for the picture beside the list, the row says it itself: its combination, or its hint. */
     private fun jobLine(j: Job): String {
-        val swap = lastSwap?.takeIf { it.job == j.defaultButton }
+        val swap = swapOn(j.defaultButton)
         return if (swap != null) "${swap.took} · {X} Undo" else combosOf(j).firstOrNull() ?: j.hint
     }
 
@@ -2060,7 +2063,7 @@ class SettingsActivity : Activity() {
         // (INVISIBLE, not GONE: it keeps its room)
         pictureWords.visibility = if (j != null) View.INVISIBLE else View.VISIBLE
         if (j == null) return
-        val combos = combosOf(j); val swap = lastSwap?.takeIf { it.job == row!!.job }
+        val combos = combosOf(j); val swap = swapOn(row?.job)
         val (quiet, main) = when {
             mapping === row -> "Press the new button" to listOf("D-pad Cancel")
             swap != null -> swap.took to listOf("{X} Undo")
@@ -2072,7 +2075,7 @@ class SettingsActivity : Activity() {
     /** X on a job that was moved: takes back the swap just made, or puts the job on its own button again. */
     private fun putJobBack(row: ButtonMapRow) {
         val j = Job.ofRole(row.job) ?: return
-        val swap = lastSwap?.takeIf { it.job == row.job }
+        val swap = swapOn(row.job)
         lastSwap = null; putBack = null
         feedback.back()
         val controller = if (swap != null) swap.controller else JobHints.controller
