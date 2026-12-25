@@ -2412,7 +2412,8 @@ class SettingsActivity : Activity() {
         }
         fullPicture.alpha = if (fullFlies && !fullFades) 1f else f
         guidePicture.alpha = if (fullFlies) 0f else 1f
-        fullBackdrop.alpha = f; fullCaption.alpha = f
+        fullBackdrop.alpha = f
+        fullCaption.alpha = ((f - 0.75f) * 4f).coerceAtLeast(0f)          // its words leave before the page's come through
         true
     }
 

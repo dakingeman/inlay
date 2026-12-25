@@ -52,6 +52,8 @@ class FullTestLandsTest {
         repeat((ms / 16).toInt()) {
             frame(); a.window.decorView.viewTreeObserver.dispatchOnPreDraw()
             val showsBig = overlay.visibility == View.VISIBLE && big.alpha > 0f
+            val words = (field(a, "fullCaption") as View).alpha; val veil = (field(a, "fullBackdrop") as View).alpha
+            if (showsBig && words > 0f && veil < 0.75f) problems += "the test's words ($words) over the page's (${1f - veil})"
             onScreen(if (showsBig) big else small)?.let { out += Frame(it, showsBig) }
         }
         return out
