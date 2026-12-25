@@ -718,6 +718,8 @@ class SettingsActivity : Activity() {
             // Beside a list of jobs: two lines about the row you're on, in the same place. The slot always keeps the taller one's
             // room (and never gets smaller again at this size), so the picture stays where it is while you move
             jobLines = JobLines(context).apply { visibility = View.GONE }
+            // Try your buttons in the page: its words take the same place, so the picture doesn't move
+            liveCaption = LiveCaption(context).apply { visibility = View.INVISIBLE }
             pictureSlot = object : FrameLayout(context) {
                 private var most = 0; private var mostWidth = 0
                 override fun onMeasure(w: Int, h: Int) {
@@ -726,10 +728,8 @@ class SettingsActivity : Activity() {
                     most = maxOf(most, measuredHeight)
                     if (pictureOnStage) setMeasuredDimension(measuredWidth, most)
                 }
-            }.apply { addView(pictureWords); addView(jobLines) }
+            }.apply { addView(pictureWords); addView(jobLines); addView(liveCaption) }
             addView(pictureSlot, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = px(Design.SPACE_M) })
-            liveCaption = LiveCaption(context).apply { visibility = View.GONE }
-            addView(liveCaption, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = px(Design.SPACE_M) })
         }
         picturePanel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -2211,6 +2211,8 @@ class SettingsActivity : Activity() {
         val (title, body) = setUpFor(c)
         pictureTitle.text = title
         pictureCaption.text = body
+        // the test's words keep their room while they wait, whichever is taller
+        if (!testing) { liveCaption.show("Press any button", howToStop(), settings.shownButtonStyle); liveCaption.visibility = View.INVISIBLE }
     }
 
     // ---- The two lines under the picture (1.4) ---------------------------------------------------------------------
@@ -2300,15 +2302,15 @@ class SettingsActivity : Activity() {
     private var backDownAt = 0L
     private val stopTest = Runnable { endButtonTest() }
 
+    private fun howToStop() = if (controls.remote) "Hold Back to stop" else "Hold {B} to stop"
+
     private fun startButtonTest() {
         testing = true
         guideShown = emptySet()
         // Full screen: nothing under the small picture changes, so it's exactly where it was when the big one comes back
-        if (!settings.testFullScreen) pictureSlot.visibility = View.GONE
-        (if (settings.testFullScreen) fullCaption else liveCaption).let {
-            it.show("Press any button", if (controls.remote) "Hold Back to stop" else "Hold {B} to stop", settings.shownButtonStyle)
-            it.visibility = View.VISIBLE
-        }
+        if (!settings.testFullScreen) { pictureWords.visibility = View.INVISIBLE; jobLines.visibility = View.GONE }
+        listOf(liveCaption, fullCaption).forEach { it.show("Press any button", howToStop(), settings.shownButtonStyle) }
+        (if (settings.testFullScreen) fullCaption else liveCaption).visibility = View.VISIBLE
         guidePicture.held = emptySet(); guidePicture.holding = emptySet(); guidePicture.stickSway = emptyMap(); guidePicture.stickPush = emptyMap()
         followLights.accent = settings.activeAccent; followLights.clear()
         konami.reset(); konami.prepare()
@@ -2326,7 +2328,7 @@ class SettingsActivity : Activity() {
     private fun endButtonTest() {
         if (!testing) return
         testing = false
-        liveCaption.visibility = View.GONE          // (the full-screen words keep their room until the big picture has landed: closeFull)
+        // (the full-screen words keep their room until the big picture has landed: closeFull)
         refreshPictureCaption(); refreshJobLines(currentFocus as? ButtonMapRow)
         guidePicture.held = emptySet(); guidePicture.holding = emptySet(); guidePicture.stickSway = emptyMap(); guidePicture.stickPush = emptyMap()
         konami.reset(); followLights.clear()
@@ -2487,7 +2489,7 @@ class SettingsActivity : Activity() {
         val h = room.height - fullColumn.paddingTop - fullColumn.paddingBottom
         if (w <= 0 || h <= 0) return
         val style = settings.shownButtonStyle
-        val samples = listOf("Press any button" to (if (controls.remote) "Hold Back to stop" else "Hold {B} to stop"),
+        val samples = listOf("Press any button" to howToStop(),
             LiveCaption.describe(JobHints.key("RT"), false, guideCheck()), LiveCaption.describe(JobHints.key("A"), false, guideCheck()), LiveCaption.describe(JobHints.key("X"), false, guideCheck()))
         val slot = samples.maxOf { (what, line) ->
             fullCaption.show(what, line, style)

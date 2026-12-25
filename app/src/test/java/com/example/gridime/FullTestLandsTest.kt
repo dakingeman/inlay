@@ -86,6 +86,19 @@ class FullTestLandsTest {
         a.finish(); idle(200)
     }
 
+    /** In the page instead of full screen: the words under it change, the picture stays put. */
+    private fun staysPut(name: String, s: KeyboardSettings) {
+        s.copy(tutorialDone = true, whatsNewSeen = WhatsNew.VERSION, testFullScreen = false).save(RuntimeEnvironment.getApplication())
+        val a = Robolectric.buildActivity(SettingsActivity::class.java).setup().get(); idle(1000)
+        a.tabsForCheck(call(a, "getButtonsIndex") as Int); idle(500)
+        val small = field(a, "guidePicture") as DevicePictureView; val home = onScreen(small)
+        if (home != null) {
+            call(a, "startButtonTest"); frames(a, 300).maxOf { off(it.at, home) }.let { if (it > 1f) problems += "$name, in the page: it moves $it px as the test starts" }
+            call(a, "endButtonTest"); frames(a, 300).maxOf { off(it.at, home) }.let { if (it > 1f) problems += "$name, in the page: it moves $it px as the test ends" }
+        }
+        a.finish(); idle(200)
+    }
+
     private val base = KeyboardSettings(showPreview = false, language2 = Language.GERMAN)
     private fun everyWay(name: String) {
         for (p in listOf(PictureChoice.HANDHELD, PictureChoice.CONTROLLER, PictureChoice.VERTICAL)) lands("$name $p", base.copy(picture = p))
@@ -94,6 +107,7 @@ class FullTestLandsTest {
         lands("$name hints off", base.copy(picture = PictureChoice.HANDHELD, showHints = false, comboHints = false))
         lands("$name scrolled", base.copy(picture = PictureChoice.HANDHELD), scrolled = true)
         lands("$name keyboard up", base.copy(picture = PictureChoice.HANDHELD, showPreview = true))
+        for (p in listOf(PictureChoice.HANDHELD, PictureChoice.CONTROLLER, PictureChoice.VERTICAL, PictureChoice.REMOTE)) staysPut("$name $p", base.copy(picture = p))
         assertTrue(problems.joinToString("\n"), problems.isEmpty())
     }
     @Test @Config(sdk = [34], qualifiers = "w835dp-h469dp-land-368dpi") fun odin() = everyWay("Odin")
