@@ -14,7 +14,7 @@
 **Changed**
 - **The top row lines up with the letters.** Each tool, word and icon stands above a column of keys, in Split too, and its icons are redrawn as one even family.
 - **The Wallpaper theme takes after your wallpaper.** It used to be close to grey whatever the wallpaper. Now the keys carry its colour, deep and dark, and the highlight can match it. If you use this theme it will look different; a highlight colour you picked stays. Android 12 and newer.
-- **Calmer, smoother movement.** Letters light up as the keyboard opens, the symbols light up from ?123, and a new theme spreads out from your highlight. Themes with chunky keys really press down, and stay down while you hold. Nothing bounces, and any press ends it at once, so typing never waits. All of it is off with Android's Remove animations; with Highlight motion on Instant only the key press stays.
+- **Calmer, smoother movement.** Letters light up as the keyboard opens, the symbols light up from ?123, and a new theme spreads out from your highlight. Themes with chunky keys really press down, and stay down while you hold. Nothing bounces, and any press ends it at once, so typing never waits. The new theme's edge carries a soft light in your highlight colour, and a device too slow to show it smoothly gets the new theme at once. All of it is off with Android's Remove animations; with Highlight motion on Instant, the key press and the theme change stay.
 - **Lighter on memory.** Each redraw uses about a fifth of the memory it did, and Split about a tenth.
 - **Private copies stay private.** When an app marks a copy as private, as password managers do, Paste shows a lock and six dots instead of the start of it. Copies that aren't marked still show, passwords included.
 

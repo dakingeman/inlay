@@ -247,7 +247,10 @@ class KeyGridView(context: Context) : View(context) {
             s.leanKeys != settings.leanKeys || s.twoStick != settings.twoStick
         val heightChanged = s.numberRow != settings.numberRow || s.split != settings.split
         resetAccents()
-        val oldLook = if (s.toneIndex != settings.toneIndex && !clear && !s.tone.clear && opening == 1f && isShown && width > 0 && lightMoves(s)) picture() else null
+        // Highlight motion doesn't matter here (Instant is about the highlight, and a theme is only picked in Settings); Android's Remove animations does
+        val oldLook = if (s.toneIndex != settings.toneIndex && (solidBehind != 0 || !clear && !s.tone.clear) && opening == 1f && isShown && width > 0 && !quiet && spreads && ValueAnimator.areAnimatorsEnabled()) {
+            val began = SystemClock.uptimeMillis(); picture().also { spreads = SystemClock.uptimeMillis() - began < Design.LIGHT_SLOW_PICTURE } } else null
+        val oldGrounds = grounds()
         settings = s
         val tone = s.tone
         clear = tone.clear
@@ -292,7 +295,7 @@ class KeyGridView(context: Context) : View(context) {
         if (layoutChanged || sizeChanged) preferredCentre = null
         focusReady = false
         eachFocus { settle() }           // the highlight was on a key Lean keys just took off: it moves to the nearest one
-        oldLook?.let { spreadFrom(it) }
+        if (spreads) oldLook?.let { spreadFrom(it, oldGrounds) }
         invalidate()
     }
 
@@ -1505,12 +1508,13 @@ class KeyGridView(context: Context) : View(context) {
     /** A page's labels lighting up from ([x], [y]); the ones in [still] were there before and don't change. */
     private class PageLight(val x: Float, val y: Float, val far: Float, val still: Set<RectF>) { var ms = 0f }
     /** The theme before, as a picture, giving way from ([x], [y]). */
-    private class Wave(val old: android.graphics.Bitmap, val x: Float, val y: Float) {
-        var at = 0f
+    private class Wave(val old: android.graphics.Bitmap, val x: Float, val y: Float, val glow: Float) {
+        var at = 0f; var last = SystemClock.uptimeMillis(); var slow = 0
         val paint = Paint(); val shader = android.graphics.BitmapShader(old, android.graphics.Shader.TileMode.CLAMP, android.graphics.Shader.TileMode.CLAMP)
+        val light = Paint()
     }
 
-    private fun lightMoves(s: KeyboardSettings = settings) = !quiet && s.motion != HighlightMotion.INSTANT && ValueAnimator.areAnimatorsEnabled()
+    private fun lightMoves() = !quiet && settings.motion != HighlightMotion.INSTANT && ValueAnimator.areAnimatorsEnabled()
     private fun play(ms: Long, ease: android.animation.TimeInterpolator?, frame: (Float) -> Unit) = ValueAnimator.ofFloat(0f, 1f).apply {
         duration = ms; interpolator = ease
         addUpdateListener { frame(it.animatedValue as Float); invalidate() }
@@ -1564,13 +1568,26 @@ class KeyGridView(context: Context) : View(context) {
     }
     private val lightSteps = arrayOfNulls<android.graphics.ColorFilter>(LIGHT_STEPS)
 
+    /** False once this device has shown it's too slow for a spread to look good. */
+    private var spreads = true
     /** The keyboard as it looks this moment. */
-    private fun picture() = android.graphics.Bitmap.createBitmap(width, height, android.graphics.Bitmap.Config.ARGB_8888).also { onDraw(Canvas(it)) }
-    private fun spreadFrom(old: android.graphics.Bitmap) {
+    private fun picture() = android.graphics.Bitmap.createBitmap(width, height, android.graphics.Bitmap.Config.ARGB_8888).also { val c = Canvas(it); onDraw(c); if (solidBehind != 0) c.drawColor(solidBehind, android.graphics.PorterDuff.Mode.DST_OVER) }
+    /** The two colours that fill the keyboard, as they're seen. */
+    private fun grounds() = intArrayOf(colBackground, colKey).map { if (Color.alpha(it) == 255) it else Contrast.over(it, solidBehind or Color.BLACK) }
+    /** How much light the spread carries on its edge: all of it between themes too alike to see one replace the other, none between clearly different ones. */
+    private fun edgeLight(old: List<Int>): Float {
+        val apart = old.zip(grounds()).maxOf { (a, b) -> (kotlin.math.abs(Color.red(a) - Color.red(b)) + kotlin.math.abs(Color.green(a) - Color.green(b)) + kotlin.math.abs(Color.blue(a) - Color.blue(b))) / 3f }
+        return ((Design.LIGHT_WAVE_APART - apart) / (Design.LIGHT_WAVE_APART - Design.LIGHT_WAVE_ALIKE)).coerceIn(0f, 1f)
+    }
+    private fun spreadFrom(old: android.graphics.Bitmap, oldGrounds: List<Int>) {
         waveAnim?.cancel()
-        val from = targetRect(); val w = Wave(old, from.centerX(), from.centerY())
+        val from = targetRect(); val w = Wave(old, from.centerX(), from.centerY(), edgeLight(oldGrounds))
         wave = w
-        waveAnim = play(Design.LIGHT_WAVE, Design.EASE_WAVE) { w.at = it; if (it >= 1f) wave = null }
+        waveAnim = play(Design.LIGHT_WAVE, Design.EASE_WAVE) {
+            w.at = it; if (it >= 1f) wave = null
+            val now = SystemClock.uptimeMillis(); if (now - w.last > Design.LIGHT_SLOW_FRAME) w.slow++; w.last = now
+            if (wave != null && w.slow >= Design.LIGHT_SLOW_FRAMES) { spreads = false; wave = null; waveAnim?.cancel() }
+        }
     }
     /** The old theme over the new one, cut away by a soft circle that grows from the highlighted key. One rectangle, no layer. */
     private fun drawWave(canvas: Canvas) {
@@ -1581,7 +1598,20 @@ class KeyGridView(context: Context) : View(context) {
         val mask = IntArray(WAVE_STOPS) { val t = ((at[it] * front - front + edge) / edge).coerceIn(0f, 1f); Contrast.withAlpha(Color.BLACK, (255 * t * t * (3 - 2 * t)).roundToInt()) }
         w.paint.shader = android.graphics.ComposeShader(w.shader, android.graphics.RadialGradient(w.x, w.y, front, mask, at, android.graphics.Shader.TileMode.CLAMP), android.graphics.PorterDuff.Mode.DST_IN)
         canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), w.paint)
+        // Fades in and out at the ends, so the first and last frames are exactly the two themes
+        val glow = w.glow * (Design.LIGHT_WAVE_FADE * min(w.at, 1f - w.at)).coerceIn(0f, 1f); if (glow <= 0f) return
+        // A rounded swell, not a peak: no bright line to catch the eye
+        val back = front - u(Design.LIGHT_WAVE_TAIL)
+        val from = max(0f, back) / front
+        val spots = FloatArray(WAVE_STOPS) { from + (1f - from) * it / (WAVE_STOPS - 1) }
+        val shine = IntArray(WAVE_STOPS) { val s = kotlin.math.sin(Math.PI * (spots[it] * front - back) / (front - back)).toFloat(); Contrast.withAlpha(colAccent, (Design.LIGHT_WAVE_GLOW * glow * s * s).roundToInt()) }
+        w.light.shader = android.graphics.RadialGradient(w.x, w.y, front, shine, spots, android.graphics.Shader.TileMode.CLAMP)
+        val saved = canvas.save()
+        if (tv) canvas.clipPath(Path().apply { addRoundRect(tvPanel(), u(20f), u(20f), Path.Direction.CW) }) else if (splitOn) canvas.clipPath(splitPanelsPath())
+        canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), w.light)
+        canvas.restoreToCount(saved)
     }
+    internal fun waveLightForCheck() = wave?.glow
 
     /** A press: whatever is still lighting up is done, in this frame. Keys being held stay down. */
     fun finishLight() {
@@ -2283,6 +2313,8 @@ class KeyGridView(context: Context) : View(context) {
      * so the page's keyboard turns it off and leaves the gap to what's drawn behind it.
      */
     var clearsBehind = true
+    /** The solid colour behind a sample inside a page (0: an app is behind). With it, a new theme can spread to and from Clear too. */
+    var solidBehind = 0
     /** Split: the space between the two windows, where the app shows (null when not split). */
     fun splitGap(): RectF? = if (!splitOn) null else splitPanel(false).let { l -> val r = splitPanel(true); RectF(l.right, l.top, r.left, l.bottom) }
 

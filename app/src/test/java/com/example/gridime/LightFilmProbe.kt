@@ -19,4 +19,9 @@ class LightFilmProbe : RealKeyboard() {
         open(base.copy(toneIndex = chunky)); film("3-chunky", 50) { when (it) { 6, 26 -> down(a); 9, 34 -> up(a) } }
         val names = Palette.tones.map { it.name }; open(base)
         film("4-wave", 80) { val to = when (it) { 4 -> "Blueprint"; 42 -> "Terminal"; else -> null }; if (to != null) { val s = base.copy(toneIndex = names.indexOf(to), themeHighlight = true); grid.applySettings(s.forControls(Controls.of(context, s))) } } }
+
+    /** The theme change in a few highlight colours, for choosing. */
+    @Test fun colours() { assumeTrue(dir != null); org.robolectric.RuntimeEnvironment.setQualifiers("w835dp-h469dp-land-368dpi"); make()
+        for (name in listOf("Inlay", "Amber", "Rose", "Lavender")) { val s = base.copy(accentIndex = Palette.accents.indexOfFirst { it.first == name }); open(s.copy(toneIndex = 0)); idle(700)
+            film("colour-$name", 100) { val to = when (it) { 6 -> 5; 52 -> 0; else -> null }; if (to != null) grid.applySettings(s.copy(toneIndex = to).forControls(Controls.of(context, s))) } } }
 }

@@ -123,10 +123,41 @@ class KeyboardLightTest : RealKeyboard() {
             fun set(s: KeyboardSettings) { grid.applySettings(s.forControls(Controls.of(context, s))); layOut() }
             open(new.copy(motion = HighlightMotion.INSTANT)); val end = look(); open(old); val start = look(); idle(500)
             set(new); assertEquals("$n", listOf("wave"), moving()); val first = look(); assertEquals("$n: first frame", 0, start.indices.count { start[it] != first[it] && Color.alpha(start[it]) == 255 }); idle(120); val mid = look("wave-$n")
-            val f = grid.focusTargetForCheck(); val dot = (f.bottom + 1).toInt() * grid.width + f.centerX().toInt(); assertEquals("$n: new by the highlight", end[dot], mid[dot])
-            if (!old.split) assertEquals("$n: old in the far corner", start[1], mid[1])
-            idle(400); assertEquals("$n", emptyList<String>(), moving()); same("$n: last frame", end, look())
+            val f = grid.focusTargetForCheck(); val dot = (f.bottom + 1).toInt() * grid.width + f.centerX().toInt(); 
+            if (!old.split) assertEquals("$n: old in the far corner", start[1], mid[1]); idle(180); assertEquals("$n: new by the highlight", end[dot], look()[dot])
+            idle(500); assertEquals("$n", emptyList<String>(), moving()); same("$n: last frame", end, look())
             set(old); idle(100); down(KeyEvent.KEYCODE_DPAD_RIGHT); up(KeyEvent.KEYCODE_DPAD_RIGHT); assertFalse("a press ends it", "wave" in moving()); idle(400)
             set(old.copy(accentIndex = 3)); assertEquals("only a theme does that", emptyList<String>(), moving())
             set(new.copy(toneIndex = Palette.tones.indexOfFirst { it.clear })); assertEquals("not to Clear", emptyList<String>(), moving()); set(new); assertEquals("nor from it", emptyList<String>(), moving()) } }
+
+    /** Going through the themes in Settings, every single change can be seen spreading (Emre, 25 Dec: "it's just instantly swapping"): the old theme
+     *  still in the far corner while a good part of the keyboard has clearly changed. Look-alike dark themes and Clear used to miss it. */
+    @Test fun everyThemeIsSeenSpreading() { RuntimeEnvironment.setQualifiers(screens[0].second); make(); open(base); grid.solidBehind = SettingsStyle.background
+        val names = Palette.tones.indices.toList() + Palette.retroShown.indices.map { Palette.RETRO_BASE + it }; val missed = mutableListOf<String>()
+        fun name(i: Int) = Palette.toneAt(i).name
+        fun set(s: KeyboardSettings) { grid.applySettings(s.forControls(Controls.of(context, s))); layOut() }
+        fun shown(): IntArray { val b = Bitmap.createBitmap(grid.width, grid.height, Bitmap.Config.ARGB_8888); Canvas(b).let { grid.draw(it); it.drawColor(SettingsStyle.background, android.graphics.PorterDuff.Mode.DST_OVER) }; return IntArray(b.width * b.height).also { b.getPixels(it, 0, b.width, 0, 0, b.width, b.height); b.recycle() } }
+        fun apart(a: Int, b: Int) = (kotlin.math.abs(Color.red(a) - Color.red(b)) + kotlin.math.abs(Color.green(a) - Color.green(b)) + kotlin.math.abs(Color.blue(a) - Color.blue(b))) / 3
+        for (shape in listOf(base, base.copy(split = true), base.copy(motion = HighlightMotion.INSTANT))) { val list = names + names.reversed().drop(1); set(shape.copy(toneIndex = list[0])); idle(600)
+            for ((x, y) in list.zipWithNext()) { val before = shown(); set(shape.copy(toneIndex = y, themeHighlight = true)); val what = "${name(x)} to ${name(y)}${if (shape.split) ", split" else ""}${if (shape.motion == HighlightMotion.INSTANT) ", Instant" else ""}"
+                val first = shown(); assertEquals("$what: starts as the old one", 0, before.indices.count { apart(before[it], first[it]) > 1 })
+                val corner = grid.width * (grid.height / 2) + (if (shape.split) grid.width / 20 else 3); var seen = 0f
+                repeat(17) { idle(32); val px = shown(); if (apart(px[corner], before[corner]) <= 2) seen = maxOf(seen, before.indices.count { apart(before[it], px[it]) >= 12 } / before.size.toFloat()) }
+                if (seen < 0.06f) missed += "$what (${(seen * 100).toInt()} %)"
+                idle(200); assertEquals(what, emptyList<String>(), moving()); val end = shown(); set(shape.copy(toneIndex = y, themeHighlight = true, motion = HighlightMotion.INSTANT)); same("$what: ends as the new one", shown(), end) } }
+        assertEquals("changes nobody can see", emptyList<String>(), missed)
+        // flicking on before one is done: the next starts from what's on screen
+        set(base.copy(toneIndex = 1)); idle(120); val mid = shown(); set(base.copy(toneIndex = 2)); val next = shown(); assertEquals("no jump", 0, mid.indices.count { apart(mid[it], next[it]) > 2 }); assertEquals(listOf("wave"), moving()); idle(700)
+        // never a flash: on the darkest theme the light stays under a fifth of the highlight's own strength
+        set(base.copy(toneIndex = 0)); idle(700); val dark = shown(); set(base.copy(toneIndex = 2)); var most = 0; repeat(34) { idle(16); val px = shown(); most = maxOf(most, apart(px[3], dark[3])) }; assertTrue("$most", most in 12..45)
+        // clearly different themes keep the plain spread that was picked
+        val bp = names.first { name(it) == "Blueprint" }; set(base.copy(toneIndex = bp)); idle(600); set(base.copy(toneIndex = bp + 1)); assertEquals(0f, grid.waveLightForCheck()!!, 0f) }
+
+    /** A device too slow to draw the spread well shows the new theme at once, and stops trying; one slow frame isn't slow. */
+    @Test fun aSlowDeviceSkipsTheSpread() { make(); open(base); fun set(i: Int) { grid.applySettings(base.copy(toneIndex = i).forControls(Controls.of(context, base))); layOut() }
+        val looper = org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper())
+        fun late(ms: Long) { org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(ms)); looper.runOneTask() }          // one frame, that much later
+        set(1); assertEquals("it plays", listOf("wave"), moving()); idle(48); late(80); assertEquals("one late frame", listOf("wave"), moving()); idle(700)
+        set(2); assertEquals(listOf("wave"), moving()); repeat(3) { late(60) }; assertEquals("too slow", emptyList<String>(), moving())
+        set(3); assertEquals("and it stops trying", emptyList<String>(), moving()) }
 }

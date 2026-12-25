@@ -662,6 +662,7 @@ class SettingsActivity : Activity() {
         preview = KeyGridView(this).apply {
             isFocusable = false
             clearsBehind = false                     // inside the page: never cut a hole through it to the empty window
+            solidBehind = SettingsStyle.background
             followsRemap = true                      // its hints show the buttons the job map has now, like the real keyboard
             feedback = this@SettingsActivity.feedback
             applySettings(settings.forControls(controls))

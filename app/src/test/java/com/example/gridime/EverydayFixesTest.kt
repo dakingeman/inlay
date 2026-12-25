@@ -58,7 +58,7 @@ abstract class RealKeyboard {
     protected fun open(s: KeyboardSettings, kind: Int = InputType.TYPE_CLASS_TEXT, device: Int = 11, ime: Int = 0) {
         pad = device; service.onFinishInputView(false); s.save(context)
         service.onStartInputView(EditorInfo().apply { inputType = kind; imeOptions = ime }, false)
-        FaceButtons.code(KeyEvent.KEYCODE_BUTTON_A, device); idle(450); layOut(); keys = 0
+        FaceButtons.code(KeyEvent.KEYCODE_BUTTON_A, device); idle(600); layOut(); keys = 0
     }
     protected fun layOut() { val w = context.resources.displayMetrics.widthPixels
         grid.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), 0); grid.layout(0, 0, w, grid.measuredHeight) }

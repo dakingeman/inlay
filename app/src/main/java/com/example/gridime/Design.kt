@@ -244,9 +244,17 @@ object Design {
     const val LIGHT_KEY = 100L         // the symbols page: one key's label lights up in this long
     const val LIGHT_REACH = 100L       //   and the key furthest from ?123 starts this much later
     const val LIGHT_KEY_FROM = 0.5f    //   from this strength
-    const val LIGHT_WAVE = 460L        // a new theme spreads from the highlighted key
+    const val LIGHT_WAVE = 560L        // a new theme spreads from the highlighted key
     const val LIGHT_WAVE_EDGE = 190f   //   with an edge this soft (design units)
-    val EASE_WAVE: Interpolator get() = PathInterpolator(0.3f, 0.1f, 0.25f, 1f)
+    const val LIGHT_WAVE_GLOW = 0x2B   //   and your highlight's light on that edge (17 %, Emre 25 Dec: subtle, never a flash) when two themes are too alike to see one replace the other
+    const val LIGHT_WAVE_ALIKE = 14f   //   that alike: their grounds this close (of 255)
+    const val LIGHT_WAVE_APART = 28f   //   from this far apart there's no light, the change shows by itself
+    const val LIGHT_WAVE_TAIL = 330f   //   the light is wider than the edge and trails behind it (design units)
+    const val LIGHT_WAVE_FADE = 3f     //   it is full after a third of the way, and gone again at the end
+    const val LIGHT_SLOW_FRAME = 40L   // a device that takes this long between frames, this many times in one spread, is too slow for it:
+    const val LIGHT_SLOW_FRAMES = 3    //   the new theme shows at once, and so do the next ones
+    const val LIGHT_SLOW_PICTURE = 100L //  the same when only taking the old theme's picture takes this long
+    val EASE_WAVE: Interpolator get() = PathInterpolator(0.35f, 0.05f, 0.2f, 1f)   // sets off gently, settles slowly
     // A chunky key (the themes with a lip) goes down onto its lip and stays there while it's held
     const val KEY_DOWN_MIN = 45L       // down at least this long
     const val KEY_UP = 220L            // coming back up, critically damped at KEY_UP_STIFFNESS: 99.8 % there by then
