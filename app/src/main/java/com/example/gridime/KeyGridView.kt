@@ -469,7 +469,7 @@ class KeyGridView(context: Context) : View(context) {
     /** Each half has typed its letters. */
     var onHalvesLearnt: (() -> Unit)? = null
     private val learnt = IntArray(2)
-    private val teaching get() = teachHalves && halves && leftFocus.row != 0 && rightFocus.row != 0
+    private val teaching get() = teachHalves && halves && settings.showHints && leftFocus.row != 0 && rightFocus.row != 0
     private var teachFade = 0f
     private var teachAim = 0f
     private var teachAnim: ValueAnimator? = null
@@ -1237,6 +1237,9 @@ class KeyGridView(context: Context) : View(context) {
     private var languageFlashUntil = 0L
 
     /** Called after RT + LT changed the language. */
+    /** Fewer keys leaves the space bar off. */
+    val hasSpaceBar get() = allRows().any { r -> r.any { it.type == KeyType.SPACE } }
+
     fun flashLanguage() {
         languageFlashUntil = SystemClock.uptimeMillis() + LANGUAGE_FLASH_MS
         invalidate()
@@ -3102,7 +3105,7 @@ class KeyGridView(context: Context) : View(context) {
                 val nameAlpha = if (name == null) 0f else if (left >= Design.MOTION_FADE || !ValueAnimator.areAnimatorsEnabled()) 1f
                     else 1f - Design.EASE_IN.getInterpolation(1f - left.toFloat() / Design.MOTION_FADE)
                 if (nameAlpha < 1f) {
-                    val code = language.short.takeIf { settings.showLanguageLabel && settings.languages.size > 1 }
+                    val code = language.short.takeIf { settings.showLanguageLabel && settings.languages.size > 1 && (!splitOn || rect.centerX() > width / 2f) }   // Split: said once, on the right
                     val half = rect.width() * 0.12f
                     textPaint.textSize = u(Design.TYPE_CHIP); applyFont(textPaint, 600)
                     val codeW = code?.let { textPaint.measureText(it) } ?: 0f

@@ -215,14 +215,13 @@ class JobMapTest {
 
     // ---- Modes --------------------------------------------------------------------------------------------------
 
+    /** Emre's 5A: LT and RT are as light as LB and RB. What they did goes up one, to the buttons the cursor left. */
     @Test fun triggersTypePreset() {
         val m = JobMap.DEFAULT.forMode(Modes(split = true, twoStick = true, preset = TwoStickPreset.TRIGGERS))
         assertEquals(L2, m.buttonFor(Job.TYPE_LEFT_HALF)); assertEquals(R2, m.buttonFor(Job.TYPE_RIGHT_HALF))
-        assertEquals(L1, m.buttonFor(Job.DELETE)); assertEquals(R1, m.buttonFor(Job.SPACE)); assertEquals(L3, m.buttonFor(Job.SHIFT))
-        assertEquals(R3, m.buttonFor(Job.TAKE_SUGGESTION)); assertEquals(Y, m.buttonFor(Job.SYMBOLS))
+        assertEquals(L1, m.buttonFor(Job.SYMBOLS)); assertEquals(R1, m.buttonFor(Job.SHIFT))
         assertEquals(KeyEvent.KEYCODE_DPAD_LEFT, m.buttonFor(Job.CURSOR_LEFT)); assertEquals(KeyEvent.KEYCODE_DPAD_RIGHT, m.buttonFor(Job.CURSOR_RIGHT))
-        assertEquals("the others keep their buttons", listOf(A, B, SEL, START), listOf(Job.TYPE, Job.CLOSE, Job.SELECT_TEXT, Job.ENTER).map { m.buttonFor(it) })
-        assertEquals("what lost its button takes the free one", X, m.buttonFor(Job.KEYBOARD_SIZE))
+        for (j in Job.MAPPABLE - listOf(Job.SYMBOLS, Job.SHIFT, Job.CURSOR_LEFT, Job.CURSOR_RIGHT)) assertEquals("$j keeps its button", j.defaultButton, m.buttonFor(j))
         assertEquals(Job.CURSOR_LEFT, m.jobFor(KeyEvent.KEYCODE_DPAD_LEFT))
         assertEquals(Job.MOVE_HIGHLIGHT, m.jobFor(KeyEvent.KEYCODE_DPAD_UP))
     }
@@ -235,18 +234,43 @@ class JobMapTest {
         assertEquals(R3, m.buttonFor(Job.TAKE_SUGGESTION))
     }
 
-    /** U25: with bumpers only LB, RB and the cursor change. Whatever the player moved stays, and what sat on LB or RB finds a free button. */
-    @Test fun bumpersKeepEveryButtonThePlayerMoved() {
+    /** Only the two that type and the cursor change. Whatever the player moved stays; what a borrowed button did goes to its own side's cursor button. */
+    @Test fun twoSticksKeepsEveryButtonThePlayerMoved() {
         val rnd = java.util.Random(25)
-        repeat(3000) {
-            val mine = JobMap.of(Job.MAPPABLE.zip(JobMap.BUTTONS.shuffled(rnd)).toMap())
-            val two = mine.forMode(Modes(split = true, twoStick = true, preset = TwoStickPreset.BUMPERS))
+        for ((preset, l, r) in listOf(Triple(TwoStickPreset.BUMPERS, L1, R1), Triple(TwoStickPreset.TRIGGERS, L2, R2))) repeat(3000) {
+            val mine = JobMap.of(Job.MAPPABLE.zip(JobMap.BUTTONS.shuffled(rnd)).toMap()); val where = "$preset $mine"
+            val two = mine.forMode(Modes(split = true, twoStick = true, preset = preset))
             for (job in Job.MAPPABLE - listOf(Job.CURSOR_LEFT, Job.CURSOR_RIGHT)) {
                 val was = mine.buttonFor(job)
-                if (was != L1 && was != R1) assertEquals("$job in $mine", was, two.buttonFor(job)) else assertTrue("$job in $mine", two.buttonFor(job) in JobMap.BUTTONS)
+                if (was != l && was != r) assertEquals("$job in $where", was, two.buttonFor(job)) else assertTrue("$job in $where", two.buttonFor(job) in JobMap.BUTTONS)
+                for ((half, cursor) in listOf(l to Job.CURSOR_LEFT, r to Job.CURSOR_RIGHT)) mine.buttonFor(cursor)!!.let {
+                    if (was == half && it != l && it != r) assertEquals("$job to its own side in $where", it, two.buttonFor(job)) }
             }
             assertEquals("no button does two jobs", Job.MAPPABLE.size, Job.MAPPABLE.map { two.buttonFor(it) }.toSet().size)
         }
+    }
+
+    /** A swap does what the screen says in every way of typing, and never costs a job its button on a controller that lacks some. */
+    @Test fun aSwapFollowsTheScreenAndLosesNothing() {
+        val rnd = java.util.Random(26); val cursors = setOf(Job.CURSOR_LEFT, Job.CURSOR_RIGHT)
+        var made = 0; var refused = 0
+        try {
+            for (gone in listOf(emptySet(), setOf(L3, R3), setOf(SEL), setOf(SEL, L3, R3))) for (preset in TwoStickPreset.values()) for (two in listOf(false, true)) repeat(700) {
+                ButtonRoles.missingFor = { gone }
+                val s = KeyboardSettings(twoStickPreset = preset).withJobMap(JobMap.of(Job.MAPPABLE.zip(JobMap.BUTTONS.shuffled(rnd)).toMap()), "pad")
+                val screen = s.screenMapFor("pad", two)
+                val job = (Job.MAPPABLE - if (two) cursors else emptySet()).filter { screen.buttonFor(it) !in gone }.random(kotlin.random.Random(rnd.nextLong()))
+                val button = (JobMap.BUTTONS - gone).filter { screen.jobFor(it)?.mappable == true && it != screen.buttonFor(job) }.random(kotlin.random.Random(rnd.nextLong()))
+                val next = s.withSwap(job, button, "pad", two); val where = "$preset two $two without $gone: $job to $button in ${s.jobMapFor("pad")}"
+                if (next == null) { refused++; assertTrue("only a controller without some buttons says no: $where", gone.isNotEmpty()); return@repeat }
+                made++; val now = next.screenMapFor("pad", two); val other = screen.jobFor(button)!!
+                assertEquals(where, button, now.buttonFor(job)); assertEquals(where, screen.buttonFor(job), now.buttonFor(other))
+                for (j in Job.MAPPABLE - job - other) assertEquals("$j, $where", screen.buttonFor(j), now.buttonFor(j))
+                for (t in listOf(false, true)) for (j in Job.MAPPABLE)
+                    if (next.screenMapFor("pad", t).buttonFor(j) in gone) assertTrue("$j lost its button (two $t), $where", s.screenMapFor("pad", t).buttonFor(j) in gone)
+            }
+        } finally { ButtonRoles.missingFor = null }
+        println("aSwapFollowsTheScreen: $made made, $refused refused"); assertTrue("hardly ever refused: $refused of ${made + refused}", refused < (made + refused) / 20)
     }
 
     @Test fun otherModesChangeNoJobsAndTheMapItselfIsUntouched() {

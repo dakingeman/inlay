@@ -89,22 +89,33 @@ class WayPill(context: Context) : View(context) {
     private var usable = WayToType.values().toList()
     private var accent = Design.BRAND_ACCENT
 
+    /** One word instead of the ways: the language just switched to, where no space bar can say it (Fewer keys). */
+    var name: String? = null
+        private set
+
     fun show(way: WayToType, usable: List<WayToType>, accent: Int) {
-        this.way = way; this.usable = usable; this.accent = accent
+        this.way = way; this.usable = usable; this.accent = accent; name = null
         contentDescription = way.label
         invalidate()
     }
+    fun show(name: String) { this.name = name; contentDescription = name; invalidate() }
+    private val wide get() = name?.let { word.measureText(it) + 2 * (PART_PAD + EDGE) * dp } ?: full
 
-    override fun onMeasure(w: Int, h: Int) = setMeasuredDimension((full * fit).roundToInt(), (HEIGHT * dp * fit).roundToInt())
+    override fun onMeasure(w: Int, h: Int) = setMeasuredDimension((wide * fit).roundToInt(), (HEIGHT * dp * fit).roundToInt())
 
     override fun onDraw(canvas: Canvas) {
         canvas.scale(fit, fit)
+        val full = wide
         val h = HEIGHT * dp; val edge = Design.STROKE_HAIRLINE * dp
         fill.style = Paint.Style.FILL; fill.color = Design.SURFACE_CARD
         canvas.drawRoundRect(0f, 0f, full, h, h / 2, h / 2, fill)
         fill.style = Paint.Style.STROKE; fill.strokeWidth = edge; fill.color = Design.EDGE_CARD
         canvas.drawRoundRect(edge / 2, edge / 2, full - edge / 2, h - edge / 2, h / 2, h / 2, fill)
         fill.style = Paint.Style.FILL
+        name?.let {
+            word.color = Design.TEXT_PRIMARY
+            return canvas.drawText(it, (PART_PAD + EDGE) * dp, h / 2 - (word.ascent() + word.descent()) / 2, word)
+        }
         var x = EDGE * dp
         for (w in WayToType.values()) {
             val wide = parts[w.ordinal]; val on = w == way
@@ -133,8 +144,13 @@ class WayPillWindow(private val keyboard: View) {
     // The keyboard's height can change with the switch: the pill stays just above it
     private val follow = View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> keyboard.post { if (popup.isShowing) popup.update(0, top(), -1, -1) } }
 
-    fun show(way: WayToType, usable: List<WayToType>, accent: Int) {
-        pill.show(way, usable, accent)
+    fun show(way: WayToType, usable: List<WayToType>, accent: Int) = show { pill.show(way, usable, accent) }
+    fun show(name: String) = show { pill.show(name) }
+    internal fun nameForCheck() = pill.name
+
+    private fun show(what: () -> Unit) {
+        val was = pill.name; what()
+        if (pill.name != was) dismiss()                  // another size: a new window
         pill.animate().cancel(); pill.alpha = 1f
         keyboard.removeCallbacks(hide)
         keyboard.postDelayed(hide, Design.PILL_STAY_MS)

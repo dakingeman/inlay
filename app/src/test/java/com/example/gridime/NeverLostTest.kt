@@ -99,7 +99,8 @@ class NeverLostTest {
                 bars.map { b -> log.filter { b.contains(it.second.centerX(), it.second.centerY()) && it.first != "pill" } } }
             for (bar in bars(keyboard(s))) assertEquals("$at: one language, only the line", listOf("spaceline"), bar.map { it.first }.filter { it != "badge" })
             val v = keyboard(s.copy(language2 = if (language == Language.ENGLISH) Language.GERMAN else Language.ENGLISH))
-            for (bar in bars(v)) {
+            val all = bars(v); for ((i, bar) in all.withIndex()) {
+                if (all.size == 2 && i == 0) { assertEquals("$at: said once, on the right half", listOf("spaceline"), bar.map { it.first }.filter { it != "badge" }); continue }
                 val code = bar.first { it.first.startsWith("label:") }; assertEquals(at, "label:${language.short}", code.first)
                 bar.filter { it !== code }.forEach { assertTrue("$at: ${it.first} on the code", !RectF.intersects(it.second, code.second)) }
             }

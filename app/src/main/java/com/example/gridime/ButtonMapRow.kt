@@ -21,14 +21,13 @@ class ButtonMapRow(
     private val button: Int,
     /** The row's second line, on screens with no picture beside the list to say it (null: one line, its name and its button). */
     private val line: String?,
+    /** True when the player moved the job off its own button (the mark shows). One that only stepped aside for two sticks has no mark. */
+    val moved: Boolean = button != job,
     private val onPress: (ButtonMapRow) -> Unit
 ) : SettingRow(context, ButtonRemap.rowTitle(job), null) {
 
     /** The button it's on now, as a hint badge: the device picture lights it while this row has the focus. */
     val buttons: String = ButtonRemap.badge(button)
-
-    /** True when the job isn't on its own button (the mark shows). */
-    val moved: Boolean = button != job
 
     init { if (line == null) minimumHeight = px(48f) else setLine(line); showButton() }
 
@@ -64,6 +63,26 @@ class ButtonMapRow(
         sounds?.confirm()
         onPress(this)
     }
+}
+
+/**
+ * What two sticks borrows (1.4, U26): the two buttons that type, or the D-pad's arrows for the text cursor. The badge shows them,
+ * the picture lights them, and [says] is what stands under it. A goes to where the pair is chosen ([go]); null: a quiet row.
+ */
+class BorrowedRow(context: Context, title: String, note: String?, val buttons: String, val says: List<String>, private val go: (() -> Unit)?) :
+    SettingRow(context, title, note) {
+    init {
+        if (note == null) minimumHeight = px(48f)
+        if (go == null) quietTitle()
+        val badge = BadgeLineView(context, HintText.parse(buttons), buttonStyle, Design.TYPE_CAPTION, SettingsStyle.textSecondary, badgeScale = Design.BADGE_ROW)
+        setControl(if (go == null) badge else LinearLayout(context).apply {
+            gravity = Gravity.CENTER_VERTICAL; addView(badge)
+            addView(ChevronView(context), LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+                .apply { marginStart = (Design.SPACE_S * resources.displayMetrics.density).toInt() })
+        })
+    }
+    override val interactive get() = go != null
+    override fun activate() { val g = go ?: return; sounds?.confirm(); g() }
 }
 
 /**

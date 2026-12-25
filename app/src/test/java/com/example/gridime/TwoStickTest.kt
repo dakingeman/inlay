@@ -150,11 +150,12 @@ class TwoStickTest {
         tap(L2); tap(R2); tap(R2)
         assertEquals("each trigger types its own half", listOf(l, r, r), sent); sent.clear()
         tap(A); assertEquals("A types the half used last", listOf(r), sent); sent.clear()
-        tap(L1); tap(R1); assertEquals("LB deletes, RB is space", listOf(DEL, " "), sent); sent.clear()
-        tap(L3); assertTrue("L3 is Shift", grid.shiftOn)
+        tap(X); tap(Y); assertEquals("X deletes, Y is space, as ever", listOf(DEL, " "), sent); sent.clear()
+        down(R1); idle(60); tap(L2); tap(R2); up(R1); idle(60); assertEquals("Shift held: capitals", listOf(l.uppercase(), r.uppercase()), sent); assertFalse(grid.shiftOn); sent.clear(); idle(200)
+        tap(R1); assertTrue("RB is Shift", grid.shiftOn)
         tap(L2); assertEquals("and the next letter is a capital", listOf(l.uppercase()), sent); sent.clear()
-        tap(Y); assertEquals("Y brings the symbols", "SYMBOLS", grid.layerForCheck()); assertAtHome("symbols"); idle(200)
-        tap(Y); assertEquals("LETTERS", grid.layerForCheck())
+        tap(L1); assertEquals("LB brings the symbols", "SYMBOLS", grid.layerForCheck()); assertAtHome("symbols"); idle(200)
+        tap(L1); assertEquals("LETTERS", grid.layerForCheck())
         grid.setSuggestions(listOf("zelda"), "ze"); tap(R3)
         assertTrue("R3 takes the word: $sent", sent.any { it.startsWith("zelda") })
     }
@@ -218,13 +219,13 @@ class TwoStickTest {
     @Test fun aQuickSymbolGoesBackToBothLetters() {
         open(base); flick(false, 1, 0); flick(true, -1, 0)
         val before = key(false) to key(true)
-        down(Y); idle(60); assertEquals("SYMBOLS", grid.layerForCheck())
-        tap(R2); up(Y); idle(60)
+        down(L1); idle(60); assertEquals("SYMBOLS", grid.layerForCheck())
+        tap(R2); up(L1); idle(60)
         assertEquals("LETTERS", grid.layerForCheck()); assertEquals("both halves back where they were", before, key(false) to key(true))
     }
 
     @Test fun shiftHeldMakesCapitalsWithoutLeavingShiftOn() {
-        open(base); down(L3); idle(60); tap(L2); tap(R2); up(L3); idle(60)
+        open(base); down(R1); idle(60); tap(L2); tap(R2); up(R1); idle(60)
         assertEquals(sent.map { it.uppercase() }, sent); assertEquals(2, sent.size); assertFalse(grid.shiftOn)
     }
 
@@ -252,7 +253,7 @@ class TwoStickTest {
                 val a = rnd.nextFloat() * 6.283f; stick(right, cos(a), sin(a)); idle(60L + rnd.nextInt(500)); stick(right, 0f, 0f); idle(130)
                 assertEquals("the other half stands still", other, spot(!right))
                 assertAtHome("$language numbers $rows lean $lean point ${s.twoStickPoint}")
-                if (rnd.nextInt(6) == 0) tap(Y)
+                if (rnd.nextInt(6) == 0) { val page = grid.layerForCheck(); tap(L1); assertNotEquals(page, grid.layerForCheck()) }
                 if (rnd.nextInt(9) == 0) { grid.setSuggestions(if (rnd.nextBoolean()) listOf("zelda") else emptyList(), "ze"); assertAtHome("after new words") }
             }
             layOut()                                     // it still draws
@@ -264,7 +265,7 @@ class TwoStickTest {
     @Test fun everyKeyCanBeReached() {
         for (language in listOf(Language.ENGLISH, Language.SWEDISH)) for (rows in listOf(false, true)) for (lean in listOf(false, true)) for (page in 0..1) for (pointing in listOf(false, true)) {
             open(base.copy(twoStickPoint = pointing, language1 = language, numberRow = rows, leanKeys = lean))
-            if (page == 1) tap(Y)
+            if (page == 1) { tap(L1); assertEquals("SYMBOLS", grid.layerForCheck()) }
             for (right in listOf(false, true)) {
                 val panel = grid.splitPanelsForCheck()[if (right) 1 else 0]
                 val wanted = grid.keyBoxesForCheck().groupBy { it.first }.flatMap { (r, keys) -> keys.mapIndexedNotNull { c, k -> if (k.second.type != KeyType.GAP && panel.contains(k.third.centerX(), k.third.centerY())) r to c else null } }.toSet()
@@ -317,8 +318,8 @@ class TwoStickTest {
         open(base); down(L2); idle(60); sent.clear()
         pad = oneStick; service.rightAxesForCheck = null; tap(X)
         assertFalse(grid.twoStickOn); assertEquals("X deletes again", listOf(DEL), sent); idle(900); assertFalse(grid.isAccentsOpen())
-        pad = full; service.rightAxesForCheck = intArrayOf(MotionEvent.AXIS_Z, MotionEvent.AXIS_RZ); tap(L1); assertTrue(grid.twoStickOn)
-        sent.clear(); tap(L1); assertEquals(listOf(DEL), sent); layOut(); assertAtHome("back")
+        pad = full; service.rightAxesForCheck = intArrayOf(MotionEvent.AXIS_Z, MotionEvent.AXIS_RZ); tap(X); assertTrue(grid.twoStickOn)
+        sent.clear(); tap(X); assertEquals(listOf(DEL), sent); layOut(); assertAtHome("back")
     }
 
     /**
@@ -486,9 +487,18 @@ class TwoStickTest {
         }
     }
 
-    /** Triggers type: Shift is the left stick's click, under the same thumb as the D-pad. Symbols held jumps a word instead. */
+    /** Fewer keys has no space bar to say the language: a pill says it after a switch. */
+    @Test fun theLanguageIsSaidWithoutASpaceBar() {
+        for (lean in listOf(false, true)) {
+            open(bumpers.copy(leanKeys = lean, language2 = Language.GERMAN)); down(R2); idle(60); tap(L2); up(R2); idle(60)
+            assertEquals(Language.GERMAN, KeyboardSettings.load(context).language)
+            assertEquals("fewer keys $lean", if (lean) "Deutsch" else null, (get(service, "wayPill") as WayPillWindow?)?.nameForCheck()); service.onDestroy()
+        }
+    }
+
+    /** Symbols held and the D-pad jumps a word, with either pair. */
     @Test fun symbolsHeldAndTheDpadJumpsAWord() {
-        for ((s, symbols) in listOf(base to Y, bumpers to L2)) {
+        for ((s, symbols) in listOf(base to L1, bumpers to L2)) {
             open(s); down(symbols); idle(60); tap(KeyEvent.KEYCODE_DPAD_LEFT); idle(60); up(symbols); idle(60)
             assertTrue("a whole word, not one letter: $sent", "key ${KeyEvent.KEYCODE_DPAD_LEFT}" !in sent)
             assertEquals("and back on the letters", "LETTERS", grid.layerForCheck())
@@ -533,11 +543,10 @@ class TwoStickTest {
 
     // ---- No stick clicks --------------------------------------------------------------------------------------------
 
-    @Test fun withoutStickClicksShiftHasAButton() {
+    @Test fun withoutStickClicksNothingElseChanges() {
         val two = base.twoStickMapFor("small")
-        assertEquals("Shift takes the free button", X, two.buttonFor(Job.SHIFT))
         open(base, small); assertTrue(grid.twoStickOn)
-        tap(X); assertTrue("X is Shift here", grid.shiftOn)
+        tap(R1); assertTrue("RB is Shift here too", grid.shiftOn)
         assertEquals("only what lives on a stick click goes without", setOf(Job.KEYBOARD_SIZE, Job.TAKE_SUGGESTION),
             Job.MAPPABLE.filter { two.buttonFor(it) == L3 || two.buttonFor(it) == R3 }.toSet())
     }
@@ -581,12 +590,13 @@ class TwoStickTest {
         assertTrue("saved", KeyboardSettings.load(context).let { it.twoStick && it.split })
         assertTrue("its layout can be chosen", row(a, "Buttons that type") is ChoiceRow)
         goTo(a, "getButtonsIndex")
-        assertTrue("Delete says where it is now: ${words(row(a, "Delete")!!)}", row(a, "Delete") is LockedRow && "On LB while" in words(row(a, "Delete")!!))
-        assertTrue("Cursor left too", "On the D-pad while" in words(row(a, "Cursor left")!!))
-        assertTrue("Enter keeps its button, and its row stays live", row(a, "Enter") is ButtonMapRow)
-        assertEquals("the combinations follow", "{L3} + {L1}", a.combosCheck().first { it.first == "Undo" }.second)
+        assertTrue("the two that type have their own card", row(a, "Type each half") is BorrowedRow)
+        assertEquals("Shift shows where it is now", "{R1}", (row(a, "Shift") as ButtonMapRow).buttons); assertFalse("and nobody moved it", (row(a, "Shift") as ButtonMapRow).moved)
+        assertTrue("the cursor is on the D-pad", row(a, "Cursor left") is BorrowedRow)
+        assertEquals("Delete keeps its button", "{X}", (row(a, "Delete") as ButtonMapRow).buttons)
+        assertEquals("the combinations follow", "{R1} + {X}", a.combosCheck().first { it.first == "Undo" }.second)
         goTo(a, "getKeyboardIndex"); turn(a, KeyEvent.KEYCODE_DPAD_LEFT); goTo(a, "getButtonsIndex")
-        assertTrue("off again: every row is live", row(a, "Delete") is ButtonMapRow)
+        assertTrue("off again: the plain list", row(a, "Cursor left") is ButtonMapRow && row(a, "Type each half") == null)
         assertTrue("and nothing was mapped", KeyboardSettings.load(context).jobMapFor("full").isDefault)
         a.finish(); idle(200)
     }
@@ -595,11 +605,11 @@ class TwoStickTest {
     @Test fun settingsFollowsTheControllerInHand() {
         val older = buttonsTab(base, full); val a = buttonsTab(base, oneStick)          // opened with one stick in hand
         FaceButtons.code(A, full); idle(300)
-        assertTrue(row(a, "Delete") is LockedRow)
+        assertTrue(row(a, "Cursor left") is BorrowedRow)
         FaceButtons.code(A, oneStick); idle(300)
-        assertTrue("one stick: the normal buttons", row(a, "Delete") is ButtonMapRow)
+        assertTrue("one stick: the normal buttons", row(a, "Cursor left") is ButtonMapRow)
         FaceButtons.code(A, full); idle(300)
-        assertTrue("two sticks again", row(a, "Delete") is LockedRow)
+        assertTrue("two sticks again", row(a, "Cursor left") is BorrowedRow)
         base.copy(split = false).save(context); val b = Robolectric.buildActivity(SettingsActivity::class.java).setup().get(); idle(400)
         listOf(older, a, b).forEach { it.finish() }; idle(200)
     }

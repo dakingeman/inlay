@@ -221,8 +221,8 @@ class GridKeyboardService : InputMethodService(), KeyGridView.Listener {
             view.onClipsClosed = { settleClipRemoval() }
             wayPill?.dismiss(); wayPill = null
             view.nextWay = ::nextWay
-            view.teachHalves = !note("two_sticks_learnt").exists()
-            view.onHalvesLearnt = { runCatching { note("two_sticks_learnt").createNewFile() } }
+            view.teachHalves = !note(FirstTips.TWO_STICKS).exists()
+            view.onHalvesLearnt = { runCatching { note(FirstTips.TWO_STICKS).createNewFile() } }
             gridView = view
             updateClipPreview()
             view.setTvMode(tvModeActive())
@@ -284,7 +284,10 @@ class GridKeyboardService : InputMethodService(), KeyGridView.Listener {
         feedback.update(settings)
         history.reload()
         userWords.save(); userWords.reload()
-        if (!restarting) { box++; pendingWord = null }
+        if (!restarting) {
+            box++; pendingWord = null
+            if (gridView?.teachHalves == false && !note(FirstTips.TWO_STICKS).exists()) gridView?.teachHalves = true       // Replay the tour (Settings) forgot it
+        }
         gridView?.apply {
             applySettings(settings.forControls(Controls.of(this@GridKeyboardService, settings)))
             settleClipRemoval()
@@ -1210,6 +1213,7 @@ class GridKeyboardService : InputMethodService(), KeyGridView.Listener {
         gridView?.apply {
             applySettings(settings.forControls(Controls.of(this@GridKeyboardService, settings)))
             flashLanguage()
+            if (!hasSpaceBar) pill(this).show(settings.language.label)
         }
         feedback.on()
     }
@@ -1248,6 +1252,7 @@ class GridKeyboardService : InputMethodService(), KeyGridView.Listener {
     }
 
     private var wayPill: WayPillWindow? = null
+    private fun pill(grid: KeyGridView) = wayPill ?: WayPillWindow(grid).also { wayPill = it }
 
     /** Shown once, never again: an empty file of its own, so saving a setting (Settings runs apart from the keyboard) can't undo it. */
     private fun note(name: String) = java.io.File(filesDir, name)
@@ -1264,7 +1269,7 @@ class GridKeyboardService : InputMethodService(), KeyGridView.Listener {
     private var dpadRun = 0
     private fun countDpad() {
         if (++dpadRun != DPAD_LOST || gridView?.teachHalves != false) return
-        if (runCatching { note("two_sticks_reminded").createNewFile() }.getOrDefault(false)) gridView?.teachHalves = true
+        if (runCatching { note(FirstTips.TWO_STICKS_AGAIN).createNewFile() }.getOrDefault(false)) gridView?.teachHalves = true
     }
 
     /** Shift held + Change size: Normal, Split, Two sticks, round again, past what can't be used here. Saved, like the cards in Settings. */
@@ -1282,7 +1287,7 @@ class GridKeyboardService : InputMethodService(), KeyGridView.Listener {
             grid.applySettings(settings.forControls(Controls.of(this, settings)))
             feedback.on()
         }
-        (wayPill ?: WayPillWindow(grid).also { wayPill = it }).show(next, usable, settings.activeAccent)
+        pill(grid).show(next, usable, settings.activeAccent)
     }
 
     // =====================================================================
@@ -1591,4 +1596,11 @@ class GridKeyboardService : InputMethodService(), KeyGridView.Listener {
         val LONE_I = Regex("""i(['’](m|ll|d|ve))?""")
         val TIDY_MARKS = setOf(".", ",", "!", "?")
     }
+}
+
+/** The keyboard's own first tips: a small file for each says it has been learnt (Settings, another process, deletes them for a second go). */
+internal object FirstTips {
+    const val TWO_STICKS = "two_sticks_learnt"
+    const val TWO_STICKS_AGAIN = "two_sticks_reminded"
+    val ALL = listOf(TWO_STICKS, TWO_STICKS_AGAIN)
 }

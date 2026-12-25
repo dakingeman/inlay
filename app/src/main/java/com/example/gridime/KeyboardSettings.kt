@@ -398,6 +398,21 @@ data class KeyboardSettings(
     /** The map the keyboard uses while two-stick typing is at work: the chosen layout over this controller's own map. */
     fun twoStickMapFor(controller: String?): JobMap =
         jobMapFor(controller).forMode(Modes(split = true, twoStick = true, preset = twoStickPreset), ButtonRoles.missing(controller))
+    /** The buttons as they work on this controller, with two sticks typing ([two]) or without. */
+    fun screenMapFor(controller: String?, two: Boolean): JobMap = if (two) twoStickMapFor(controller) else jobMapFor(controller)
+    /**
+     * [job] and the job [button] does right now trade places. Null when that can't be done cleanly on this controller: a button it
+     * lacks would move a third job, or leave one without a button that had one, in this way of typing or in the others.
+     */
+    fun withSwap(job: Job, button: Int, controller: String?, two: Boolean): KeyboardSettings? {
+        val screen = screenMapFor(controller, two); val other = screen.jobFor(button) ?: return null
+        val next = withJobMap(jobMapFor(controller).withIn(job, button, screen), controller)
+        val after = next.screenMapFor(controller, two); val missing = ButtonRoles.missing(controller)
+        fun lost(m: JobMap) = Job.MAPPABLE.filter { m.buttonFor(it) in missing }
+        return next.takeIf { after.buttonFor(job) == button && after.buttonFor(other) == screen.buttonFor(job) &&
+            (Job.MAPPABLE - job - other).all { after.buttonFor(it) == screen.buttonFor(it) } &&
+            listOf(false, true).all { lost(screenMapFor(controller, it)).containsAll(lost(next.screenMapFor(controller, it))) } }
+    }
     /** Why two-stick typing can't work on this controller, or null when it can (one that can't be told is taken to have everything). */
     fun twoStickLacks(controller: String?): String? {
         if (!ButtonRoles.hasRightStick(controller)) return "Needs a controller with two sticks"

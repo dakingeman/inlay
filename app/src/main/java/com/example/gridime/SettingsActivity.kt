@@ -194,7 +194,7 @@ class SettingsActivity : Activity() {
         window.decorView.viewTreeObserver.addOnGlobalFocusChangeListener { old, new ->
             if (old != null && new is SettingRow && !rebuilding) feedback.move()
             // Buttons: the picture lights the button of the job (or the buttons of the combination) you're on
-            val hint = (new as? GuideRow)?.buttons ?: (new as? ButtonMapRow)?.buttons
+            val hint = (new as? GuideRow)?.buttons ?: (new as? ButtonMapRow)?.buttons ?: (new as? BorrowedRow)?.buttons
             guidePicture.held = hint?.let { DevicePicture.keysIn(it) } ?: emptySet()
             guidePicture.holding = hint?.let { DevicePicture.holdKeysIn(it) } ?: emptySet()
             guidePicture.stickSway = hint?.let { DevicePicture.swayIn(it) } ?: emptyMap()
@@ -202,7 +202,7 @@ class SettingsActivity : Activity() {
                 // Moved on from a job just given another button: its Undo is over (X still puts it back)
                 if (lastSwap?.job != (new as? ButtonMapRow)?.job && lastSwap != null) { lastSwap = null; if (!wideScreen) (old as? ButtonMapRow)?.let { o -> Job.ofRole(o.job)?.let { o.setLine(jobLine(it)) } } }
             }
-            refreshJobLines(new as? ButtonMapRow); refreshControlBar()
+            refreshJobLines(new as? SettingRow); refreshControlBar()
             // Keyboard up: the row you moved to glides to the middle of the space above it
             if (new is SettingRow && settings.showPreview && !sliding && !rebuilding) scroll.post { placeFocused(animate = true) }
         }
@@ -344,6 +344,9 @@ class SettingsActivity : Activity() {
     /** After a button is taken: its own let-go, and a trigger's twin signal, mustn't reach Settings. */
     private var mappingEatUp = -1
     private var mappingQuietUntil = 0L
+    /** Why the last button pressed can't be taken, while the row waits for another. */
+    private var refused: String? = null
+    private var refusedAt = 0L
     private val mappingTimeout = Runnable { endMapping(); feedback.back() }
 
     private fun startMapping(row: ButtonMapRow) {
@@ -359,30 +362,48 @@ class SettingsActivity : Activity() {
         scroll.removeCallbacks(mappingTimeout)
         val row = mapping ?: return
         row.listen(false)
-        mapping = null
+        mapping = null; refused = null
         if (row.hasFocus()) refreshJobLines(row)
     }
 
-    /** [button] pressed while waiting: it gets the row's function (a swap with the button that had it). */
+    /** A button that can't be taken: nothing changes, the row says why and keeps waiting (a trigger's twin signal says it once). */
+    private fun refuse(button: Int, why: String) {
+        val row = mapping ?: return; val now = SystemClock.uptimeMillis()
+        if (button == KeyEvent.KEYCODE_BUTTON_L2) jumpLt = true
+        if (button == KeyEvent.KEYCODE_BUTTON_R2) jumpRt = true
+        if (refused != why || now - refusedAt > MAPPING_QUIET_MS) feedback.off()
+        refused = why; refusedAt = now
+        row.setLine("$why · press another button"); refreshJobLines(row)
+        scroll.removeCallbacks(mappingTimeout); scroll.postDelayed(mappingTimeout, MAPPING_WAIT_MS)
+    }
+
+    /** [button] pressed while waiting: it gets the row's function, and the job it does right now takes the row's button (a swap). */
     private fun takeMapping(button: Int, raw: Int, deviceId: Int) {
-        val row = mapping ?: return
+        val row = mapping ?: return; val job = Job.ofRole(row.job) ?: return
+        // The controller that pressed the button gets the mapping (its own, or the old global one if it has no name)
+        val controller = ButtonRoles.descriptor(deviceId) ?: JobHints.controller
+        val two = twoStickHere() && settings.twoStickLacks(controller) == null
+        val screen = settings.screenMapFor(controller, two); val was = screen.buttonFor(job); val other = screen.jobFor(button)
+        val next = if (was == button) null else {
+            if (other != null && !other.mappable) return refuse(button, "${buttonName(button)} types the ${if (other == Job.TYPE_LEFT_HALF) "left" else "right"} half")
+            settings.withSwap(job, button, controller, two) ?: return refuse(button, "This controller has no button to spare for that")
+        }
         endMapping()
         mappingEatUp = raw
         mappingQuietUntil = SystemClock.uptimeMillis() + MAPPING_QUIET_MS
         if (button == KeyEvent.KEYCODE_BUTTON_L2) jumpLt = true          // its axis mustn't jump a section
         if (button == KeyEvent.KEYCODE_BUTTON_R2) jumpRt = true
         feedback.confirm()
-        // The controller that pressed the button gets the mapping (its own, or the old global one if it has no name)
-        val controller = ButtonRoles.descriptor(deviceId) ?: JobHints.controller
-        val before = settings.jobMapFor(controller)
-        val next = Job.ofRole(row.job)?.let { before.with(it, button) } ?: before
-        if (next != before) {
+        if (next != null) {
             putBack = null
-            lastSwap = Swap(row.job, controller, before, "${before.jobFor(button)?.label} took ${before.buttonFor(Job.ofRole(row.job)!!)?.let { ButtonRemap.badge(it) }}")
-            update(settings.withJobMap(next, controller))
+            lastSwap = Swap(row.job, controller, settings.jobMapFor(controller), "${other?.label} took ${was?.let { ButtonRemap.badge(it) }}")
+            saveButtons(next.jobMapFor(controller), controller)
         }
         showRowAgain(row.rowTitle, flash = true)
     }
+
+    /** The one place that saves which button does what: a change, Put back, Put all back and Undo. */
+    private fun saveButtons(map: JobMap, controller: String?) = update(settings.withJobMap(map, controller))
 
     /** A press while a row waits (or just after): null when it's not for Button mapping. */
     private fun mappingKey(raw: KeyEvent): Boolean? {
@@ -408,9 +429,11 @@ class SettingsActivity : Activity() {
         fun v(a: Int) = event.getAxisValue(a)
         val lt = maxOf(v(android.view.MotionEvent.AXIS_LTRIGGER), v(android.view.MotionEvent.AXIS_BRAKE))
         val rt = maxOf(v(android.view.MotionEvent.AXIS_RTRIGGER), v(android.view.MotionEvent.AXIS_GAS))
-        when {
-            lt > 0.45f -> takeMapping(KeyEvent.KEYCODE_BUTTON_L2, -1, event.deviceId)
-            rt > 0.45f -> takeMapping(KeyEvent.KEYCODE_BUTTON_R2, -1, event.deviceId)
+        if (lt < 0.3f) jumpLt = false
+        if (rt < 0.3f) jumpRt = false
+        when {                                          // (once a pull: jumpLt and jumpRt say it was heard)
+            lt > 0.45f && !jumpLt -> takeMapping(KeyEvent.KEYCODE_BUTTON_L2, -1, event.deviceId)
+            rt > 0.45f && !jumpRt -> takeMapping(KeyEvent.KEYCODE_BUTTON_R2, -1, event.deviceId)
             kotlin.math.abs(v(android.view.MotionEvent.AXIS_HAT_X)) > 0.5f || kotlin.math.abs(v(android.view.MotionEvent.AXIS_HAT_Y)) > 0.5f ->
                 { endMapping(); feedback.back() }
         }
@@ -843,7 +866,7 @@ class SettingsActivity : Activity() {
                 "{A} Select",
                 if (up) "{START} Find" else null,
                 if (movedRow() != null) (if (swapOn(movedRow()?.job) != null) "{X} Undo" else "{X} Put back") else if (up) "{Y} Hide keyboard" else "{Y} Show keyboard",
-                if (currentDoor != null) "{B} Back" else "{B} Close"
+                if (currentDoor != null || cameFrom != null) "{B} Back" else "{B} Close"
             )
         )
     }
@@ -861,6 +884,12 @@ class SettingsActivity : Activity() {
 
     /** B: one step back, to the door you came through; on a tab it closes Settings. */
     private fun goBack() {
+        cameFrom?.let { (page, door, row) ->
+            feedback.back(); slideFrom = -1
+            showPage(page, focusIndex = 0, animate = true, door = door)
+            focusableRows.firstOrNull { it.rowTitle == row }?.requestFocus()
+            return
+        }
         val door = currentDoor ?: return close()
         feedback.back()
         slideFrom = -1
@@ -868,6 +897,8 @@ class SettingsActivity : Activity() {
         focusableRows.firstOrNull { it.rowTitle == door }?.requestFocus()
     }
 
+    /** The row that brought you to the page you're on (its tab, door and name): B goes back to it once. Any other way on forgets it. */
+    private var cameFrom: Triple<Int, String?, String>? = null
     private var rebuilding = false
     private var slideFrom = 1
 
@@ -877,7 +908,7 @@ class SettingsActivity : Activity() {
         val behind = door?.let { sectionsOf(index, it) }
         val sections = behind ?: sectionsOf(index)!!
         val opened = door.takeIf { behind != null }
-        if (index != currentPage || opened != currentDoor) { atMystery = false; clue = 0; lastSwap = null; putBack = null }
+        if (index != currentPage || opened != currentDoor) { atMystery = false; clue = 0; lastSwap = null; putBack = null; cameFrom = null }
         currentPage = index
         currentDoor = opened
         tabs.select(index)
@@ -1357,9 +1388,11 @@ class SettingsActivity : Activity() {
     }
 
     private fun goTo(e: SettingsFind.Entry) {
+        cameFrom = null
         slideFrom = if (e.page > currentPage || e.page == currentPage && e.door != null) 1 else -1
         showPage(e.page, focusIndex = e.row, animate = e.page != currentPage || e.door != currentDoor, door = e.door)
         scroll.postDelayed({
+            if (currentPage != e.page || currentDoor != e.door) return@postDelayed          // gone on already
             val row = focusableRows.getOrNull(e.row) ?: return@postDelayed
             // Opened from the keyboard's microphone the window may still think it's being touched: the row takes the
             // highlight either way, so it's lit and one A away
@@ -2061,22 +2094,26 @@ class SettingsActivity : Activity() {
     /** The twelve jobs, one line each: its name and its button. A, then the button you want. */
     private fun jobsPage(): List<Section> {
         val c = controls
-        val map = settings.jobMapFor(JobHints.controller)              // the mapping itself: what two-stick lays over it stays out of it
+        // One set of buttons: [map] is what the player saved, and with two sticks on the rows show where each job is right now
+        val map = settings.jobMapFor(JobHints.controller); val two = JobHints.twoStick
         val missing = ButtonRoles.missing(JobHints.controller)
         // A job whose button isn't there can't be swapped: the job it swaps with would be the one left without a button
         fun job(j: Job): SettingRow {
             val button = map.buttonFor(j) ?: j.defaultButton!!
-            val now = if (JobHints.twoStick) JobHints.map.buttonFor(j) ?: button else button
+            val now = if (two) JobHints.map.buttonFor(j) ?: button else button
             return when {
-                // Two-stick typing gives this job another button while it's on: the row says which, and A goes to its switch
-                now != button -> locked(j.label, j.hint, "On ${buttonName(now)} while Two sticks is on", WayCardsRow.TITLE)
-                button in missing -> locked(j.label, j.hint, "This controller has no ${JobHints.printed(ButtonRemap.BUTTON_OF.getValue(button))}", null)
+                two && (j == Job.CURSOR_LEFT || j == Job.CURSOR_RIGHT) -> "The D-pad moves the cursor while Two sticks is on".let {
+                    BorrowedRow(this, j.label, if (wideScreen) null else it, t(j), listOf(it), null) }
+                now in missing -> locked(j.label, j.hint, "This controller has no ${JobHints.printed(ButtonRemap.BUTTON_OF.getValue(now))}", null)
                 !c.sticks && button in STICK_CLICKS && j.defaultButton in STICK_CLICKS -> locked(j.label, j.hint, "Turn on My handheld has sticks first", "My handheld has sticks")
-                else -> ButtonMapRow(this, j.defaultButton!!, button, if (wideScreen) null else jobLine(j)) { row -> startMapping(row) }
+                else -> ButtonMapRow(this, j.defaultButton!!, now, if (wideScreen) null else jobLine(j), button != j.defaultButton) { row -> startMapping(row) }
             }
         }
         val undo = resetUndo()
         return listOf(
+            Section("", if (!two) emptyList() else listOf(BorrowedRow(this, HALVES_ROW, "Two sticks borrows these two", "${t(Job.TYPE_LEFT_HALF)} ${t(Job.TYPE_RIGHT_HALF)}",
+                listOf(Job.TYPE_LEFT_HALF to "left", Job.TYPE_RIGHT_HALF to "right").map { (j, side) -> "${JobHints.name(j)} types the $side half" }) {
+                jumpToRow(TWO_STICK_BUTTONS_ROW); cameFrom = Triple(buttonsIndex, WHAT_BUTTONS_DO, HALVES_ROW); refreshControlBar() })),
             Section(PICK_SECTION, listOf(Job.TYPE, Job.SPACE, Job.DELETE, Job.ENTER, Job.SHIFT, Job.SYMBOLS, Job.CURSOR_LEFT, Job.CURSOR_RIGHT,
                 Job.TAKE_SUGGESTION, Job.SELECT_TEXT, Job.KEYBOARD_SIZE, Job.CLOSE).map(::job)),
             Section("", listOf(
@@ -2086,7 +2123,7 @@ class SettingsActivity : Activity() {
                     endMapping(); lastSwap = null
                     val controller = JobHints.controller; val now = settings.jobMapFor(controller); val back = resetUndo()
                     putBack = if (back == null) controller to now else null
-                    if (back != null || !now.isDefault) update(settings.withJobMap(back ?: JobMap.DEFAULT, controller))
+                    if (back != null || !now.isDefault) saveButtons(back ?: JobMap.DEFAULT, controller)
                 }))
         )
     }
@@ -2118,12 +2155,20 @@ class SettingsActivity : Activity() {
         return listOfNotNull(
             ChoiceRow(this, TWO_STICK_BUTTONS_ROW,
                 // The Odin's own shortcut (an app can't stop it): said here, where LB and RB are picked, so it's no riddle
-                if (isAyn() && settings.twoStickPreset == TwoStickPreset.BUMPERS) "Holding both for a second opens ${aynName()} mouse" else settings.twoStickPreset.hint,
+                if (isAyn() && settings.twoStickPreset == TwoStickPreset.BUMPERS) "Holding both for a second opens ${aynName()} mouse" else borrowedHint(),
                 pairs.map { p -> JobMap.halfButtons(p).joinToString(" and ") { buttonName(it) } }, pairs.indexOf(settings.twoStickPreset)) {
                 update(settings.copy(twoStickPreset = pairs[it])) },
             // Test builds only: both ways of aiming, to feel on the Odin before one is picked
             if (!packageName.endsWith(".preview")) null else ChoiceRow(this, "Two-stick aim (test)", "Step from key to key, or point straight at one",
                 listOf("Step", "Point"), if (settings.twoStickPoint) 1 else 0) { update(settings.copy(twoStickPoint = it == 1)) })
+    }
+
+    /** What the typing pair does to the other buttons, from the map: "Symbols and Shift move to LB and RB". */
+    private fun borrowedHint(): String {
+        val pad = JobHints.controller; val mine = settings.jobMapFor(pad); val two = settings.twoStickMapFor(pad)
+        val aside = (Job.MAPPABLE - Job.CURSOR_LEFT - Job.CURSOR_RIGHT).filter { mine.buttonFor(it) != two.buttonFor(it) }.sortedBy { JobMap.halfButtons(settings.twoStickPreset).indexOf(mine.buttonFor(it)) }
+        return if (aside.isEmpty()) "Every other button stays where it was"
+            else "${aside.joinToString(" and ") { it.label }} move${if (aside.size == 1) "s" else ""} to ${aside.joinToString(" and ") { buttonName(two.buttonFor(it)!!) }}"
     }
 
     /** "Buttons for AYN Odin 2": the controller in hand, by the name it gives itself, or "your controller". */
@@ -2169,20 +2214,33 @@ class SettingsActivity : Activity() {
     /** Where there's no room for the picture beside the list, the row says it itself: its combination, or its hint. */
     private fun jobLine(j: Job): String {
         val swap = swapOn(j.defaultButton)
-        return if (swap != null) "${swap.took} · {X} Undo" else combosOf(j).firstOrNull() ?: j.hint
+        return if (swap != null) "${swap.took} · {X} Undo" else steppedAside(j) ?: combosOf(j).firstOrNull() ?: j.hint
     }
 
-    private fun refreshJobLines(row: ButtonMapRow?) {
-        val j = row?.let { Job.ofRole(it.job) }.takeIf { wideScreen && !testing }
+    /** Two sticks borrowed this job's button: where it is the rest of the time. */
+    private fun steppedAside(j: Job): String? {
+        val button = settings.jobMapFor(JobHints.controller).buttonFor(j) ?: return null
+        return if (!JobHints.twoStick || JobHints.map.buttonFor(j) == button) null else "${buttonName(button)} in Normal and Split"
+    }
+
+    private fun refreshJobLines(at: SettingRow?) {
+        val shown = wideScreen && !testing
+        if (at is BorrowedRow && shown) {
+            jobLines.visibility = View.VISIBLE; pictureWords.visibility = View.INVISIBLE
+            return jobLines.show(null, at.says, settings.shownButtonStyle)
+        }
+        val row = at as? ButtonMapRow
+        val j = row?.let { Job.ofRole(it.job) }.takeIf { shown }
         jobLines.visibility = if (j != null) View.VISIBLE else View.GONE
         // (INVISIBLE, not GONE: it keeps its room)
         pictureWords.visibility = if (j != null) View.INVISIBLE else View.VISIBLE
         if (j == null) return
         val combos = combosOf(j); val swap = swapOn(row?.job)
         val (quiet, main) = when {
+            mapping === row && refused != null -> refused to listOf("Press another button")
             mapping === row -> "Press the new button" to listOf("D-pad Cancel")
             swap != null -> swap.took to listOf("{X} Undo")
-            else -> j.hint.takeIf { combos.size < 2 } to combos
+            else -> (steppedAside(j) ?: j.hint.takeIf { combos.size < 2 }) to combos
         }
         jobLines.show(quiet, main, settings.shownButtonStyle)
     }
@@ -2194,7 +2252,7 @@ class SettingsActivity : Activity() {
         lastSwap = null; putBack = null
         feedback.back()
         val controller = if (swap != null) swap.controller else JobHints.controller
-        update(settings.withJobMap(swap?.before ?: settings.jobMapFor(controller).with(j, row.job), controller))
+        saveButtons(swap?.before ?: settings.jobMapFor(controller).with(j, row.job), controller)
         showRowAgain(row.rowTitle, flash = true)
     }
 
@@ -2735,7 +2793,8 @@ class SettingsActivity : Activity() {
 
     private fun helpPage() = listOf(
         Section("", listOfNotNull(
-            ActionRow(this, "Replay the tour", "A one-minute walk through buttons and combos") {
+            ActionRow(this, "Replay the tour", "A one-minute walk through, and the first tips again") {
+                FirstTips.ALL.forEach { java.io.File(filesDir, it).delete() }          // the keyboard's own first tips too
                 startActivity(Intent(this, TutorialActivity::class.java))
             },
             ActionRow(this, "What's new in ${WhatsNew.VERSION}", "The highlights of this update, acted out") {
@@ -2852,6 +2911,7 @@ class SettingsActivity : Activity() {
         const val STICKS_ROW = "My handheld has sticks"
         const val KEYBOARD_HELP = "Keyboard doesn't show up?"
         const val WHAT_BUTTONS_DO = "What each button does"
+        const val HALVES_ROW = "Type each half"
         const val PICK_SECTION = "Pick one to change it"
         const val TEST_WHERE_ROW = "Where the test shows"
         const val TWO_STICK_BUTTONS_ROW = "Buttons that type"

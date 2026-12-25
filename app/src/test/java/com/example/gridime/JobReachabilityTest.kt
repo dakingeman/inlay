@@ -113,6 +113,6 @@ class JobReachabilityTest {
         val own = JobMap.DEFAULT.with(Job.ENTER, Y).with(Job.SELECT_TEXT, X)
         val two = own.forMode(Modes(split = true, twoStick = true, preset = TwoStickPreset.TRIGGERS))
         assertEquals("Select text stays where it was put", X, two.buttonFor(Job.SELECT_TEXT))
-        assertTrue("Enter lost Y to Symbols, so it took a free button", two.buttonFor(Job.ENTER) != Y && two.buttonFor(Job.ENTER) != null)
+        assertEquals("and so does Enter", Y, two.buttonFor(Job.ENTER))
     }
 }

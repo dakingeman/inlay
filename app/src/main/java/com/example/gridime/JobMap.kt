@@ -64,6 +64,10 @@ class JobMap private constructor(private val at: Map<Job, Int>) {
         return JobMap(at + (job to button) + (before to mine))
     }
 
+    /** As [screen] (this map as a mode lays it out) shows it, [job] and the job on [button] trade places; the change is made in this map. */
+    fun withIn(job: Job, button: Int, screen: JobMap): JobMap =
+        screen.jobFor(button)?.takeIf { it.mappable }?.let { with(job, at.getValue(it)) } ?: this
+
     /**
      * This map on a controller without the buttons in [missing]: each of those gets back the job it has out of the box,
      * so whatever job had been put there moves to a button that exists. Only the missing buttons' own jobs are without one.
@@ -71,9 +75,9 @@ class JobMap private constructor(private val at: Map<Job, Int>) {
     fun without(missing: Set<Int>): JobMap = missing.fold(this) { m, button -> Job.ofRole(button)?.let { m.with(it, button) } ?: m }
 
     /**
-     * The effective map for [modes]. Two-stick lays out its preset on top of this map; the other modes change no jobs.
-     * On a controller without the buttons in [missing], a job the preset would put on one of them takes a free button instead,
-     * in the list's order (so Shift before Keyboard size); what is left over goes without, on a button that isn't there.
+     * The effective map for [modes]. Two-stick borrows its two typing buttons and the D-pad on top of this map; the other modes
+     * change no jobs. Nothing is saved, so leaving it gives them back. On a controller without the buttons in [missing], a job
+     * that loses its button takes a free one in the list's order (so Shift before Keyboard size); what is left over goes without.
      */
     fun forMode(modes: Modes, missing: Set<Int> = emptySet()): JobMap {
         if (!modes.twoStick) return JobMap(at.filterKeys { it.mappable || it == Job.MOVE_HIGHLIGHT })
@@ -84,7 +88,11 @@ class JobMap private constructor(private val at: Map<Job, Int>) {
         val kept = mine.filterKeys { it !in preset }.filterValues { it !in taken && it !in missing }
         val displaced = Job.MAPPABLE.filter { it !in preset && it !in kept }
         val free = BUTTONS.filter { it !in taken && it !in kept.values }.sortedBy { it in missing }
-        val placed = displaced.zip(free).toMap()
+        // What a borrowed button did goes where that side's text cursor was: left to left, right to right
+        val own = listOf(Job.TYPE_LEFT_HALF to Job.CURSOR_LEFT, Job.TYPE_RIGHT_HALF to Job.CURSOR_RIGHT).mapNotNull { (half, cursor) ->
+            val job = displaced.firstOrNull { at[it] == preset[half] }; val to = at[cursor]?.takeIf { it in free && it !in missing }
+            if (job != null && to != null) job to to else null }.toMap()
+        val placed = own + (displaced - own.keys).zip(free - own.values.toSet())
         return JobMap(mine + preset + placed + (Job.MOVE_HIGHLIGHT to DPAD))
     }
 
@@ -113,22 +121,12 @@ class JobMap private constructor(private val at: Map<Job, Int>) {
         /** Every job on its own button. */
         val DEFAULT = JobMap(defaults())
 
-        private const val L1 = KeyEvent.KEYCODE_BUTTON_L1; private const val R1 = KeyEvent.KEYCODE_BUTTON_R1
-        private const val L2 = KeyEvent.KEYCODE_BUTTON_L2; private const val R2 = KeyEvent.KEYCODE_BUTTON_R2
-        private const val L3 = KeyEvent.KEYCODE_BUTTON_THUMBL; private const val R3 = KeyEvent.KEYCODE_BUTTON_THUMBR
-        private const val A = KeyEvent.KEYCODE_BUTTON_A; private const val X = KeyEvent.KEYCODE_BUTTON_X
-        private const val Y = KeyEvent.KEYCODE_BUTTON_Y
-
-        // Face letters are the keyboard's own (post "Your buttons"): Y is the Space button, X the Delete button, A the Type button.
-        private val TRIGGERS_PRESET: Map<Job, Int> = mapOf(
-            Job.TYPE_LEFT_HALF to L2, Job.TYPE_RIGHT_HALF to R2, Job.DELETE to L1, Job.SPACE to R1,
-            Job.SHIFT to L3, Job.TAKE_SUGGESTION to R3, Job.SYMBOLS to Y,
+        // One set of buttons (Emre, 5A): two sticks only borrows two to type with, and the D-pad takes the cursor. Every other
+        // button does what it does in Normal, wherever the player put it (U25, he got lost when the buttons moved about).
+        private fun borrow(left: Int, right: Int): Map<Job, Int> = mapOf(Job.TYPE_LEFT_HALF to left, Job.TYPE_RIGHT_HALF to right,
             Job.CURSOR_LEFT to KeyEvent.KEYCODE_DPAD_LEFT, Job.CURSOR_RIGHT to KeyEvent.KEYCODE_DPAD_RIGHT)
-        // Only what two sticks can't do without: LB and RB type, so the D-pad takes the cursor they moved. Every other
-        // button does what it does in Normal, wherever the player put it (U25, Emre got lost when the buttons moved about).
-        private val BUMPERS_PRESET: Map<Job, Int> = mapOf(
-            Job.TYPE_LEFT_HALF to L1, Job.TYPE_RIGHT_HALF to R1,
-            Job.CURSOR_LEFT to KeyEvent.KEYCODE_DPAD_LEFT, Job.CURSOR_RIGHT to KeyEvent.KEYCODE_DPAD_RIGHT)
+        private val TRIGGERS_PRESET = borrow(KeyEvent.KEYCODE_BUTTON_L2, KeyEvent.KEYCODE_BUTTON_R2)
+        private val BUMPERS_PRESET = borrow(KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1)
 
         private fun presetOf(preset: TwoStickPreset) = if (preset == TwoStickPreset.BUMPERS) BUMPERS_PRESET else TRIGGERS_PRESET
 

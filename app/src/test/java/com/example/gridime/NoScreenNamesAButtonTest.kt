@@ -30,8 +30,6 @@ class NoScreenNamesAButtonTest {
             "{Y} Hide keyboard" to "Settings' bottom bar",
             "\"{B} Close\"" to "Settings' bottom bar",
             "{X} Undo" to "the Buttons list: Settings' own X takes back the change just made, whatever the keyboard's X does",
-            "Press {A} to turn it on" to "Settings' own A, on the set-up row",
-            "Press {A} to pick Inlay" to "Settings' own A, on the set-up row",
         ),
         "TutorialActivity.kt" to listOf(
             "\"{A} \$next\"" to "the tour's own Next",
