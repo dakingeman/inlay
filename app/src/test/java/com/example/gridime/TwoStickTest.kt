@@ -59,6 +59,7 @@ class TwoStickTest {
         ButtonRoles.descriptorOf = { mapOf(full to "full", small to "small", oneStick to "one")[it] }
         ButtonRoles.missingFor = { if (it == "small") setOf(L3, R3) else emptySet() }
         ButtonRoles.hasRightStickFor = { it != "one" }
+        java.io.File(context.filesDir, "two_sticks_learnt").createNewFile()          // someone who knows it (theFirstTimeRow starts without)
     }
     @After fun reset() {
         ButtonRoles.descriptorOf = null; ButtonRoles.missingFor = null; ButtonRoles.hasRightStickFor = null
@@ -408,6 +409,33 @@ class TwoStickTest {
         while (key(false) != "a") flick(false, -1, 0)
         down(L1); idle(900); assertTrue("held: accents", grid.isAccentsOpen()); up(L1); idle(60); tap(KeyEvent.KEYCODE_BUTTON_B); sent.clear()
         tap(X); assertEquals(DEL, sent.last()); sent.clear(); tap(Y); assertEquals(listOf(" "), sent)
+    }
+
+    /** U25: the first times, a row says what aims and what types. It goes for good once each half has typed three letters. */
+    @Test fun theFirstTimeRow() {
+        for (n in listOf("two_sticks_learnt", "two_sticks_reminded")) java.io.File(context.filesDir, n).delete()
+        fun row() = grid.apply { layOut(); idle(300); layOut() }.teachingForCheck()
+        open(bumpers.copy(twoStick = false)); assertEquals("Split has nothing to learn", 0f, row(), 0f); service.onDestroy()
+        open(bumpers); assertEquals(1f, row(), 0f)
+        down(R2); idle(400); assertEquals("Shift held: its tips instead, and the way back is written", true, grid.tipWordsForCheck().second != null); up(R2); idle(300)
+        down(R2); up(R2); down(R2); up(R2); idle(300)
+        // up to the top row: the tools come back before anything there can be pressed
+        while (spot(false).first != 0) flick(false, 0, -1); assertEquals("the tools show again", 0f, row(), 0f); flick(false, 0, 1); assertEquals(1f, row(), 0f)
+        repeat(5) { tap(L1) }; tap(R1); tap(R1); assertEquals("only one half has practised", 1f, row(), 0f)
+        tap(R1); assertEquals("learnt", 0f, row(), 0f); service.onDestroy()
+        open(bumpers); assertEquals("and it stays away", 0f, row(), 0f)
+        repeat(3) { tap(KeyEvent.KEYCODE_DPAD_LEFT) }; tap(L1); repeat(3) { tap(KeyEvent.KEYCODE_DPAD_LEFT) }; assertEquals("moving the cursor a little", 0f, row(), 0f)
+        tap(KeyEvent.KEYCODE_DPAD_LEFT); assertEquals("lost: it comes back", 1f, row(), 0f)
+        repeat(3) { tap(L1); tap(R1) }; assertEquals(0f, row(), 0f); repeat(8) { tap(KeyEvent.KEYCODE_DPAD_LEFT) }; assertEquals("once", 0f, row(), 0f)
+        service.onDestroy()
+        open(bumpers); repeat(8) { tap(KeyEvent.KEYCODE_DPAD_LEFT) }; assertEquals("once, not once each time", 0f, row(), 0f)
+    }
+
+    /** U25: a quick capital never flashes the tips; the keys turn into capitals at once. */
+    @Test fun theTipsWaitAMoment() {
+        open(base.copy(split = false, twoStick = false)); fun tips() = get(grid, "comboFade") as Float
+        down(R2); idle(150); assertEquals(0f, tips(), 0f); tap(A); assertEquals("a capital at once", listOf(sent[0].uppercase()), sent); up(R2); idle(500); assertEquals(0f, tips(), 0f)
+        down(R2); idle(600); assertEquals(1f, tips(), 0f); up(R2); idle(400); assertEquals(0f, tips(), 0f)
     }
 
     /** Only what can be used here: one stick has two ways, TV mode one. Without Shift the button still changes the size. */

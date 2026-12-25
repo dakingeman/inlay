@@ -304,6 +304,7 @@ class KeyGridView(context: Context) : View(context) {
         focusReady = false
         eachFocus { settle() }           // the highlight was on a key Lean keys just took off: it moves to the nearest one
         if (spreads) oldLook?.let { spreadFrom(it, oldGrounds) }
+        if (comboFade > 0f || teachFade > 0f) wayNext = nextWay?.invoke()          // the way changed with the tips still up
         invalidate()
     }
 
@@ -458,6 +459,42 @@ class KeyGridView(context: Context) : View(context) {
 
     val hasHalves get() = halves
 
+    /**
+     * The first times with two sticks (1.4): the row above the keys says over each half which stick aims and which button
+     * types, until each half has typed [LEARN_LETTERS] letters. Only the real keyboard turns it on. It gives way to accents and
+     * the Shift tips, and to the tools as soon as a highlight steps up to them, so nothing you can't see is ever pressed.
+     */
+    var teachHalves = false
+        set(v) { field = v; learnt.fill(0); invalidate() }
+    /** Each half has typed its letters. */
+    var onHalvesLearnt: (() -> Unit)? = null
+    private val learnt = IntArray(2)
+    private val teaching get() = teachHalves && halves && leftFocus.row != 0 && rightFocus.row != 0
+    private var teachFade = 0f
+    private var teachAim = 0f
+    private var teachAnim: ValueAnimator? = null
+    /** Brings the row in or takes it away when [teaching] has changed (asked for by every frame, so nothing else has to). */
+    private fun followTeaching() {
+        val to = if (teaching) 1f else 0f
+        if (to == teachAim) return
+        teachAim = to; teachAnim?.cancel()
+        if (to == 1f) wayNext = nextWay?.invoke()
+        if (!ValueAnimator.areAnimatorsEnabled() || opening < 1f || !isShown) { teachFade = to; return }
+        teachAnim = ValueAnimator.ofFloat(teachFade, to).apply {
+            duration = Design.MOTION_FADE; interpolator = Design.ease(arriving = to == 1f)
+            addUpdateListener { teachFade = it.animatedValue as Float; invalidate() }
+            start()
+        }
+    }
+    /** The button that types the half at [x], itself: not a job's badge, which would follow the mapping. */
+    private fun halfButton(right: Boolean) = ButtonRemap.BUTTON_OF.getValue(JobMap.halfButtons(settings.twoStickPreset)[if (right) 1 else 0])
+    internal fun teachingForCheck() = teachFade
+
+    /** The way of typing the quick switch goes to from here, or null when there's none (the keyboard service knows). */
+    var nextWay: (() -> WayToType?)? = null
+    private var wayNext: WayToType? = null
+    private fun wayWords(to: WayToType) = if (to == WayToType.NORMAL) "Back to Normal" else to.label
+
     /** Works out [twoStickOn] again. True when the keyboard's height changed with it (Lean keys leaves off other keys then). */
     private fun refreshTwoStick(): Boolean {
         val now = settings.twoStick && splitOn && settings.twoStickLacks(JobHints.controller) == null
@@ -556,6 +593,10 @@ class KeyGridView(context: Context) : View(context) {
         if (halves && f !== at) {
             if (accentsBusy) { commitAccents(); resetAccents() }        // the other hand's letter is done
             at = f
+        }
+        if (teachHalves && halves && allRows().getOrNull(f.row)?.getOrNull(f.col)?.type == KeyType.CHAR) {
+            learnt[if (right) 1 else 0]++
+            if (learnt.all { it >= LEARN_LETTERS }) { teachHalves = false; onHalvesLearnt?.invoke() }
         }
         pressA(if (right) HeldBy.RIGHT else HeldBy.LEFT)
     }
@@ -663,7 +704,7 @@ class KeyGridView(context: Context) : View(context) {
     }
 
     /** The word R3 takes, or null when none is showing. */
-    fun bestWord(): String? = if (showWords) words.firstOrNull() else null
+    fun bestWord(): String? = if (showWords && !teaching) words.firstOrNull() else null
 
     /** For the tour and What's new: move the highlight onto the first suggested word. */
     fun focusBestWord() {
@@ -1344,6 +1385,8 @@ class KeyGridView(context: Context) : View(context) {
     private val pressScale get() = at.press
     private var comboFade = 0f             // 0 = tool strip, 1 = RT combo chips
     private var comboAnim: ValueAnimator? = null
+    private val tips = android.os.Handler(android.os.Looper.getMainLooper())
+    private val showTips = Runnable { wayNext = nextWay?.invoke(); fadeCombo(true) }
 
     private fun lerp(a: Float, b: Float, t: Float) = a + (b - a) * t
 
@@ -1911,18 +1954,21 @@ class KeyGridView(context: Context) : View(context) {
     fun resetShift() {
         shiftState = ShiftState.OFF
         heldShift = false
+        tips.removeCallbacks(showTips)
         comboAnim?.cancel()
         comboFade = 0f
         invalidate()
     }
 
-    /** R2 held: capitals on the keys, and the RT combos fade in over the tool strip. */
+    /** R2 held: capitals on the keys at once; the RT combos fade in over the tool strip a moment later ([Design.TIPS_WAIT_MS]). */
     fun setHeldShift(on: Boolean) {
         if (heldShift == on) return
         if (on) finishLight()
         onDemoInput?.invoke("RT", on)
         heldShift = on
-        if (settings.comboHints) fadeCombo(on) else comboFade = 0f
+        tips.removeCallbacks(showTips)
+        if (!settings.comboHints) comboFade = 0f
+        else if (on) tips.postDelayed(showTips, Design.TIPS_WAIT_MS) else if (comboFade > 0f) fadeCombo(false)
         // On the top bar when the chips come over it: down onto the row below, so the highlight is always on something you can see
         if (on) eachFocus { if (stripCovered && selRow == 0 && allRows().size > 1 && (accents?.open != true)) {
             val rows = allRows(); val target = preferredCentre ?: centreOf(rows[0], selCol)
@@ -2463,7 +2509,8 @@ class KeyGridView(context: Context) : View(context) {
         }
         val a = accents
         // The tool strip steps aside for the RT chips and for the accents, and fades in after a change
-        val stripAlpha = (1f - max(comboFade, stripOut(a))).coerceIn(0f, 1f) * stripFade
+        followTeaching()
+        val stripAlpha = (1f - max(max(comboFade, teachFade), stripOut(a))).coerceIn(0f, 1f) * stripFade
 
         // 0. The number row's bar
         drawNumberBar(canvas, rows)
@@ -2554,6 +2601,14 @@ class KeyGridView(context: Context) : View(context) {
         // 3b. NEW: the accents, over a dimmed keyboard
         drawAccentLayer(canvas, rows)
 
+        // 3c. The first times with two sticks: what aims and what types, over each half
+        val teach = teachFade * (1f - max(comboFade, stripOut(a)))
+        if (teach > 0f && splitOn) {
+            val saved = canvas.saveLayerAlpha(stripRect(), (teach * 255).roundToInt())
+            stripParts().forEachIndexed { i, area -> drawChips(canvas, area, colBackdrop, teachChips(i == 1)) }
+            canvas.restoreToCount(saved)
+        }
+
         // 4. RT combo chips, faded in over the tool strip (never over the accents: those come first)
         if (comboFade > 0f && accents == null) {
             val saved = canvas.saveLayerAlpha(stripRect(), (comboFade * 255).roundToInt())
@@ -2587,6 +2642,7 @@ class KeyGridView(context: Context) : View(context) {
         // so a split window's edge never cuts it)
         drawGuide(canvas, rows, badges = false)
         if (splitClip >= 0) { canvas.restoreToCount(splitClip); splitClip = -1 }
+        drawWayNote(canvas, max(comboFade, teachFade) * (1f - stripOut(a)) * apart)
         drawGuide(canvas, rows, badges = true)
         drawWave(canvas)
     }
@@ -2969,7 +3025,11 @@ class KeyGridView(context: Context) : View(context) {
 
         // Icons (shift, delete, enter) step left, out of the corner badge's way, on keys too narrow for both
         // to sit centred (the ZR badge sat on the shift arrow on vertical handhelds, audit 28 Oct 2026)
-        val hint = if (settings.showHints && guide == null) key.hint?.takeIf { settings.hasSticks || !it.isStick } else null
+        // Two sticks: each highlight carries the button that types it, so "how do I press this?" is answered on the key itself
+        // (not in the top bar, whose words fill their places)
+        val types = focused && halves && key.type != KeyType.TOOL && settings.showHints && guide == null
+        val hint = if (types) halfButton(rect.centerX() > width / 2f) else if (settings.showHints && guide == null) key.hint?.takeIf { settings.hasSticks || !it.isStick } else null
+        val badgeW = hint?.let { badges.width(it, real = types) } ?: 0f
         var iconS = s
         var iconYields = false
         var iconHalfW = s * 1.35f
@@ -2977,9 +3037,9 @@ class KeyGridView(context: Context) : View(context) {
         var iconCx = cx
         var iconCy = cy
         // Badges follow a Round key's corner when there's room; on narrow keys they keep the tight inset
-        val inset = if (hint != null && rect.width() - badges.width(hint) - 2 * iconHalfW - u(10f) < 2 * badgeInset) u(3f) else badgeInset
+        val inset = if (hint != null && rect.width() - badgeW - 2 * iconHalfW - u(10f) < 2 * badgeInset) u(3f) else badgeInset
         if (hint != null) {
-            val badgeLeft = rect.right - inset - badges.width(hint)
+            val badgeLeft = rect.right - inset - badgeW
             val badgeBottom = rect.top + inset + 2 * badges.radius
             if (cy - iconHalfH < badgeBottom + u(2f)) {
                 // First step left; if the key is too narrow for that, also step down below the badge
@@ -3006,7 +3066,7 @@ class KeyGridView(context: Context) : View(context) {
         // Words on the key keep clear of the badge the same way (drawLabel reads these two)
         badgeYields = false
         labelKey = rect
-        labelBadge = hint?.let { RectF(rect.right - inset - badges.width(it), rect.top + inset, rect.right - inset, rect.top + inset + 2 * badges.radius) }
+        labelBadge = hint?.let { RectF(rect.right - inset - badgeW, rect.top + inset, rect.right - inset, rect.top + inset + 2 * badges.radius) }
         if (key.type == KeyType.SHIFT || key.type == KeyType.DELETE || key.type == KeyType.ENTER)
             logRect(canvas, "icon", RectF(iconCx - iconHalfW, iconCy - iconHalfH, iconCx + iconHalfW, iconCy + iconHalfH))
 
@@ -3063,7 +3123,7 @@ class KeyGridView(context: Context) : View(context) {
         if (hint != null && !badgeYields && !iconYields) {
             hint.let {
                 val right = rect.right - inset
-                val left = badges.drawInCorner(canvas, it, right, rect.top + inset)
+                val left = badges.drawInCorner(canvas, it, right, rect.top + inset, real = types)
                 logRect(canvas, "badge", RectF(left, rect.top + inset, right, rect.top + inset + 2 * badges.radius))
             }
         }
@@ -3073,30 +3133,55 @@ class KeyGridView(context: Context) : View(context) {
     // ---- Hint chips ---------------------------------------------------------
 
     /** Shown over the tool strip while RT is held. */
-    /** Set by the keyboard as the text changes: a letter with accents sits just before the cursor (so RT + Y can work). */
-    var accentReady = true
-        set(v) { if (field != v) { field = v; if (comboFade > 0f) invalidate() } }
-
     /**
      * The tips while Shift is held: each is a combination from the Combo table (Jobs.kt), the job pressed and a short word.
      * The badge is the job's own and the painter shows the button that does it now (JobMap.buttonsFor gives the same pair),
      * so a mapped keyboard tips the mapped buttons.
      */
-    private fun comboChips(): List<List<HintPart>> {
-        val accent = if (accentReady) chip(Combo.NEXT_ACCENT, "Accent") else null
-        val undo = if (settings.undoCombo) chip(Combo.UNDO, "Undo") else null
-        // Languages with accented letters need the accent tip more than undo, so it comes first.
-        // Chips that don't fit are dropped from the end.
-        val accentsMatter = settings.language != Language.ENGLISH
-        val switchLanguage = if (settings.languages.size > 1) chip(Combo.NEXT_LANGUAGE, "Language") else null
-        return listOfNotNull(
-            cursorChip("Jump word"),
-            chip(Combo.CAPITAL, "Capital"),
-            if (accentsMatter) accent else undo,
-            switchLanguage,
-            if (accentsMatter) undo else accent
-        )
+    private fun comboChips(): List<List<HintPart>> = listOfNotNull(
+        // One rule, "hold Shift and a button does its bigger version". Not here: the capital (the keys already show it) and the
+        // accent (holding A does it); both still work, and Buttons lists them. Chips that don't fit are dropped from the end.
+        cursorChip("Jump word"),
+        if (settings.undoCombo) chip(Combo.UNDO, "Undo") else null,
+        if (settings.languages.size > 1) chip(Combo.NEXT_LANGUAGE, "Language") else null,
+        wayNext?.takeIf { wayNote() == null }?.let { chip(Combo.SWITCH_WAY, if (splitOn) wayWords(it) else it.label) }
+    )
+
+    /** The first times with two sticks, over one half: its stick aims, its button types (and the way on, where the note has no room). */
+    private fun teachChips(right: Boolean): List<List<HintPart>> = listOfNotNull(
+        listOf(HintPart.Badge(if (right) ControllerButton.R3 else ControllerButton.L3, real = true), HintPart.Text("aims"),
+            HintPart.Badge(halfButton(right), real = true), HintPart.Text("types")),
+        wayNext?.takeIf { right && wayNote() == null }?.let { wayButtons + HintPart.Text(wayWords(it)) }
+    )
+    private val wayButtons get() = listOf(badge(Combo.SWITCH_WAY.held), HintPart.Text("+"), badge(Combo.SWITCH_WAY.then))
+
+    /** Split: where the way on is written, in the empty space between the halves. Null when there's none, or it's too narrow. */
+    private fun wayNote(): RectF? {
+        val next = wayNext ?: return null; val gap = splitGap() ?: return null
+        hintPaint.textSize = u(Design.TYPE_CHIP); applyFont(hintPaint, 500)
+        val w = max(badges.measureLine(wayButtons, hintPaint), hintPaint.measureText(wayWords(next))) + 2 * u(WAY_NOTE_PAD_DP)
+        return if (w > gap.width() - 2 * edge) null else RectF(gap.centerX() - w / 2, gap.bottom - u(WAY_NOTE_HEIGHT_DP), gap.centerX() + w / 2, gap.bottom)
     }
+    /** The way back (1.4), always written down where it covers no key: the two real buttons, and where they take you. Never pressed, only read. */
+    private fun drawWayNote(canvas: Canvas, alpha: Float) {
+        if (alpha <= 0f) return
+        val box = wayNote() ?: return
+        val saved = canvas.saveLayerAlpha(box, (alpha * 255).roundToInt())
+        val r = u(WAY_NOTE_PAD_DP); val line = u(Design.STROKE_HAIRLINE)
+        fillPaint.color = Design.SURFACE_CARD; canvas.drawRoundRect(box, r, r, fillPaint)
+        ringPaint.color = Design.EDGE_CARD; ringPaint.strokeWidth = line
+        canvas.drawRoundRect(RectF(box).apply { inset(line / 2, line / 2) }, r, r, ringPaint)
+        hintPaint.color = Design.TEXT_PRIMARY
+        badges.drawLine(canvas, wayButtons, box.centerX() - badges.measureLine(wayButtons, hintPaint) / 2, box.top + box.height() * 0.32f, hintPaint)
+        val words = wayWords(wayNext!!)
+        hintPaint.color = Design.TEXT_SECONDARY
+        canvas.drawText(words, box.centerX() - hintPaint.measureText(words) / 2, box.top + box.height() * 0.7f - (hintPaint.ascent() + hintPaint.descent()) / 2, hintPaint)
+        canvas.restoreToCount(saved)
+        logRect(canvas, "waynote", box)
+    }
+    internal fun teachWidthsForCheck() = listOf(false, true).map { r -> hintPaint.textSize = u(Design.TYPE_CHIP); applyFont(hintPaint, 500); badges.chipWidth(teachChips(r)[0], hintPaint) }
+    /** Checks: the words of the tips, as they'd be drawn now, and whether the note between the halves stands. */
+    internal fun tipWordsForCheck() = comboChips().map { c -> c.filterIsInstance<HintPart.Text>().joinToString(" ") { it.text } } to wayNote()
 
     /** A tip for the job pressed in [combo], in a short word. */
     private fun chip(combo: Combo, word: String) = listOf(badge(combo.then), HintPart.Text(word))
@@ -3376,8 +3461,15 @@ class KeyGridView(context: Context) : View(context) {
             textPaint.strokeWidth = settings.letterWeight * 0.1f * dp * scale
         }
         val y = cy - (textPaint.descent() + textPaint.ascent()) / 2f
-        canvas.drawText(text, cx, y, textPaint)
-        logText(canvas, text, cx, y)
+        // A badge in the corner (two sticks: the button that types): the letter steps left of it; where it can't, the badge goes
+        var x = cx
+        val badge = labelBadge?.takeIf { labelKey?.contains(cx, cy) == true }
+        if (badge != null) {
+            val half = textPaint.measureText(text) / 2f; val aside = min(cx, badge.left - u(3f) - half)
+            if (aside - half >= labelKey!!.left + u(3f)) x = aside else badgeYields = true
+        }
+        canvas.drawText(text, x, y, textPaint)
+        logText(canvas, text, x, y)
         textPaint.style = Paint.Style.FILL
         textPaint.strokeWidth = 0f
     }
@@ -3593,6 +3685,7 @@ class KeyGridView(context: Context) : View(context) {
                     e.y >= rect.top - gap / 2 && e.y <= rect.bottom + gap / 2
                 if (hit) {
                     if (rows[r][c].type == KeyType.GAP) return true
+                    if (r == 0 && teaching) { goTo(r, c); animateFocus(snap = true); return true }      // first the tools come back, then a touch uses them
                     goTo(r, c)
                     animateFocus(snap = true)
                     if (holdsTool(rows[r][c])) { startToolHold(rows[r][c]); return true }
@@ -3641,6 +3734,8 @@ private const val TOUCH_REPEAT_FAST_MS = 40L
 private const val TOUCH_REPEAT_FAST_AFTER = 12
 
 /** Split: the longest language name the space bar shows in full; longer ones show their code (SV · FI, PT, UK). */
+private const val LEARN_LETTERS = 3            // two sticks: what each half types before the first-time row goes
+private const val WAY_NOTE_PAD_DP = 14f; private const val WAY_NOTE_HEIGHT_DP = 58f
 private const val SPLIT_NAME_MAX = 8
 
 // The light: how many strengths a label has on its way up (each kept once made), and the points the wave's soft edge is drawn through

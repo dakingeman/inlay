@@ -49,6 +49,10 @@ enum class WayToType(val label: String) {
         }
 
         fun usable(context: Context, s: KeyboardSettings, controller: String?) = values().filter { it.blocked(context, s, controller) == null }
+
+        /** The way the quick switch goes to from here: the next one that can be used, round again (this one, when it's the only one). */
+        fun next(context: Context, s: KeyboardSettings, controller: String?): WayToType =
+            usable(context, s, controller).let { it[(it.indexOf(now(context, s, controller)) + 1) % it.size] }
     }
 }
 

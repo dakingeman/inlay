@@ -247,20 +247,18 @@ class GuideFollowsMappingTest {
         val kb = field(SettingsActivity::class.java, "preview").get(settings) as KeyGridView
         fun shown(job: Job) = ButtonRemap.BUTTON_OF[mapA.buttonFor(job)!!]!!
         val chips = kb.shownChipsForCheck()
-        // English, German second, undo on: Jump word, Capital, Undo, Language, Accent (then the select-mode tips)
+        // English, German second, undo on: Jump word, Undo, Language (then the select-mode tips)
         assertEquals(listOf(shown(Job.CURSOR_LEFT), shown(Job.CURSOR_RIGHT)), chips[0])
-        assertEquals("Capital: Shift then Type", listOf(ButtonRemap.BUTTON_OF[mapA.buttonsFor(Combo.CAPITAL).second!!]!!), chips[1])
-        assertEquals("Undo", listOf(ButtonRemap.BUTTON_OF[mapA.buttonsFor(Combo.UNDO).second!!]!!), chips[2])
-        assertEquals(listOf(ControllerButton.L1), chips[2])
-        assertEquals("Language", listOf(ButtonRemap.BUTTON_OF[mapA.buttonsFor(Combo.NEXT_LANGUAGE).second!!]!!), chips[3])
-        assertEquals("Accent", listOf(ButtonRemap.BUTTON_OF[mapA.buttonsFor(Combo.NEXT_ACCENT).second!!]!!), chips[4])
+        assertEquals("Undo", listOf(ButtonRemap.BUTTON_OF[mapA.buttonsFor(Combo.UNDO).second!!]!!), chips[1])
+        assertEquals(listOf(ControllerButton.L1), chips[1])
+        assertEquals("Language", listOf(ButtonRemap.BUTTON_OF[mapA.buttonsFor(Combo.NEXT_LANGUAGE).second!!]!!), chips[2])
         assertEquals("select mode's Done is Close", listOf(shown(Job.CLOSE)), chips[chips.size - 2])
         assertEquals("select mode's Word is Shift", listOf(ControllerButton.Y), chips.last())
         // another controller in hand: the same keyboard shows its default tips straight away
         pick(padB)
-        assertEquals(listOf(ControllerButton.X), kb.shownChipsForCheck()[2])
+        assertEquals(listOf(ControllerButton.X), kb.shownChipsForCheck()[1])
         // a keyboard that doesn't follow (a mock-up) shows the jobs' own badges
         val plain = KeyGridView(context).apply { applySettings(KeyboardSettings.load(context)) }
-        assertEquals(listOf(ControllerButton.X), plain.shownChipsForCheck()[2])
+        assertEquals(listOf(ControllerButton.X), plain.shownChipsForCheck()[1])
     }
 }

@@ -9,8 +9,8 @@ import android.graphics.Typeface
 
 /** A piece of a hint line: a controller badge or a few words. */
 sealed class HintPart {
-    /** [presses] > 1 draws a small "×2" inside the badge: press it that many times quickly. */
-    data class Badge(val button: ControllerButton, val presses: Int = 1, val held: Boolean = false) : HintPart()
+    /** [presses] > 1 draws a small "×2" inside the badge: press it that many times quickly. [real]: this very button, whatever job it has now. */
+    data class Badge(val button: ControllerButton, val presses: Int = 1, val held: Boolean = false, val real: Boolean = false) : HintPart()
     data class Text(val text: String) : HintPart()
     /** A remote's key held down ("hold OK"): the same HOLD capsule, with the key's name. */
     data class HeldWord(val word: String) : HintPart()
@@ -80,7 +80,7 @@ class BadgePainter(private val dp: Float) {
      */
     var shownAs: (ControllerButton) -> ControllerButton = { it }
 
-    fun width(button: ControllerButton, presses: Int = 1): Float = baseWidth(shownAs(button)) + tailWidth(presses)
+    fun width(button: ControllerButton, presses: Int = 1, real: Boolean = false): Float = baseWidth(if (real) button else shownAs(button)) + tailWidth(presses)
 
     // ---- Held: the button sits in a HOLD capsule with a double outline ---------------------
     private fun holdPaint() = label.apply { textSize = 6.5f * dp * scale; letterSpacing = 0.14f }
@@ -143,8 +143,8 @@ class BadgePainter(private val dp: Float) {
         set(v) { if (field !== v) { field = v; for (p in arrayOf(fill, ring, label, glyph, chipFill, chipEdge)) p.colorFilter = v } }
 
     /** Draws with the left edge at [left], vertically centred on [centerY]. Returns the right edge. */
-    fun draw(canvas: Canvas, button: ControllerButton, left: Float, centerY: Float, presses: Int = 1, edged: Boolean = true): Float =
-        drawShown(canvas, shownAs(button), left, centerY, presses, edged)
+    fun draw(canvas: Canvas, button: ControllerButton, left: Float, centerY: Float, presses: Int = 1, edged: Boolean = true, real: Boolean = false): Float =
+        drawShown(canvas, if (real) button else shownAs(button), left, centerY, presses, edged)
 
     private fun drawShown(canvas: Canvas, button: ControllerButton, left: Float, centerY: Float, presses: Int, edged: Boolean): Float {
         val w = baseWidth(button) + tailWidth(presses)
@@ -198,9 +198,9 @@ class BadgePainter(private val dp: Float) {
     }
 
     /** Draws a badge with its top-right corner at ([right], [top]). Returns its left edge. */
-    fun drawInCorner(canvas: Canvas, button: ControllerButton, right: Float, top: Float): Float {
-        val left = right - width(button)
-        draw(canvas, button, left, top + radius)
+    fun drawInCorner(canvas: Canvas, button: ControllerButton, right: Float, top: Float, real: Boolean = false): Float {
+        val left = right - width(button, real = real)
+        draw(canvas, button, left, top + radius, real = real)
         return left
     }
 
@@ -237,7 +237,7 @@ class BadgePainter(private val dp: Float) {
         var w = 0f
         parts.forEachIndexed { i, part ->
             w += when (part) {
-                is HintPart.Badge -> if (part.held) heldWidth(part.button) else width(part.button, part.presses)
+                is HintPart.Badge -> if (part.held) heldWidth(part.button) else width(part.button, part.presses, part.real)
                 is HintPart.Text -> text.measureText(part.text)
                 is HintPart.HeldWord -> heldWordWidth(part.word)
                 is HintPart.Dpad -> height
@@ -253,7 +253,7 @@ class BadgePainter(private val dp: Float) {
         val baseline = centerY - (text.descent() + text.ascent()) / 2f
         parts.forEachIndexed { i, part ->
             x = when (part) {
-                is HintPart.Badge -> if (part.held) drawHeld(canvas, part.button, x, centerY) else draw(canvas, part.button, x, centerY, part.presses)
+                is HintPart.Badge -> if (part.held) drawHeld(canvas, part.button, x, centerY) else draw(canvas, part.button, x, centerY, part.presses, real = part.real)
                 is HintPart.Text -> {
                     canvas.drawText(part.text, x, baseline, text)
                     x + text.measureText(part.text)

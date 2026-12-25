@@ -220,6 +220,9 @@ class GridKeyboardService : InputMethodService(), KeyGridView.Listener {
             view.setClips(history.all, history.pinnedCount)
             view.onClipsClosed = { settleClipRemoval() }
             wayPill?.dismiss(); wayPill = null
+            view.nextWay = ::nextWay
+            view.teachHalves = !note("two_sticks_learnt").exists()
+            view.onHalvesLearnt = { runCatching { note("two_sticks_learnt").createNewFile() } }
             gridView = view
             updateClipPreview()
             view.setTvMode(tvModeActive())
@@ -492,11 +495,6 @@ class GridKeyboardService : InputMethodService(), KeyGridView.Listener {
      */
     private fun refreshSuggestions() {
         val grid = gridView ?: return
-        // The RT chips offer Accent only when it would do something: a letter with accents just before the cursor
-        // (in boxes that don't share their text, it never can; victorcoe saw it offered there, 4 Nov 2026).
-        // One question to the app, shared with the suggestions below (see SPEED above)
-        val typed = if (selStart == selEnd && currentInputConnection != null && !isPassword()) wordBeforeCursor() else ""   // never reads a password
-        grid.accentReady = typed.lastOrNull()?.let { Accents.variants(it, settings.language) } != null
         val info = currentInputEditorInfo
         val textBox = info != null && (info.inputType and InputType.TYPE_MASK_CLASS) == InputType.TYPE_CLASS_TEXT
         if (!settings.wordSuggestions || !textBox || fieldKind(info) != FieldKind.TEXT || isPassword() || selStart != selEnd) {
@@ -504,6 +502,7 @@ class GridKeyboardService : InputMethodService(), KeyGridView.Listener {
             return
         }
         val ic = currentInputConnection ?: return grid.setSuggestions(emptyList(), "")
+        val typed = wordBeforeCursor()
         val nextChar = ic.getTextAfterCursor(1, 0)?.firstOrNull()
         if (typed.isEmpty() || (nextChar != null && nextChar.isLetter())) {
             grid.setSuggestions(emptyList(), "")
@@ -1046,6 +1045,7 @@ class GridKeyboardService : InputMethodService(), KeyGridView.Listener {
             JobMap.LEFT_HALF, JobMap.RIGHT_HALF -> if (first) {
                 if (r2Held) r2UsedAsModifier = true
                 if (ltHeld) ltUsed = true
+                dpadRun = 0
                 grid.pressHalf(right = keyCode == JobMap.RIGHT_HALF)
             }
 
@@ -1249,6 +1249,24 @@ class GridKeyboardService : InputMethodService(), KeyGridView.Listener {
 
     private var wayPill: WayPillWindow? = null
 
+    /** Shown once, never again: an empty file of its own, so saving a setting (Settings runs apart from the keyboard) can't undo it. */
+    private fun note(name: String) = java.io.File(filesDir, name)
+
+    /** Where the quick switch goes from here, for the tips; null when it goes nowhere, or this controller lacks a button for it. */
+    private fun nextWay(): WayToType? {
+        val pad = JobHints.controller
+        val map = if (twoStick) settings.twoStickMapFor(pad) else settings.jobMapFor(pad)
+        if (map.buttonsFor(Combo.SWITCH_WAY).toList().any { it == null || it in ButtonRoles.missing(pad) }) return null
+        return WayToType.next(this, settings, pad).takeIf { it != WayToType.now(this, settings, pad) }
+    }
+
+    /** Two sticks: the D-pad's presses since something was typed. Several in a row is someone moving the old way: the first-time row comes back, once. */
+    private var dpadRun = 0
+    private fun countDpad() {
+        if (++dpadRun != DPAD_LOST || gridView?.teachHalves != false) return
+        if (runCatching { note("two_sticks_reminded").createNewFile() }.getOrDefault(false)) gridView?.teachHalves = true
+    }
+
     /** Shift held + Change size: Normal, Split, Two sticks, round again, past what can't be used here. Saved, like the cards in Settings. */
     private fun switchWay() {
         val grid = gridView ?: return
@@ -1256,7 +1274,7 @@ class GridKeyboardService : InputMethodService(), KeyGridView.Listener {
         val saved = KeyboardSettings.load(this)
         val usable = WayToType.usable(this, saved, JobHints.controller)
         val now = WayToType.now(this, saved, JobHints.controller)
-        val next = usable[(usable.indexOf(now) + 1) % usable.size]
+        val next = WayToType.next(this, saved, JobHints.controller)
         if (next == now) feedback.back() else {
             switchingWay = true
             settings = next.on(saved)
@@ -1376,6 +1394,7 @@ class GridKeyboardService : InputMethodService(), KeyGridView.Listener {
         if (!twoStick || !grid.hasHalves || grid.isAccentsOpen()) return startNav(dx, dy, fromStick = false)
         if (dx == rightDx && dy == rightDy) return              // some controllers send the D-pad twice, as buttons and as a signal
         startRightStick(dx, dy)
+        countDpad()
     }
     private fun stopDpad() {
         stopNav()
@@ -1545,6 +1564,7 @@ class GridKeyboardService : InputMethodService(), KeyGridView.Listener {
         const val TRIGGER_PRESS = 0.45f
         const val TRIGGER_RELEASE = 0.3f
         const val TRIGGER_DEDUPE_MS = 80L
+        const val DPAD_LOST = 4
         /** Shift on the symbols page: let go sooner than this it swaps the line, later it was only a look. */
         const val SWAP_TAP_MS = 400L
         const val DOUBLE_PRESS_MS = 350L
