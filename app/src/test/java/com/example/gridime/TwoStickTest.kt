@@ -438,6 +438,14 @@ class TwoStickTest {
         down(R2); idle(600); assertEquals(1f, tips(), 0f); up(R2); idle(400); assertEquals(0f, tips(), 0f)
     }
 
+    /** U25: with Hints on keys off, holding Shift still says the way back between the halves, and nothing else changes. */
+    @Test fun theWayBackShowsWithHintsOff() {
+        open(base.copy(twoStickPreset = TwoStickPreset.BUMPERS, showHints = false, comboHints = false))
+        fun note(): Boolean { val boxes = mutableListOf<Pair<String, android.graphics.RectF>>(); grid.drawLog = boxes; grid.draw(android.graphics.Canvas(android.graphics.Bitmap.createBitmap(grid.width, grid.height, android.graphics.Bitmap.Config.ARGB_8888)))
+            grid.drawLog = null; val log = boxes.map { it.first }; assertTrue("no tips over the tools", log.none { "Jump" in it || "Undo" in it }); return "waynote" in log }
+        assertFalse(note()); down(R2); idle(600); assertTrue("held", note()); up(R2); idle(500); assertFalse("let go", note())
+    }
+
     /** Only what can be used here: one stick has two ways, TV mode one. Without Shift the button still changes the size. */
     @Test fun theSwitchSkipsWhatCantBeUsed() {
         open(base.copy(split = false, twoStick = false), oneStick)

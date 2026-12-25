@@ -1384,6 +1384,8 @@ class KeyGridView(context: Context) : View(context) {
     private val focusAnim get() = at.glide
     private val pressScale get() = at.press
     private var comboFade = 0f             // 0 = tool strip, 1 = RT combo chips
+    /** The tips over the tools. With Hints on keys off only the way back shows (U25: it is always written down). */
+    private val tipsFade get() = if (settings.comboHints) comboFade else 0f
     private var comboAnim: ValueAnimator? = null
     private val tips = android.os.Handler(android.os.Looper.getMainLooper())
     private val showTips = Runnable { wayNext = nextWay?.invoke(); fadeCombo(true) }
@@ -1967,7 +1969,7 @@ class KeyGridView(context: Context) : View(context) {
         onDemoInput?.invoke("RT", on)
         heldShift = on
         tips.removeCallbacks(showTips)
-        if (!settings.comboHints) comboFade = 0f
+        if (!settings.comboHints && !splitOn) comboFade = 0f
         else if (on) tips.postDelayed(showTips, Design.TIPS_WAIT_MS) else if (comboFade > 0f) fadeCombo(false)
         // On the top bar when the chips come over it: down onto the row below, so the highlight is always on something you can see
         if (on) eachFocus { if (stripCovered && selRow == 0 && allRows().size > 1 && (accents?.open != true)) {
@@ -2510,7 +2512,7 @@ class KeyGridView(context: Context) : View(context) {
         val a = accents
         // The tool strip steps aside for the RT chips and for the accents, and fades in after a change
         followTeaching()
-        val stripAlpha = (1f - max(max(comboFade, teachFade), stripOut(a))).coerceIn(0f, 1f) * stripFade
+        val stripAlpha = (1f - max(max(tipsFade, teachFade), stripOut(a))).coerceIn(0f, 1f) * stripFade
 
         // 0. The number row's bar
         drawNumberBar(canvas, rows)
@@ -2602,7 +2604,7 @@ class KeyGridView(context: Context) : View(context) {
         drawAccentLayer(canvas, rows)
 
         // 3c. The first times with two sticks: what aims and what types, over each half
-        val teach = teachFade * (1f - max(comboFade, stripOut(a)))
+        val teach = teachFade * (1f - max(tipsFade, stripOut(a)))
         if (teach > 0f && splitOn) {
             val saved = canvas.saveLayerAlpha(stripRect(), (teach * 255).roundToInt())
             stripParts().forEachIndexed { i, area -> drawChips(canvas, area, colBackdrop, teachChips(i == 1)) }
@@ -2610,8 +2612,8 @@ class KeyGridView(context: Context) : View(context) {
         }
 
         // 4. RT combo chips, faded in over the tool strip (never over the accents: those come first)
-        if (comboFade > 0f && accents == null) {
-            val saved = canvas.saveLayerAlpha(stripRect(), (comboFade * 255).roundToInt())
+        if (tipsFade > 0f && accents == null) {
+            val saved = canvas.saveLayerAlpha(stripRect(), (tipsFade * 255).roundToInt())
             drawChipsIn(canvas, stripParts(), comboChips())
             canvas.restoreToCount(saved)
         }
