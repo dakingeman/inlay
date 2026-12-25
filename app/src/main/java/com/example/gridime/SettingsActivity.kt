@@ -2138,7 +2138,9 @@ class SettingsActivity : Activity() {
         if (!ModeTable.allowed(Modes(leanKeys = true), if (c.remote) InputKind.REMOTE else InputKind.PAD))
             return locked(FEWER_KEYS_ROW, hint, "Needs a controller with buttons", null)
         return ModeSwitchRow(this, FEWER_KEYS_ROW, hint, settings.leanKeys,
-            onNote = "Fewer keys on", onNoteLine = "The keyboard is smaller now") { update(settings.copy(leanKeys = it)); changed() }
+            onNote = "Fewer keys on", onNoteLine = "The keyboard is smaller now") {
+            if (it) java.io.File(filesDir, FirstTips.FEWER_KEYS).delete()          // the keyboard says again which buttons do the missing keys
+            update(settings.copy(leanKeys = it)); changed() }
     }
 
     /** The printed name of the button (or the D-pad) with this code. */

@@ -35,7 +35,7 @@ import kotlin.math.abs
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34])
-class LeanKeySizeTest {
+abstract class LeanKeyScreens {
     private val context get() = RuntimeEnvironment.getApplication()
     private fun idle(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
     private val host by lazy { Robolectric.buildActivity(android.app.Activity::class.java).setup().get() }
@@ -112,7 +112,7 @@ class LeanKeySizeTest {
 
     // ---- SIZE ----------------------------------------------------------------------------------------------------
 
-    private fun size(tv: Boolean = false, sticks: Boolean = false) {
+    protected fun size(tv: Boolean = false, sticks: Boolean = false) {
         val problems = mutableListOf<String>(); var combos = 0; var pagesSeen = 0
         var worstRatio = 99f; var rowsSeen = mutableMapOf<String, Int>()
         for (variant in variants) for (field in fields) if (runs(variant, field)) for (lang in Language.values()) for (layout in KeyLayout.values()) for (split in listOf(false, true)) for (level in 0..2)
@@ -205,7 +205,7 @@ class LeanKeySizeTest {
         keyboard.recycle()
     }
 
-    private fun fit(tv: Boolean = false, sticks: Boolean = false) {
+    protected fun fit(tv: Boolean = false, sticks: Boolean = false) {
         val problems = mutableListOf<String>(); val stats = IntArray(1); var views = 0
         class Case(val s: KeyboardSettings, val field: FieldKind, val tag: String, val variant: Layouts.LeanWeb)
         val cases = mutableListOf<Case>()
@@ -238,6 +238,11 @@ class LeanKeySizeTest {
     // Odin 2 Portal as it really reports itself, and as designed; a vertical handheld (without and with sticks), a small 4:3
     // handheld, a near-square one, a phone on its side and upright, and a TV with a controller.
 
+
+}
+
+/** Two classes, so they run side by side. */
+class LeanKeySizeTest : LeanKeyScreens() {
     @Test @Config(sdk = [34], qualifiers = "w835dp-h469dp-land-368dpi") fun sizeOdinReal() = size()
     @Test @Config(sdk = [34], qualifiers = "w827dp-h412dp-land-xhdpi") fun sizeOdinIdeal() = size()
     @Test @Config(sdk = [34], qualifiers = "w480dp-h640dp-port-xhdpi") fun sizeVerticalNoSticks() = size()
@@ -247,7 +252,8 @@ class LeanKeySizeTest {
     @Test @Config(sdk = [34], qualifiers = "w891dp-h411dp-land-xxhdpi") fun sizePhoneSideways() = size()
     @Test @Config(sdk = [34], qualifiers = "w411dp-h891dp-port-xxhdpi") fun sizePhoneUpright() = size()
     @Test @Config(sdk = [34], qualifiers = "w960dp-h540dp-land-television-xhdpi") fun sizeTv() = size(tv = true)
-
+}
+class LeanKeyFitTest : LeanKeyScreens() {
     @Test @Config(sdk = [34], qualifiers = "w835dp-h469dp-land-368dpi") fun fitOdinReal() = fit()
     @Test @Config(sdk = [34], qualifiers = "w827dp-h412dp-land-xhdpi") fun fitOdinIdeal() = fit()
     @Test @Config(sdk = [34], qualifiers = "w480dp-h640dp-port-xhdpi") fun fitVerticalNoSticks() = fit()

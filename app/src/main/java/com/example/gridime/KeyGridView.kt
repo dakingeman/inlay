@@ -207,6 +207,7 @@ class KeyGridView(context: Context) : View(context) {
         return if (unitPx > 0f) needPx / unitPx else 0f
     }
 
+    private var hiddenNow = emptySet<KeyType>()
     /** The keys Lean keys leaves off now: those whose job a button of the controller in hand does right now. */
     private fun leanHidden(): Set<KeyType> {
         if (!settings.leanKeys) return emptySet()
@@ -227,7 +228,7 @@ class KeyGridView(context: Context) : View(context) {
         val before = leanRows
         val kind = if (settings.smartKeys) field else FieldKind.TEXT
         val letters = Layouts.letterRows(settings.layout, settings.language, kind)
-        val hidden = leanHidden()
+        val hidden = leanHidden(); hiddenNow = hidden
         val (symbols, extras) = listOf(false, true).map { Layouts.symbolRows(settings.layout, settings.language, settings.numberRow, more = it, swapKey = KeyType.SHIFT !in hidden) }
         if (hidden.isEmpty()) {
             letterRows = letters; numbersPage = symbols; extrasPage = extras; leanRows = null
@@ -469,13 +470,38 @@ class KeyGridView(context: Context) : View(context) {
     /** Each half has typed its letters. */
     var onHalvesLearnt: (() -> Unit)? = null
     private val learnt = IntArray(2)
-    private val teaching get() = teachHalves && halves && settings.showHints && leftFocus.row != 0 && rightFocus.row != 0
+    private val teachingHalves get() = teachHalves && halves && settings.showHints && leftFocus.row != 0 && rightFocus.row != 0
+
+    /**
+     * Fewer keys, the first times (1.4): the same row says which buttons do the keys that aren't there, until Space and Delete have
+     * each been pressed, or for a few openings (the service counts them). Two sticks' own line comes first.
+     */
+    var teachLean = false
+        set(v) { field = v; practised.clear(); invalidate() }
+    var onLeanLearnt: (() -> Unit)? = null
+    private val practised = mutableSetOf<Job>()
+    private val teachingLean get() = teachLean && settings.showHints && hiddenNow.isNotEmpty() && !(teachHalves && halves) && !selecting &&
+        (layer == Layer.LETTERS || layer == Layer.SYMBOLS) && (if (halves) leftFocus.row != 0 && rightFocus.row != 0 else selRow != 0)
+    /** The button for [job] was pressed. */
+    fun practise(job: Job) {
+        if (!teachLean || teachHalves && halves) return
+        practised += job
+        if (listOf(Job.SPACE, Job.DELETE).all { it in practised || it.screenKey !in hiddenNow }) { teachLean = false; onLeanLearnt?.invoke() }
+    }
+    private fun leanChips() = listOf(Job.SPACE to "Space", Job.DELETE to "Delete", Job.ENTER to "Enter", Job.SYMBOLS to "?123", Job.SHIFT to "Shift")
+        .filter { it.first.screenKey in hiddenNow }.map { chip(it.first, it.second) }
+    internal fun leanWordsForCheck() = if (teachFade > 0f && leanRow) leanChips().map { c -> c.filterIsInstance<HintPart.Text>().joinToString(" ") { it.text } } else emptyList()
+
+    private val teaching get() = teachingHalves || teachingLean
+    /** What the row says, kept while it fades out: the hidden keys' buttons, or the halves. */
+    private var leanRow = false
     private var teachFade = 0f
     private var teachAim = 0f
     private var teachAnim: ValueAnimator? = null
     /** Brings the row in or takes it away when [teaching] has changed (asked for by every frame, so nothing else has to). */
     private fun followTeaching() {
         val to = if (teaching) 1f else 0f
+        if (to == 1f) leanRow = !teachingHalves
         if (to == teachAim) return
         teachAim = to; teachAnim?.cancel()
         if (to == 1f) wayNext = nextWay?.invoke()
@@ -2609,9 +2635,10 @@ class KeyGridView(context: Context) : View(context) {
 
         // 3c. The first times with two sticks: what aims and what types, over each half
         val teach = teachFade * (1f - max(tipsFade, stripOut(a)))
-        if (teach > 0f && splitOn) {
+        if (teach > 0f && (leanRow || splitOn)) {
             val saved = canvas.saveLayerAlpha(stripRect(), (teach * 255).roundToInt())
-            stripParts().forEachIndexed { i, area -> drawChips(canvas, area, colBackdrop, teachChips(i == 1)) }
+            if (leanRow) drawChipsIn(canvas, stripParts(), leanChips())
+            else stripParts().forEachIndexed { i, area -> drawChips(canvas, area, colBackdrop, teachChips(i == 1)) }
             canvas.restoreToCount(saved)
         }
 
@@ -2648,7 +2675,7 @@ class KeyGridView(context: Context) : View(context) {
         // so a split window's edge never cuts it)
         drawGuide(canvas, rows, badges = false)
         if (splitClip >= 0) { canvas.restoreToCount(splitClip); splitClip = -1 }
-        drawWayNote(canvas, max(comboFade, teachFade) * (1f - stripOut(a)) * apart)
+        drawWayNote(canvas, max(comboFade, if (leanRow) 0f else teachFade) * (1f - stripOut(a)) * apart)
         drawGuide(canvas, rows, badges = true)
         drawWave(canvas)
     }

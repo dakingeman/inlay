@@ -487,6 +487,29 @@ class TwoStickTest {
         }
     }
 
+    /** Fewer keys, the first times: the row says which buttons do the missing keys, until Space and Delete were pressed or for three openings. */
+    @Test fun fewerKeysSaysItsButtons() {
+        val seen = java.io.File(context.filesDir, FirstTips.FEWER_KEYS); val all = listOf("Space", "Delete", "Enter", "?123", "Shift")
+        val lean = bumpers.copy(split = false, twoStick = false, leanKeys = true)
+        fun shown() { service.onWindowShown(); layOut(); idle(300); layOut() }
+        fun hidden() { service.onWindowHidden(); idle(300) }
+        fun says() = grid.leanWordsForCheck()
+        seen.delete(); open(lean.copy(leanKeys = false)); shown(); assertEquals("off", emptyList<String>(), says()); service.onDestroy()
+        open(lean); shown(); assertEquals(all, says())
+        service.onStartInputView(EditorInfo().apply { inputType = android.text.InputType.TYPE_CLASS_TEXT }, false); assertEquals("another box is no opening", 1L, seen.length())
+        tap(Y); layOut(); assertEquals("Space only", all, says()); tap(X); layOut(); idle(300); layOut(); assertEquals("both used", emptyList<String>(), says())
+        hidden(); shown(); assertEquals("and it stays away", emptyList<String>(), says()); service.onDestroy()
+        seen.delete(); open(lean); repeat(3) { shown(); assertEquals("opening ${it + 1}", all, says()); hidden() }; shown(); assertEquals("the fourth", emptyList<String>(), says()); service.onDestroy()
+        seen.delete(); open(lean.copy(showHints = false)); shown(); assertEquals("hints off", emptyList<String>(), says()); service.onDestroy()
+        // With Two sticks still to learn, that line comes first and this one waits its turn, uncounted
+        java.io.File(context.filesDir, FirstTips.TWO_STICKS).delete(); seen.delete(); open(bumpers.copy(leanKeys = true)); shown()
+        assertEquals(emptyList<String>(), says()); assertEquals(1f, grid.teachingForCheck(), 0f); assertEquals(0L, seen.length())
+        repeat(3) { tap(L1); tap(R1) }; idle(300); layOut(); idle(300); layOut(); assertEquals(all, says()); service.onDestroy()
+        System.getenv("DOORS_OUT")?.let { dir -> for ((name, s) in listOf("one" to lean, "split" to lean.copy(split = true), "two" to bumpers.copy(leanKeys = true))) {
+            seen.delete(); open(s); shown(); val b = android.graphics.Bitmap.createBitmap(grid.width, grid.height, android.graphics.Bitmap.Config.ARGB_8888); grid.draw(android.graphics.Canvas(b))
+            java.io.File(dir, "fewer-$name.png").outputStream().use { b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }; service.onDestroy() } }
+    }
+
     /** Fewer keys has no space bar to say the language: a pill says it after a switch. */
     @Test fun theLanguageIsSaidWithoutASpaceBar() {
         for (lean in listOf(false, true)) {

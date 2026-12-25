@@ -223,6 +223,7 @@ class GridKeyboardService : InputMethodService(), KeyGridView.Listener {
             view.nextWay = ::nextWay
             view.teachHalves = !note(FirstTips.TWO_STICKS).exists()
             view.onHalvesLearnt = { runCatching { note(FirstTips.TWO_STICKS).createNewFile() } }
+            view.onLeanLearnt = { runCatching { note(FirstTips.FEWER_KEYS).writeText(".".repeat(FirstTips.OPENINGS)) } }
             gridView = view
             updateClipPreview()
             view.setTvMode(tvModeActive())
@@ -367,7 +368,17 @@ class GridKeyboardService : InputMethodService(), KeyGridView.Listener {
         super.onWindowShown()
         applyFullHeight()
         if (!windowUp && SystemClock.uptimeMillis() - hiddenAt >= Design.LIGHT_REOPEN) gridView?.lightUp()
+        if (!windowUp) gridView?.let { it.teachLean = remindFewerKeys(it) }
         windowUp = true
+    }
+
+    /** Fewer keys: say which buttons do the missing keys, the first few times the keyboard opens (the note is as long as it was opened). */
+    private fun remindFewerKeys(grid: KeyGridView): Boolean {
+        if (!settings.leanKeys) return false
+        val seen = note(FirstTips.FEWER_KEYS)
+        if (seen.length() >= FirstTips.OPENINGS) return false
+        if (!(grid.teachHalves && grid.twoStickOn)) runCatching { seen.appendText(".") }        // two sticks' line had this one
+        return true
     }
 
     private fun applyFullHeight() {
@@ -1059,7 +1070,7 @@ class GridKeyboardService : InputMethodService(), KeyGridView.Listener {
                 grid.pressA()                                    // types, and starts the hold for accents
             }
             KeyEvent.KEYCODE_BUTTON_THUMBR -> if (first) takeBestWord()
-            KeyEvent.KEYCODE_BUTTON_X -> if (first) onXButton(grid)
+            KeyEvent.KEYCODE_BUTTON_X -> if (first) { if (!r2Held && !grid.isClipsOpen()) grid.practise(Job.DELETE); onXButton(grid) }
             KeyEvent.KEYCODE_BUTTON_Y -> if (first) {
                 if (grid.isClipsOpen()) pinFocusedClip(grid)
                 else if (r2Held) {
@@ -1068,6 +1079,7 @@ class GridKeyboardService : InputMethodService(), KeyGridView.Listener {
                 } else {
                     feedback.space()
                     onText(" ")
+                    grid.practise(Job.SPACE)
                 }
             }
             KeyEvent.KEYCODE_BUTTON_L1 -> if (first) startCursor(-1)
@@ -1602,5 +1614,8 @@ class GridKeyboardService : InputMethodService(), KeyGridView.Listener {
 internal object FirstTips {
     const val TWO_STICKS = "two_sticks_learnt"
     const val TWO_STICKS_AGAIN = "two_sticks_reminded"
-    val ALL = listOf(TWO_STICKS, TWO_STICKS_AGAIN)
+    /** Fewer keys: as many dots as the keyboard has opened with its reminder. */
+    const val FEWER_KEYS = "fewer_keys_seen"
+    const val OPENINGS = 3
+    val ALL = listOf(TWO_STICKS, TWO_STICKS_AGAIN, FEWER_KEYS)
 }
