@@ -5,9 +5,12 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Matrix
 import android.graphics.Path
 import android.graphics.PointF
+import android.graphics.RadialGradient
 import android.graphics.RectF
+import android.graphics.Shader
 import android.view.KeyEvent
 import android.view.View
 import kotlin.math.PI
@@ -26,6 +29,7 @@ import kotlin.math.sin
  */
 class CoverKeys(context: Context, private val version: String) : Hero(context) {
     private var t0 = 0L; private var still = false
+    private var lights: Pair<Float, Array<RadialGradient>>? = null; private val move = Matrix(); private val g = Paint(Paint.ANTI_ALIAS_FLAG or Paint.DITHER_FLAG)
     private val t = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = SettingsStyle.medium; textAlign = Paint.Align.CENTER }
     override fun start(still: Boolean) { this.still = still; t0 = now; invalidate() }
     override fun onDraw(c: Canvas) { val n = version.length; val e = if (still || t0 == 0L) (if (still) LEAD + RISE else 0L) else now - t0
@@ -33,24 +37,28 @@ class CoverKeys(context: Context, private val version: String) : Hero(context) {
         val tall = height > width; val k = (if (tall) min(width / 3.9f, height * .2f) else min(min(height * .34f, width / 6.7f), 168 * dp)).roundToInt() / 2 * 2f; val pitch = (k * 1.115f).roundToInt().toFloat(); val r = k * .19f; val hair = StageInk.line(dp, Design.STROKE_HAIRLINE)
         // off centre: the words have the left (or the foot) to themselves, and the keys run off the other sides
         val mid = (if (tall) width * .56f else width - EDGE * dp - pitch * n / 2f + (pitch - k) / 2).roundToInt().toFloat(); val cy = (if (tall) height * .27f else height * .5f).roundToInt().toFloat(); val lamp = mid + (n - 1) / 2f * pitch
-        // where the light is: out of the lit key, over the top row, and back along the bottom one
-        val turn = if (still) 0.0 else (e - LEAD).coerceAtLeast(0) % ROUND / ROUND.toDouble() * 2 * PI; val wide = (n - 1) / 2f * pitch + pitch * .35f; val lx = mid + wide * cos(turn).toFloat(); val ly = cy - pitch * .95f * sin(turn).toFloat()
-        fun glow(x: Float, y: Float, gx: Float, gy: Float) = (1 - hypot(x - gx, y - gy) / pitch / REACH).coerceIn(0f, 1f).let { it * it * (3 - 2 * it) }
+        // where the light is: out of the lit key, over the top row, and back along the bottom one. It sets off gently
+        val gone = (e - LEAD).coerceAtLeast(0).toFloat().let { if (it < SET_OFF) it * it / (2 * SET_OFF) else it - SET_OFF / 2f }
+        val turn = if (still) 0.0 else gone % ROUND / ROUND.toDouble() * 2 * PI; val wide = (n - 1) / 2f * pitch + pitch * .35f; val lx = mid + wide * cos(turn).toFloat(); val ly = cy - pitch * .95f * sin(turn).toFloat()
+        // One round light that slides over the keys, not a colour for each key: a colour changes in whole steps, and on a large dark key you see them
+        val reach = REACH * pitch; val lamps = lights?.takeIf { it.first == reach } ?: (reach to Array(2) { RadialGradient(0f, 0f, reach, IntArray(STOPS + 1) { i -> val v = 1 - i / STOPS.toFloat(); Contrast.withAlpha(SettingsStyle.accent, (255 * v * v * (3 - 2 * v)).roundToInt()) }, null, Shader.TileMode.CLAMP) }).also { lights = it }
+        move.setTranslate(lx, ly); lamps.second[0].setLocalMatrix(move); move.setTranslate(lamp, cy); lamps.second[1].setLocalMatrix(move)
+        fun light(q: RectF, round: Float, much: Float, line: Float = 0f) { for (i in 0..1) { val gx = if (i == 0) lx else lamp; val gy = if (i == 0) ly else cy; if (hypot(q.centerX() - gx, q.centerY() - gy) > reach + k) continue
+            g.shader = lamps.second[i]; g.alpha = (much * f * (if (i == 0) 1f else LAMP)).roundToInt(); g.style = if (line > 0) Paint.Style.STROKE else Paint.Style.FILL; g.strokeWidth = line; c.drawRoundRect(q, round, round, g) } }
         val rows = (height / pitch).toInt() + 1; val cols = (width / pitch).toInt() + 1; val from = if (tall) height * .4f else width * .4f; val clear = if (tall) height * .52f else width * .56f
         for (row in -rows..rows) for (col in -cols..cols) { if (row == 0 && abs(col) <= (n - 1) / 2) continue
             val x = mid + (col + if (row % 2 == 0) 0f else .5f) * pitch; val y = cy + row * pitch; if (x < -k || x > width + k || y < -k || y > height + k) continue
             val near = if (tall) 1 - ((y - from) / (clear - from)).coerceIn(0f, 1f) else ((x - k / 2 - from) / (clear - from)).coerceIn(0f, 1f); val a = min(near, ((height - y) / (height * .22f)).coerceIn(0f, 1f)); if (a <= 0f) continue
-            val l = max(glow(x, y, lx, ly), glow(x, y, lamp, cy) * .3f) * f
             val q = StageInk.snap(RectF(x - k / 2, y - k / 2, x + k / 2, y + k / 2))
-            p.style = Paint.Style.FILL; p.color = Contrast.withAlpha(mix(Design.STAGE_KEY_COLD, SettingsStyle.accent, l * .27f), (Design.STAGE_FIELD_KEY * a).roundToInt()); c.drawRoundRect(q, r, r, p)
-            q.inset(hair / 2, hair / 2); p.style = Paint.Style.STROKE; p.strokeWidth = hair; p.color = Contrast.withAlpha(mix(Color.WHITE, SettingsStyle.accent, min(1f, l * 3)), ((Design.STAGE_FIELD_EDGE + Design.STAGE_FIELD_GLOW * l) * a).roundToInt()); c.drawRoundRect(q, r - hair / 2, r - hair / 2, p) }
-        version.forEachIndexed { i, ch -> val last = i == n - 1; val x = mid + (i - (n - 1) / 2f) * pitch; val lit = if (last) f else glow(x, cy, lx, ly) * .11f * f; val lip = StageInk.line(dp, LIP); val top = cy - k / 2
+            p.style = Paint.Style.FILL; p.color = Contrast.withAlpha(Design.STAGE_KEY_COLD, (Design.STAGE_FIELD_KEY * a).roundToInt()); c.drawRoundRect(q, r, r, p); light(q, r, Design.STAGE_FIELD_KEY * a * .3f)
+            q.inset(hair / 2, hair / 2); p.style = Paint.Style.STROKE; p.strokeWidth = hair; p.color = Contrast.withAlpha(Color.WHITE, (Design.STAGE_FIELD_EDGE * a).roundToInt()); c.drawRoundRect(q, r - hair / 2, r - hair / 2, p); light(q, r - hair / 2, Design.STAGE_FIELD_GLOW * a * 1.15f, hair) }
+        version.forEachIndexed { i, ch -> val last = i == n - 1; val x = mid + (i - (n - 1) / 2f) * pitch; val lit = if (last) f else 0f; val lip = StageInk.line(dp, LIP); val top = cy - k / 2
             val face = mix(Design.STAGE_TILE_KEY, SettingsStyle.accent, lit); p.style = Paint.Style.FILL
-            p.color = mix(face, Color.BLACK, .42f); c.drawRoundRect(x - k / 2, top, x + k / 2, top + k, r, r, p); p.color = face; c.drawRoundRect(x - k / 2, top, x + k / 2, top + k - lip, r, r, p)
-            t.textSize = k * .56f; t.color = mix(Design.SHOWCASE_KEY_INK, Design.INK_DARK, (lit - .3f) / .2f); val base = top + (k - lip) / 2 + t.textSize * .335f
+            p.color = mix(face, Color.BLACK, .42f); c.drawRoundRect(x - k / 2, top, x + k / 2, top + k, r, r, p); p.color = face; c.drawRoundRect(x - k / 2, top, x + k / 2, top + k - lip, r, r, p); if (!last) light(RectF(x - k / 2, top, x + k / 2, top + k - lip), r, 255 * .12f)
+            t.textSize = k * .56f; t.color = mix(Design.SHOWCASE_KEY_INK, Design.INK_DARK, ((lit - .15f) / .6f).coerceIn(0f, 1f)); val base = top + (k - lip) / 2 + t.textSize * .335f
             if (ch == '.') c.drawCircle(x, base - t.textSize * .075f, t.textSize * .082f, t) else c.drawText("$ch", x, base, t) }
         if (!still) again() }
-    companion object { const val LEAD = 350L; const val RISE = 1100L; /** Once round the version: slow enough to notice only when you look. */ const val ROUND = 8000L; private const val LIP = 5f; private const val EDGE = 40f; private const val REACH = 2.3f }
+    companion object { const val LEAD = 350L; const val RISE = 1100L; /** Once round the version: slow enough to notice only when you look. */ const val ROUND = 8000L; private const val LIP = 5f; private const val EDGE = 40f; private const val REACH = 2.3f; private const val SET_OFF = 1200f; private const val STOPS = 12; /** What stays on round the lit key. */ private const val LAMP = .3f }
 }
 
 /** The keyboard itself, at the size you type on it. */
@@ -186,19 +194,25 @@ class SticksFeel(private val by: View, private val step: (right: Boolean, dx: In
  * What is being typed, large, as on the welcome's first word: bright up to the cursor, what's still missing faint, and
  * what comes after it bright again. Always beside what you hold, never inside its screen.
  */
-class TypeLine(context: Context) : View(context) { private val dp = resources.displayMetrics.density; private val t = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = SettingsStyle.medium; letterSpacing = .02f }
-    var text = ""; private set; private var picked = ""; private var tail = ""; private var since = 0L
+class TypeLine(context: Context) : View(context) { private val dp = resources.displayMetrics.density; private val t = Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply { typeface = SettingsStyle.medium; letterSpacing = .05f; fontFeatureSettings = "'kern' 0" }          // every letter keeps its own place, whatever stands beside it
+    var text = ""; private set; private var picked = ""; private var tail = ""; private var since = 0L; private var opens = false
     /** The whole line as it should become; the missing part shows faintly. */
-    var goal = ""; set(v) { field = v; invalidate() }
-    fun write(before: String, picked: String = "", after: String = "") { if (before.length > text.length) since = android.os.SystemClock.uptimeMillis(); text = before; this.picked = picked; tail = after; contentDescription = before + picked + after; invalidate() }
-    private val ghost get() = if (picked.isEmpty() && goal.length > text.length + tail.length && goal.startsWith(text) && goal.endsWith(tail)) goal.substring(text.length, goal.length - tail.length) else ""
-    override fun onDraw(c: Canvas) { var size = min(height * .8f, 74 * dp); t.textSize = size; val all = text + ghost + picked + tail; val longest = maxOf(t.measureText(all), t.measureText(goal)) + 14 * dp; if (longest > width) { size *= width / longest; t.textSize = size }
-        val base = height / 2f + size * .34f; var x = 4 * dp; val f = 1 - ((android.os.SystemClock.uptimeMillis() - since) / 260f).coerceIn(0f, 1f); val bar = maxOf(2 * dp, size * .034f)
+    var goal = ""; set(v) { field = v; fresh = true; invalidate() }
+    private var fresh = false          // a new line stands there: nobody typed it just now
+    fun write(before: String, picked: String = "", after: String = "") { if (fresh) { fresh = false; since = 0L; opens = false } else if (before.length > text.length) { since = android.os.SystemClock.uptimeMillis(); opens = before.endsWith(" ") && after.isNotEmpty() }; text = before; this.picked = picked; tail = after; contentDescription = before + picked + after; invalidate() }
+    private val ghost get() = if (picked.isEmpty() && goal.length > text.length + tail.length && goal.startsWith(text) && goal.endsWith(tail)) goal.substring(text.length, goal.length - tail.length).takeUnless { it.isBlank() && tail.isNotEmpty() }.orEmpty() else ""          // a space still to come can't be seen: the words stand together until you put it there
+    override fun onDraw(c: Canvas) { var size = min(height * .8f, 74 * dp); t.textSize = size; val all = text + ghost + picked + tail; val longest = maxOf(t.measureText(all), t.measureText(goal)) + size * .1f + 14 * dp; if (longest > width) { size *= width / longest; t.textSize = size }
+        val base = height / 2f + size * .34f; var x = 4 * dp; val age = android.os.SystemClock.uptimeMillis() - since; val f = 1 - (age / 260f).coerceIn(0f, 1f); val bar = maxOf(2 * dp, size * .034f)
+        // the space you put in pushes the next word along: a good part of the way at once, the rest in a moment
+        // inside a word that stands there already, the cursor gets a little air on both sides
+        val air = if (tail.isNotEmpty() && picked.isEmpty()) size * .1f else 0f
+        val push = if (opens) (1 - (age / 160f).coerceIn(0f, 1f)).let { it * it * .6f } * t.measureText(" ") else 0f
         fun put(s: String, colour: Int) { t.color = colour; c.drawText(s, x, base, t); x += t.measureText(s) }
         if (text.isNotEmpty()) { put(text.dropLast(1), Design.TEXT_PRIMARY); put(text.takeLast(1), mix(Design.TEXT_PRIMARY, SettingsStyle.accent, f)) }
-        if (picked.isEmpty()) { t.color = SettingsStyle.accent; c.drawRect(x, base - size * .82f, x + bar, base + size * .17f, t); x += if (ghost.isEmpty() && tail.isEmpty()) 0f else bar + size * .04f }
+        if (picked.isEmpty()) { t.color = SettingsStyle.accent; // between two letters, in the middle of the room they have anyway: no letter moves when it passes
+            val at = x + (if (air > 0f) (air - bar) / 2 else if (text.isEmpty()) -bar * .5f - size * .03f else if (ghost.isEmpty() && tail.isEmpty()) size * .03f else -bar / 2) - if (text.endsWith(" ")) push else 0f; c.drawRect(at, base - size * .82f, at + bar, base + size * .17f, t); x += air }
         else { val w = t.measureText(picked); t.color = Contrast.withAlpha(SettingsStyle.accent, Design.STAGE_CUE_LIT); c.drawRoundRect(x - 2 * dp, base - size * .84f, x + w + 2 * dp, base + size * .2f, 5 * dp, 5 * dp, t); put(picked, Design.TEXT_PRIMARY) }
-        put(ghost, Contrast.withAlpha(Color.WHITE, Design.STAGE_WORD_OFF)); put(tail, Design.TEXT_PRIMARY); if (f > 0) postInvalidateOnAnimation() }
+        put(ghost, Contrast.withAlpha(Color.WHITE, Design.STAGE_WORD_OFF)); x -= push; put(tail, Design.TEXT_PRIMARY); if (f > 0) postInvalidateOnAnimation() }
 }
 
 /** The six jobs people know best. */

@@ -300,6 +300,9 @@ object Design {
     const val TIPS_WAIT_MS = 250L      // Shift held this long before its tips come: a quick capital never flashes them
     const val PILL_STAY_MS = 1500L     // the quick switch's pill, from the last switch until it goes
     const val MOTION_CONTROL = 200L    // switches, option pickers, tabs
+    const val MOTION_GUIDE = 240L      // the key and the button a lesson asks for light up
+    const val STAGE_DRIFT_MS = 24_000L // the light behind the welcome wanders once round in this long
+    const val STAGE_DRIFT = .06f       //   this far, as a share of the page
     const val MOTION_PAGE = 160L       // settings page change (the new page comes up from 40 %, never from blank)
     const val MOTION_PANEL = 260L      // keyboard preview sliding in and out
     const val MOTION_REVEAL_WAIT = 150L // the accent tray waits this long (a tap never opens it), then

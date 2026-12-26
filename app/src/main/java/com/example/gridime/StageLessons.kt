@@ -28,8 +28,9 @@ class Lesson(val title: String, val before: String, val after: String, val goal:
 /** The three short rounds. Only the first is needed to type; the others are offered. */
 enum class Round(val title: String, val detail: String) { BASICS("The basics", "Type, delete, space, search"), FASTER("Typing faster", "Accents, words, numbers"), FIXING("Fixing things", "Select, copy, undo") }
 
-class LessonHero(context: Context, private val own: KeyboardSettings, private val way: WayToType, private val round: Round, private val ways: List<WayToType>) : BoardHero(context, way.on(own).copy(wordSuggestions = true)) {
-    override val hands = DevicePictureView(context)
+class LessonHero(context: Context, private val own: KeyboardSettings, private val way: WayToType, private val round: Round, private val ways: List<WayToType>) : BoardHero(context, bare(way.on(own))) {
+    override val hands = DevicePictureView(context).apply { soft = true }
+    override val turns get() = list.size
     private val line = TypeLine(context); override val typing get() = line
     private val c0 = Controls.of(context, own); private val remote = c0.remote
     private val two get() = way == WayToType.TWO_STICKS && now2 == WayToType.TWO_STICKS
@@ -49,9 +50,9 @@ class LessonHero(context: Context, private val own: KeyboardSettings, private va
 
     // ---- The turns ------------------------------------------------------------------------------------------------
     private fun n(j: Job) = JobHints.name(j); private fun b(j: Job) = JobHints.t(j)
-    private fun on(t: KeyType, j: Job?) = { KeyGridView.Guide(if (remote) null else j?.let { JobHints.button(it) }) { it.type == t } }
-    private fun letter(l: () -> Char?) = { l()?.let { ch -> KeyGridView.Guide(if (remote || two) null else ControllerButton.A) { (it.type == KeyType.CHAR || it.type == KeyType.DIGIT) && it.label.equals("$ch", true) } } }
-    private fun tool(t: Tool, j: Job) = { KeyGridView.Guide(if (remote) null else JobHints.button(j)) { it.tool == t && (t != Tool.WORD || it.best) } }
+    private fun on(t: KeyType, j: Job?) = { KeyGridView.Guide(if (remote) null else j?.let { JobHints.button(it) }, id = "$t") { it.type == t } }
+    private fun letter(l: () -> Char?) = { l()?.let { ch -> KeyGridView.Guide(if (remote || two) null else ControllerButton.A, id = "$ch") { (it.type == KeyType.CHAR || it.type == KeyType.DIGIT) && it.label.equals("$ch", true) } } }
+    private fun tool(t: Tool, j: Job) = { KeyGridView.Guide(if (remote) null else JobHints.button(j), id = "$t") { it.tool == t && (t != Tool.WORD || it.best) } }
     /** The words for typing a key: your button, or with two sticks the one on its side. */
     private fun type(l: Char?): String = if (remote) "OK" else if (two && l != null) "{${side(l)}}" else b(Job.TYPE)
     private fun side(l: Char) = JobMap.halfButtons(own.twoStickPreset)[if (onRight("$l")) 1 else 0].let { ButtonRemap.BUTTON_OF[it]!!.name }
@@ -68,7 +69,7 @@ class LessonHero(context: Context, private val own: KeyboardSettings, private va
 
     private fun faster() = listOfNotNull(
         Lesson("Add the é", "Pok", "mon", "Pokémon", listOf(
-            Step("Hold ${type('e')} on the e", typePic('e'), { KeyGridView.Guide(if (remote || two) null else ControllerButton.A, dim = true) { it.type == KeyType.CHAR && it.label == "e" } }) { kb.isAccentsOpen() || text.endsWith("é") },
+            Step("Hold ${type('e')} on the e", typePic('e'), { KeyGridView.Guide(if (remote || two) null else ControllerButton.A, dim = true, id = "hold e") { it.type == KeyType.CHAR && it.label == "e" } }) { kb.isAccentsOpen() || text.endsWith("é") },
             Step(if (remote) "Now press OK on the é" else "Let go on the é", typePic('e'))), start = { if (two) { onRight("e").let { r -> kb.steer(r, 0, 0) } }; toLetter("e") }, lock = 'e'),
         Lesson("Take the suggestion", "Tetr", "", "Tetris ", listOf(
             if (c0.sticks) Step("Press ${b(Job.TAKE_SUGGESTION)} for the first word", "RS", tool(Tool.WORD, Job.TAKE_SUGGESTION)) else Step("Go up to the word and press ${type(null)}", "A", tool(Tool.WORD, Job.TYPE))),
@@ -89,7 +90,7 @@ class LessonHero(context: Context, private val own: KeyboardSettings, private va
     // ---- One after another ----------------------------------------------------------------------------------------
     override fun start(still: Boolean) { if (at < 0) next() else show() }
     private fun next() { at++; val l = lesson ?: return run { onDone?.invoke(); Unit }; busy = false; stepAt = 0; slips = 0; idle = 0; sent = false; selecting = false; picked = ""; copied = ""; closed = false; switched = false; shiftHeld = false; prefix = ""
-        if (now2 != way) { now2 = way; dress(way.on(own)); frame() }; kb.resetShift(); kb.resetLayer(); kb.setHeldShift(false); kb.resetAccents(); kb.setSelecting(false, 0); kb.setSuggestions(emptyList(), ""); kb.animate().cancel(); kb.alpha = 1f
+        if (now2 != way) { now2 = way; dress(bare(way.on(own))); frame() }; kb.resetShift(); kb.resetLayer(); kb.setHeldShift(false); kb.resetAccents(); kb.setSelecting(false, 0); kb.setSuggestions(emptyList(), ""); animate().cancel(); alpha = 1f; translationY = 0f; page.steps?.at = at
         text = l.before; tail = l.after; if (at == 0) toLetter("g"); l.start(); line.goal = l.goal; page.count?.text = if (list.size > 1) "${round.title} · ${at + 1} of ${list.size}" else round.title; page.say(l.title, null); write(); show() }
     private fun write() = line.write(text, picked, tail)
     private fun show(say: Boolean = true) { val s = lesson?.steps?.get(stepAt) ?: return; kb.guide = s.guide?.invoke(); hands.held = setOfNotNull(s.pic?.let { if (it == "Dleft" || two && it in SIDES) it else JobHints.key(it) }); if (say) page.say(null, s.say); quiet() }
@@ -133,7 +134,7 @@ class LessonHero(context: Context, private val own: KeyboardSettings, private va
     override fun sticks(e: android.view.MotionEvent) = two && feel.read(e)
     override fun button(code: Int, down: Boolean): Boolean { val l = lesson ?: return true; last = Sound.NONE; val role = JobHints.map.role(code); val key = if (role == JobMap.LEFT_HALF || role == JobMap.RIGHT_HALF) "HALF" else DevicePicture.keyFor(role) ?: return true; val real = DevicePicture.keyFor(code) ?: key
         if (!down) { when (key) { "HALF" -> { aDown = false; kb.releaseHalf(role == JobMap.RIGHT_HALF); post { check() } }; "A" -> { aDown = false; kb.releaseA(remote = remote); post { check() } }; "RT" -> if (shiftHeld) { shiftHeld = false; kb.setHeldShift(false); hands.holding = emptySet(); if (!busy && (l.undo || l.finish != null && !switched)) { stepAt = 0; show() } } }; return true }
-        if (key == "B") { if (l.close && !busy) { hands.flash(real); closed = true; kb.animate().alpha(0f).setDuration(Design.MOTION_FADE).start(); last = Sound.MOVE; check(); return true }; if (kb.isAccentsOpen()) { kb.cancelAccents(); return true }; if (busy) return true; last = Sound.MOVE; if (at > 0) { at -= 2; next() } else onBack?.invoke(); return true }
+        if (key == "B") { if (l.close && !busy) { hands.flash(real); closed = true; shut(); last = Sound.MOVE; check(); return true }; if (kb.isAccentsOpen()) { kb.cancelAccents(); return true }; if (busy) return true; last = Sound.MOVE; if (at > 0) { at -= 2; next() } else onBack?.invoke(); return true }
         if (busy) return true; quiet(); hands.flash(real); last = Sound.KEY; val twoNow = two
         when (key) { "Dup", "Ddown", "Dleft", "Dright" -> { last = Sound.MOVE; val dx = when (key) { "Dleft" -> -1; "Dright" -> 1; else -> 0 }; val dy = when (key) { "Dup" -> -1; "Ddown" -> 1; else -> 0 }
                 if (twoNow && dx != 0) cursor(dx) else if (l.lock != null && !kb.isAccentsOpen()) note("Just the ${l.lock} this time") else { kb.moveFocus(dx, dy) } }
@@ -147,10 +148,13 @@ class LessonHero(context: Context, private val own: KeyboardSettings, private va
             "LT" -> { kb.toggleLayer(); post { check() } }
             "RT" -> { last = Sound.MOVE; if (l.undo || l.steps.first().pic == "RT" && l.finish != null) { shiftHeld = true; hands.holding = setOf(real); if (l.undo) kb.setHeldShift(true); check() } else { kb.cycleShift(); post { check() } } }
             "RS" -> kb.wordsForCheck().firstOrNull()?.let { took(it) }
-            "LS" -> if (shiftHeld && !switched) { last = Sound.MOVE; now2 = ways[(ways.indexOf(now2) + 1) % ways.size]; dress(now2.on(own)); frame(); switched = true; check() } }
+            "LS" -> if (shiftHeld && !switched) { last = Sound.MOVE; now2 = ways[(ways.indexOf(now2) + 1) % ways.size]; dress(bare(now2.on(own))); frame(); switched = true; check() } }
         return true }
+    /** The keyboard goes as one piece, its edge with it. (Fading only the keys left the edge standing.) */
+    private fun shut() = animate().alpha(0f).translationY(CLOSE_DOWN * dp).setDuration(Design.MOTION_GUIDE).setInterpolator(Design.EASE_STANDARD).withLayer().start()
+    internal fun closeForCheck() = shut()
     internal fun jumpForCheck(i: Int) { at = i - 1; next() }
-    private companion object { const val NOTE = 2600L; const val QUIET = 14_000L; const val TWICE = 350L; val NICE = listOf("Nice.", "That's it.", "Got it.", "Easy."); val SIDES = setOf("LB", "RB", "LT", "RT") }
+    private companion object { const val NOTE = 2600L; const val QUIET = 14_000L; const val CLOSE_DOWN = 28f; /** No small signs on the keys: they came and went with every step, and only one thing is asked for. */ fun bare(s: KeyboardSettings) = s.copy(wordSuggestions = true, showHints = false); const val TWICE = 350L; val NICE = listOf("Nice.", "That's it.", "Got it.", "Easy."); val SIDES = setOf("LB", "RB", "LT", "RT") }
 }
 
 /** Where you are in the three rounds: done, or still to come. */

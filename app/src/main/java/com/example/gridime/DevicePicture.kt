@@ -424,7 +424,12 @@ class DevicePictureView(context: Context) : View(context) {
 
     /** Buttons lit right now (a Button guide row, or RT held in a demo). */
     var held: Set<String> = emptySet()
-        set(v) { if (field != v) { field = v; invalidate(); notifyLit() } }
+        set(v) { if (field != v) { if (soft) litFrom = SystemClock.uptimeMillis(); field = v; invalidate(); notifyLit() } }
+    /** What [held] asks for lights up gently (a lesson). Your own press still shows in the first frame. */
+    var soft = false
+    private var litFrom = 0L
+    private var before: android.graphics.Bitmap? = null      // the picture it lights up from, kept for the way back
+    private var beforeKey = ""
 
     /**
      * Buttons being held down (not just lit): a ring fills inside each one, then stays closed.
@@ -530,7 +535,7 @@ class DevicePictureView(context: Context) : View(context) {
 
     override fun onDetachedFromWindow() {
         super.onDetachedFromWindow()
-        cache?.recycle(); cache = null; cacheKey = ""
+        cache?.recycle(); cache = null; cacheKey = ""; before?.recycle(); before = null; beforeKey = ""
         morph?.let { it.before.recycle(); it.after?.recycle() }; morph = null
     }
     private val morphPaint = Paint(Paint.FILTER_BITMAP_FLAG)
@@ -703,16 +708,21 @@ class DevicePictureView(context: Context) : View(context) {
         // so moving sticks and filling rings don't redraw the whole picture every frame
         val key = "${System.identityHashCode(picture)}|$width|$height|$sheet"
         if (key != cacheKey || cache == null) {
+            if (soft && !shouldersWhenUsed) { val b = before; val k = beforeKey; before = cache; beforeKey = cacheKey; cache = b; cacheKey = k }
+            if (key != cacheKey || cache == null) {
             if (cache?.width != width || cache?.height != height) { cache?.recycle(); cache = android.graphics.Bitmap.createBitmap(width, height, android.graphics.Bitmap.Config.ARGB_8888) }
             val c = cache!!
             c.eraseColor(0)
             val options = RenderOptions.create().viewPort(0f, 0f, width.toFloat(), height.toFloat())
             if (sheet.isNotEmpty()) options.css(sheet)
             picture.renderToCanvas(Canvas(c), options)
-            cacheKey = key
+            cacheKey = key }
         }
+        // lighting up: over the picture as it was. A press of your own is there at once
+        val rise = if (!soft || !animationsOn() || (lit intersect onThis(flashes.keys)).isNotEmpty()) 1f else ((now - litFrom) / Design.MOTION_GUIDE.toFloat()).coerceIn(0f, 1f).let { it * it * (3 - 2 * it) }
         val box0 = picture.documentViewBox
-        if (geo == null || box0 == null || !shouldersWhenUsed) canvas.drawBitmap(cache!!, 0f, 0f, null)
+        if (geo == null || box0 == null || !shouldersWhenUsed) { val b = before
+            if (rise < 1f && b != null && b.width == width && b.height == height) { canvas.drawBitmap(b, 0f, 0f, null); shoulderPaint.alpha = (255 * rise).toInt(); canvas.drawBitmap(cache!!, 0f, 0f, shoulderPaint) } else canvas.drawBitmap(cache!!, 0f, 0f, null) }
         if (geo == null) return
 
         // Picture units to view pixels (the picture is centred and keeps its shape)
@@ -721,7 +731,7 @@ class DevicePictureView(context: Context) : View(context) {
         pictureScale = scale
         val ox = (width - box.width() * scale) / 2f - box.left * scale
         val oy = (height - box.height() * scale) / 2f - box.top * scale
-        var animating = false
+        var animating = rise < 1f
 
         // Shoulder buttons only while used: everything else as drawn, each shoulder key at its own fade
         val shoulderRect = HashMap<String, RectF>()
@@ -776,7 +786,7 @@ class DevicePictureView(context: Context) : View(context) {
                 p = if (t <= 0f || t >= 1f) t else Design.EASE_STANDARD.getInterpolation(t)
             }
             val avoid = if (p > 0f) zonesExcept(k, lit - sticks.toSet(), geo, ox, oy, scale) else null
-            val fade = fadeFor(k)
+            val fade = fadeFor(k) ?: (255 * rise).toInt().takeIf { rise < 1f }
             val faded = fade?.let { canvas.saveLayerAlpha(0f, 0f, width.toFloat(), height.toFloat(), it) }
             // the remote's arrows are separate curved shapes close together: every ring keeps to its own side
             val sides = if (k in DPAD_ARMS && g.has("ring")) halfwayExcept(k, lit.filter { it in DPAD_ARMS }, geo, ox, oy, scale) else null

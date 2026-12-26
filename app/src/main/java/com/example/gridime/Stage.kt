@@ -116,6 +116,8 @@ abstract class Hero(context: Context) : FrameLayout(context) {
     open val typing: View? = null
     /** Takes the title's place (a name that writes itself). */
     open val sign: View? = null
+    /** Several short turns on one page: how many ([StageSteps] shows where you are). */
+    open val turns: Int get() = 0
     /** The sticks moved. True when that belonged to what this shows. */
     open fun sticks(e: MotionEvent): Boolean = false
 
@@ -205,20 +207,39 @@ class StageGround(context: Context, whatsNew: Boolean) : View(context) {
     val part get() = if (since == 0L) 1f else ((SystemClock.uptimeMillis() - since) / Design.LIGHT_WAVE.toFloat()).coerceIn(0f, 1f)
     fun take(t: Tone?, x: Float, y: Float, at: Long = SystemClock.uptimeMillis()) { if (t === tone) return; was = tone; tone = t; ox = x; oy = y; since = at; invalidate() }
     override fun onSizeChanged(w: Int, h: Int, a: Int, b: Int) = base.setBounds(0, 0, w, h)
+    /** Inlay's own light wanders, slowly, by the clock: the next page goes on where this one was. One picture, moved: nothing is painted again. */
+    private val roams = WhatsNew.motionAllowed()
+    private val place = RectF()
+    private fun drift() { if (!roams || !drifts) return; val a = SystemClock.uptimeMillis() % Design.STAGE_DRIFT_MS / Design.STAGE_DRIFT_MS.toDouble() * 2 * Math.PI; val mx = width * Design.STAGE_DRIFT; val my = height * Design.STAGE_DRIFT
+        val x = mx * kotlin.math.sin(a).toFloat(); val y = my * kotlin.math.sin(2 * a).toFloat(); place.set(x - mx, y - my, width + mx + x, height + my + y); base.light = place }
     private fun fill(c: Canvas, t: Tone?) {
-        if (t == null) return base.draw(c)
+        if (t == null) { drift(); return base.draw(c) }
         p.color = t.background; c.drawRect(0f, 0f, width.toFloat(), height.toFloat(), p)
         if (t.look?.pattern == RetroLook.Pattern.GRID) { p.color = t.look.patternColour; val g = GRID * dp; var x = g / 2; while (x < width) { c.drawRect(x, 0f, x + dp, height.toFloat(), p); x += g }; var y = g / 2; while (y < height) { c.drawRect(0f, y, width.toFloat(), y + dp, p); y += g } }
     }
     override fun onDraw(c: Canvas) {
-        val f = part; if (f >= 1f) return fill(c, tone)
+        val f = part; if (f >= 1f) { fill(c, tone); if (tone == null && roams && drifts) postInvalidateOnAnimation(); return }
         fill(c, was)
         val soft = SOFT * dp; val r = (hypot(maxOf(ox, width - ox), maxOf(oy, height - oy)) + soft) * f
         val s = c.saveLayer(0f, 0f, width.toFloat(), height.toFloat(), null); fill(c, tone)
         cut.shader = RadialGradient(ox, oy, r.coerceAtLeast(1f), intArrayOf(Color.BLACK, Color.BLACK, Color.TRANSPARENT), floatArrayOf(0f, (1 - soft / r.coerceAtLeast(1f)).coerceIn(0f, 1f), 1f), Shader.TileMode.CLAMP)
         c.drawRect(0f, 0f, width.toFloat(), height.toFloat(), cut); c.restoreToCount(s); postInvalidateOnAnimation()
     }
-    private companion object { const val GRID = 22f; const val SOFT = 190f }
+    companion object { private const val GRID = 22f; private const val SOFT = 190f; /** Off for the checks that compare two pictures. */ internal var drifts = true }
+}
+
+/** Where you are in a round: a short bar for every turn. Done and doing are in your colour, the rest wait. */
+@SuppressLint("ViewConstructor")
+class StageSteps(context: Context, private val of: Int, size: Float) : View(context) {
+    private val u = size * resources.displayMetrics.density / 14f; private val p = Paint(Paint.ANTI_ALIAS_FLAG)
+    var at = 0; set(v) { if (field == v) return; field = v; since = SystemClock.uptimeMillis(); invalidate() }
+    private var since = 0L
+    override fun onMeasure(w: Int, h: Int) = setMeasuredDimension(((WIDE + GAP) * of * u - GAP * u).roundToInt(), (17 * u).roundToInt())
+    override fun onDraw(c: Canvas) { val f = ((SystemClock.uptimeMillis() - since) / Design.MOTION_GUIDE.toFloat()).coerceIn(0f, 1f); val y = (height - HIGH * u) / 2; val r = HIGH * u / 2
+        for (i in 0 until of) { val x = i * (WIDE + GAP) * u; p.color = Design.STAGE_TILE_EDGE; c.drawRoundRect(x, y, x + WIDE * u, y + HIGH * u, r, r, p)
+            if (i <= at) { p.color = SettingsStyle.accent; c.drawRoundRect(x, y, x + WIDE * u * (if (i == at) .4f + .6f * f else 1f), y + HIGH * u, r, r, p) } }
+        if (f < 1f) postInvalidateOnAnimation() }
+    private companion object { const val WIDE = 18f; const val GAP = 5f; const val HIGH = 4f }
 }
 
 /** One page, laid out. */
@@ -235,6 +256,7 @@ class StageView(val host: Activity, val page: StagePage, at: Int, of: Int, val s
     var heading: TextView? = null; private set
     private var lineSize = 0f; private var lineRoom = 0f; private var lineHigh = 0f
     var count: TextView? = null; private set
+    var steps: StageSteps? = null; private set
     /** Other words in the same place, with buttons in them or not. [good]: in your colour, something went right. */
     fun say(title: String?, words: String?, good: Boolean = false) { title?.let { heading?.text = it }
         words?.let { w -> val old = line ?: return@let; val v = snug(w); if (good) (v as? TextView)?.setTextColor(SettingsStyle.accent); addView(v, indexOfChild(old), old.layoutParams); removeView(old); this.words.removeAll { it.first === old }; line = v } }
@@ -272,6 +294,7 @@ class StageView(val host: Activity, val page: StagePage, at: Int, of: Int, val s
         // The small line: what kind of news, and how far along
         if (page.look != Look.COVER) { var x = g.edge
             page.news?.let { n -> val k = StageKind(host, n, g.small); put(k, x, g.top, -1f, -1f); x += wide(k) + 14 }
+            if (hero.turns > 1) { val s = StageSteps(host, hero.turns, g.small); steps = s; put(s, x, g.top + 1, -1f, -1f); x += wide(s) + 12 }
             val n = text(page.count ?: "$at of $of", g.small, true, false, 1); if (page.count != null || at <= of) { count = n; put(n, if (whatsNew && page.look != Look.HANDS) g.w - g.edge - wide(n) else x, g.top + 1, -1f, -1f) }
         }
         when (page.look) {
@@ -374,7 +397,10 @@ abstract class StageActivity : Activity() {
         val v = StageView(this, pages[i], counts(i), counted, settings, whatsNew, room()); shown = v; v.names?.show(v.hero.first, now = true)
         val still = !WhatsNew.motionAllowed(); if (light && old != null && !still) v.light()
         root.removeAllViews(); root.addView(v, ViewGroup.LayoutParams(-1, -1))
-        v.post { if (shown === v) v.hero.start(still) } }
+        // ready before it is first seen: what a page sets up never pops in a frame later
+        var begun = false; fun begin() { if (!begun) { begun = true; if (shown === v) v.hero.start(still) } }
+        v.viewTreeObserver.let { o -> o.addOnPreDrawListener(object : android.view.ViewTreeObserver.OnPreDrawListener { override fun onPreDraw(): Boolean { (if (o.isAlive) o else v.viewTreeObserver).removeOnPreDrawListener(this); if (begun || shown !== v) return true; begin(); return !v.isLayoutRequested } }) }
+        v.post { if (v.isLaidOut) begin() else v.post { begin() } } }
     /**
      * The room there really is, in dp. Not what the configuration says: on Android 14 and older that leaves out the bars,
      * and these pages hide them (the Odin says 421 high and shows 469).

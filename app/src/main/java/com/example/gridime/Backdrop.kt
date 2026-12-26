@@ -119,6 +119,8 @@ class Backdrop(private val accent: Int, private val whatsNew: Boolean) : Drawabl
      * redraw many times a second). Soft gradients look the same scaled up. Made again only for a new size.
      */
     private var cache: android.graphics.Bitmap? = null
+    /** Where the light stands, when it wanders (null: where the page is). The grain never moves: that would shimmer. */
+    var light: android.graphics.RectF? = null
 
     override fun draw(canvas: Canvas) {
         val b = bounds
@@ -127,7 +129,8 @@ class Backdrop(private val accent: Int, private val whatsNew: Boolean) : Drawabl
         val c = cache?.takeIf { it.width == cw && it.height == ch } ?: android.graphics.Bitmap.createBitmap(cw, ch, android.graphics.Bitmap.Config.ARGB_8888).also {
             cache?.recycle(); cache = it; paintLight(Canvas(it), cw.toFloat(), ch.toFloat())
         }
-        canvas.drawBitmap(c, null, b, blit)
+        val at = light
+        if (at == null) canvas.drawBitmap(c, null, b, blit) else { val s = canvas.save(); canvas.clipRect(b); canvas.drawBitmap(c, null, at, blit); canvas.restoreToCount(s) }
         // Fine grain on top, at the screen's own resolution: dark gradients on OLED otherwise show faint
         // rings where one shade steps to the next (the soft light is painted at half size, which smooths
         // its own dithering away). A small random tile, repeated: one more texture, no extra memory to speak of.

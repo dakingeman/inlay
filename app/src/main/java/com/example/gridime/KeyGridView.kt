@@ -2699,18 +2699,20 @@ class KeyGridView(context: Context) : View(context) {
      * controller to use the keyboard"). While a guide shows, the other keys' small corner badges step back, so
      * there's one thing to look at.
      */
-    class Guide(val button: ControllerButton?, val dim: Boolean = false, val match: (Key) -> Boolean)
+    /** [id]: the same key asked for again keeps its light, instead of fading in once more. */
+    class Guide(val button: ControllerButton?, val dim: Boolean = false, val id: String? = null, val match: (Key) -> Boolean)
     var guide: Guide? = null
-        set(v) { field = v; guideAt = SystemClock.uptimeMillis(); invalidate() }
+        set(v) { if (v?.id == null || v.id != field?.id) guideAt = SystemClock.uptimeMillis(); field = v; invalidate() }
     private var guideAt = 0L
     /** For the checks: where the guide's badge was drawn last, and the room it had. */
     internal var guideBadgeForCheck: RectF? = null
     private fun drawGuide(canvas: Canvas, rows: List<List<Key>>, badges: Boolean) {
         val g = guide ?: run { guideBadgeForCheck = null; return }
         val now = SystemClock.uptimeMillis()
-        val inT = ((now - guideAt) / Design.MOTION_PAGE.toFloat()).coerceIn(0f, 1f)          // eases in, never pops
-        val phase = (now % Design.SETUP_PULSE_MS) / Design.SETUP_PULSE_MS.toFloat()
-        val pulse = 0.5f + 0.5f * kotlin.math.sin(2 * Math.PI * phase).toFloat()
+        val inT = ((now - guideAt) / Design.MOTION_GUIDE.toFloat()).coerceIn(0f, 1f).let { it * it * (3 - 2 * it) }          // eases in, never pops
+        // it breathes from its own beginning, so it never starts halfway through a breath
+        val phase = ((now - guideAt) % Design.SETUP_PULSE_MS) / Design.SETUP_PULSE_MS.toFloat()
+        val pulse = 0.5f - 0.5f * kotlin.math.cos(2 * Math.PI * phase).toFloat()
         // [dim]: everything but the key steps into the dark, so it's plain that this one's all you need (not while
         // its accents are up: they're what you look at then)
         if (!badges && g.dim && accents?.open != true) {

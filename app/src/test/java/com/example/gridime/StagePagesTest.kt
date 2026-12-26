@@ -77,7 +77,8 @@ class StagePagesTest : StageRig() {
     /** How far apart two pictures are at their most different spot (of 255), looked at every fifth pixel. */
     private fun apart(a: android.graphics.Bitmap, b: android.graphics.Bitmap): Int { var m = 0; for (y in 0 until a.height step 5) for (x in 0 until a.width step 5) { val p = a.getPixel(x, y); val q = b.getPixel(x, y); if (p != q) for (s in listOf(0, 8, 16)) m = maxOf(m, kotlin.math.abs((p shr s and 255) - (q shr s and 255))) }; return m }
     /** The cover's light goes round for ever: a round ends on the picture the next one begins with, and no moment jumps. */
-    @Test fun theCoverLoopsWithoutASeam() { val a = news(); idle(CoverKeys.LEAD + CoverKeys.RISE + 200); val one = look(a); var last = one; var most = 0; var moved = 0
+    @org.junit.After fun driftAgain() { StageGround.drifts = true }
+    @Test fun theCoverLoopsWithoutASeam() { StageGround.drifts = false; val a = news(); idle(CoverKeys.LEAD + CoverKeys.RISE + 200); val one = look(a); var last = one; var most = 0; var moved = 0
         val t0 = android.os.SystemClock.uptimeMillis(); while (true) { val left = CoverKeys.ROUND - (android.os.SystemClock.uptimeMillis() - t0); if (left <= 0) break; idle(minOf(100L, left)); val v = look(a); most = maxOf(most, apart(last, v)); moved = maxOf(moved, apart(one, v)); last = v }
         val late = android.os.SystemClock.uptimeMillis() - t0 - CoverKeys.ROUND; assertTrue("a round ends where it began: ${apart(one, last)}, $late ms late", late < 20 && apart(one, last) <= 2); assertTrue("you can see it move: $moved", moved >= 25); assertTrue("and it never jumps: $most in a tenth of a second", most <= 12) }
     /** On the way to the hidden themes the last keyboard goes altogether: only the dark keys are left, on plain ground. */
