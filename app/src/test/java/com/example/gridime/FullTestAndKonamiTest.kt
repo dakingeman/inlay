@@ -176,6 +176,12 @@ class FullTestAndKonamiTest {
     @Test @Config(sdk = [34], qualifiers = "w827dp-h412dp-land-xhdpi") fun rewardLifted() = reward("lifted", false, PictureChoice.HANDHELD)
     @Test @Config(sdk = [34], qualifiers = "w827dp-h412dp-land-xhdpi") fun rewardController() = reward("controller", true, PictureChoice.CONTROLLER)
     @Test @Config(sdk = [34], qualifiers = "w360dp-h640dp-port-xxhdpi") fun rewardPhone() = reward("phone", true, PictureChoice.VERTICAL)
+    /** Leaving while the reward still plays doesn't lose it, and nine of the ten presses are not enough. */
+    @Test @Config(sdk = [34], qualifiers = "w827dp-h412dp-land-xhdpi") fun foundIsKeptAtOnce() {
+        val a = open(full = true); call(a, "startButtonTest"); idle(900)
+        code.dropLast(1).forEach { tap(a, it) }; assertFalse("nine presses", KeyboardSettings.load(context).retroUnlocked)
+        tap(a, code.last()); assertTrue("ten", KeyboardSettings.load(context).retroUnlocked); a.finish()
+    }
     @Test @Config(sdk = [34], qualifiers = "w827dp-h412dp-land-xhdpi") fun anyPressSkipsReward() {
         val a = open(full = true); call(a, "startButtonTest"); idle(900)
         code.forEach { tap(a, it) }; idle(800)

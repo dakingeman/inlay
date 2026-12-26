@@ -68,7 +68,7 @@ class CoverKeys(context: Context, private val version: String) : Hero(context) {
         val goes = lamp(ROOM); val stays = lamp(LAMP * ROOM); val both = ComposeShader(ComposeShader(goes, stays, PorterDuff.Mode.ADD), Backdrop.grain(18), PorterDuff.Mode.ADD) }
     /** How lit this key is by a quiet press: quickly there, slowly gone, always at the same moments of a round, so the round still ends where it began. */
     private fun pressed(row: Int, col: Int, at: Float): Float { val since = PRESSES.firstOrNull { it[1] == row && it[2] == col }?.let { at - it[0] } ?: return 0f; return if (since < 0) 0f else if (since < 90) since / 90 else (1 - (since - 90) / 750).coerceAtLeast(0f).let { it * it } }
-    companion object { /** Keys pressed now and then on the cover (Emre's idea of 26 Dec 2026, "I don't know"): off until he has seen both. */ internal var presses = false
+    companion object { /** Keys pressed now and then on the cover (Emre's pick of 26 Dec 2026, U36-1B). False = the light alone (1A). */ internal var presses = true
         /** When in the round, which row, which key: on the side the light isn't. */ private val PRESSES = listOf(intArrayOf(1000, 1, 0), intArrayOf(1420, 1, -1), intArrayOf(3300, 1, 1), intArrayOf(5300, -1, -1), intArrayOf(5680, -1, 0)); private const val PRESS_FACE = 46; private const val PRESS_EDGE = 110
         const val LEAD = 350L; const val RISE = 1100L; /** Once round the version: slow enough to notice only when you look. */ const val ROUND = 8000L; private const val LIP = 5f; private const val EDGE = 40f; private const val REACH = 2.3f; private const val SET_OFF = 1200f; private const val STOPS = 12; /** What stays on round the lit key. */ private const val LAMP = .3f; /** How strong the light is in its picture, so both of them and the grain fit in it together: past full, blue turns green. */ private const val ROOM = .7f }
 }
@@ -339,9 +339,9 @@ class ThemesHero(context: Context, private val own: KeyboardSettings, private va
     override fun button(code: Int, down: Boolean): Boolean { val d = when (code) { KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_DPAD_UP -> -1; KeyEvent.KEYCODE_BUTTON_R1, KeyEvent.KEYCODE_DPAD_DOWN -> 1; else -> return false }; if (down) { stop(); wear((i.coerceAtLeast(0) + d + count) % count) }; return true }
     companion object { /** How long the last keyboard takes to go. */ const val GONE = 260L
         /** Where to begin, and no more than that. */
-        private const val HINT = "Start where your buttons light up."
+        const val HINT = "Start where your buttons light up."
         /** For whoever found them already: thanks, and still not a name. */
-        private const val THANKS = "Nobody told you. Nicely done."
+        const val THANKS = "30 lives not included. Thanks for playing."
         /** Each name's own little key: its ground, its edge and its light. */
         fun swatch(names: List<String>): Mark { val p = Paint(Paint.ANTI_ALIAS_FLAG); return { c, i, cx, cy, u, _ -> val t = names.getOrNull(i)?.let { n -> (0..60).firstNotNullOf { k -> runCatching { Palette.toneAt(k) }.getOrNull()?.takeIf { it.name == n } } } ?: DARK; val q = RectF(cx - 12 * u, cy - 8 * u, cx + 12 * u, cy + 8 * u)
             p.style = Paint.Style.FILL; p.color = t.background; c.drawRoundRect(q, 5 * u, 5 * u, p); q.inset(.75f * u, .75f * u); p.style = Paint.Style.STROKE; p.strokeWidth = Design.STROKE_STAGE_SWATCH * u; p.color = if (t === DARK) Design.STAGE_FRAME else t.ownHighlight ?: t.edge; c.drawRoundRect(q, 4.3f * u, 4.3f * u, p)

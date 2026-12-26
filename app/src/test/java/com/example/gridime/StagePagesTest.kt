@@ -65,7 +65,13 @@ class StagePagesTest : StageRig() {
         assertEquals("And three more", a.shown!!.heading!!.text.toString()); assertEquals("a hint where to begin, and no more", "Start where your buttons light up.", (a.shown!!.line as TextView).text.toString()) }
     /** Found already: a thank-you in the same place, and still not a name. Everyone else sees the page as it was. */
     @Test fun thanksForFinding() { fun last(a: StageActivity): List<String> { idle(300); until<ThemesHero>(a); repeat(2) { tap(a, KeyEvent.KEYCODE_BUTTON_R1); idle(100) }; return listOf(a.shown!!.page.names.last(), a.shown!!.heading!!.text.toString(), (a.shown!!.line as TextView).text.toString()) }
-        assertEquals(listOf("Found", "And the three you found", "Nobody told you. Nicely done."), last(news(base.copy(retroUnlocked = true)))); assertEquals(listOf("? ? ?", "And three more", "Start where your buttons light up."), last(news())) }
+        assertEquals(listOf("Found", "And the three you found", ThemesHero.THANKS), last(news(base.copy(retroUnlocked = true)))); assertEquals(listOf("? ? ?", "And three more", "Start where your buttons light up."), last(news())) }
+    /** Coming from 1.3 as 1.3 saved it, on every kind of screen: found sees the thanks, everyone else the question, and neither a word of the other. */
+    @Test fun eachSeesTheirOwn() { for (found in listOf(true, false, null)) for (q in listOf("w833dp-h468dp-land-369dpi", "w360dp-h740dp-port-xxhdpi", "w480dp-h312dp-land-xhdpi", "w960dp-h540dp-land-television-xhdpi")) { org.robolectric.RuntimeEnvironment.setQualifiers(q)
+        base.copy(whatsNewSeen = "1.3.0").save(context); val f = java.io.File(context.filesDir, "settings.json"); val o = org.json.JSONObject(f.readText()); if (found == null) o.remove("retro_unlocked") else o.put("retro_unlocked", found); f.writeText(o.toString())
+        val a = Robolectric.buildActivity(NewsActivity::class.java).setup().get(); idle(300); until<ThemesHero>(a); repeat(2) { tap(a, KeyEvent.KEYCODE_BUTTON_R1); idle(100) }; val said = (a.pagesForCheck().flatMap { it.names + it.title + it.line } + a.shown!!.heading!!.text + (a.shown!!.line as? TextView)?.text).map { "$it" }; val short = a.shown!!.line == null; val where = "$found on $q"
+        val thanks = listOf("Found", "And the three you found", ThemesHero.THANKS); val ask = listOf("? ? ?", "And three more", ThemesHero.HINT); val (yes, no) = if (found == true) thanks to ask else ask to thanks
+        for (w in if (short) yes.take(2) else yes) assertTrue("$where: $w", w in said); for (w in no) assertFalse("$where: $w", w in said); a.finish(); idle(100) } }
     /** What's new can be left from any page the way the tour can, and then it counts as seen. */
     @Test fun skipWhatsNew() { val a = news(base.copy(whatsNewSeen = "1.3.0")); idle(300); repeat(2) { tap(a, KeyEvent.KEYCODE_DPAD_RIGHT); idle(200) }; tap(a, START, 200); idle(1500); assertFalse("a tap doesn't", a.isFinishing); assertEquals(2, a.pagesForCheck().indexOf(a.shown!!.page))
         send(a, START, true); idle(900); send(a, START, false); idle(200); assertTrue(a.isFinishing); assertEquals(WhatsNew.VERSION, now().whatsNewSeen) }
@@ -84,9 +90,13 @@ class StagePagesTest : StageRig() {
     private fun apart(a: android.graphics.Bitmap, b: android.graphics.Bitmap): Int { var m = 0; for (y in 0 until a.height step 5) for (x in 0 until a.width step 5) { val p = a.getPixel(x, y); val q = b.getPixel(x, y); if (p != q) for (s in listOf(0, 8, 16)) m = maxOf(m, kotlin.math.abs((p shr s and 255) - (q shr s and 255))) }; return m }
     /** The cover's light goes round for ever: a round ends on the picture the next one begins with, and no moment jumps. */
     @org.junit.After fun driftAgain() { StageGround.drifts = true }
-    @Test fun theCoverLoopsWithoutASeam() { StageGround.drifts = false; val a = news(); idle(CoverKeys.LEAD + CoverKeys.RISE + 200); val one = look(a); var last = one; var most = 0; var moved = 0
+    @Test fun theCoverLoopsWithoutASeam() = seam(false)
+    /** The same with keys pressed now and then: those are meant to be quick, but the round still ends where it began. */
+    @Test fun theCoverLoopsWithPresses() { assertTrue("on (U36-1B)", CoverKeys.presses); seam(true) }
+    private fun seam(pressed: Boolean) { CoverKeys.presses = pressed; try { round(pressed) } finally { CoverKeys.presses = true } }
+    private fun round(pressed: Boolean) { StageGround.drifts = false; val a = news(); idle(CoverKeys.LEAD + CoverKeys.RISE + 200); val one = look(a); var last = one; var most = 0; var moved = 0
         val t0 = android.os.SystemClock.uptimeMillis(); while (true) { val left = CoverKeys.ROUND - (android.os.SystemClock.uptimeMillis() - t0); if (left <= 0) break; idle(minOf(100L, left)); val v = look(a); most = maxOf(most, apart(last, v)); moved = maxOf(moved, apart(one, v)); last = v }
-        val late = android.os.SystemClock.uptimeMillis() - t0 - CoverKeys.ROUND; assertTrue("a round ends where it began: ${apart(one, last)}, $late ms late", late < 20 && apart(one, last) <= 2); assertTrue("you can see it move: $moved", moved >= 25); assertTrue("and it never jumps: $most in a tenth of a second", most <= 12) }
+        val late = android.os.SystemClock.uptimeMillis() - t0 - CoverKeys.ROUND; assertTrue("a round ends where it began: ${apart(one, last)}, $late ms late", late < 20 && apart(one, last) <= 2); assertTrue("you can see it move: $moved", moved >= 25); if (pressed) assertTrue("you can see a press: $most", most > 12) else assertTrue("and it never jumps: $most in a tenth of a second", most <= 12) }
     /** On the way to the hidden themes the last keyboard goes altogether: only the dark keys are left, on plain ground. */
     @Test fun nothingBehindTheSecret() { val a = news(); idle(300); until<ThemesHero>(a); idle(700); val h = a.shown!!.hero as ThemesHero; val shots = HashMap<Int, android.graphics.Bitmap>()
         for (from in listOf(0, 1)) { h.stop(); h.wear(from); idle(900); h.wear(2); idle(1200); val v = look(a); shots[from] = v; val at = IntArray(2); h.getLocationInWindow(at); val ground = v.getPixel(at[0] + 3, at[1] + h.kb.top + 40)

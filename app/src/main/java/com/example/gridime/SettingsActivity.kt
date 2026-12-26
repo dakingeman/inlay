@@ -2728,6 +2728,8 @@ class SettingsActivity : Activity() {
         // the last card drops "new" and its sparks, and no tab or setting changes
         val again = settings.retroUnlocked
         secretScreen.again = again
+        // counted the moment it's found: leaving during the reward must not lose it (What's new thanks whoever found it)
+        if (!again) { settings = settings.copy(retroUnlocked = true); settings.save(this) }
         secretScreen.onDone = {
             val keyboardComesBack = keyboardWasUp
             endButtonTest()
