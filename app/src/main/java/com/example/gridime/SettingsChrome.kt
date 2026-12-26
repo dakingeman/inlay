@@ -304,10 +304,11 @@ class TabBar(
 
     var selected = 0
         private set
+    /** Where the row of tabs has slid to, when they don't all fit. The highlight itself is on the chosen tab at once ([selected]). */
     private var indicator = 0f
     private var anim: ValueAnimator? = null
 
-    /** Where the highlight is (between tabs while it slides). */
+    /** Where the row stands (between tabs while it slides). */
     val indicatorAt: Float get() = indicator
 
     /**
@@ -355,9 +356,8 @@ class TabBar(
         selected = index
         anim?.cancel()
         anim = ValueAnimator.ofFloat(indicator, index.toFloat()).apply {
-            // Quick, so the fill keeps up with fast presses; the ring and the slide ride on the same value
             duration = TAB_MOTION_MS
-            interpolator = Design.EASE_STANDARD          // the fill moves across: eases in and out
+            interpolator = Design.EASE_STANDARD
             addUpdateListener {
                 indicator = it.animatedValue as Float
                 invalidate()
@@ -451,15 +451,11 @@ class TabBar(
         fill.color = SettingsStyle.blend(SettingsStyle.surface, SettingsStyle.track, c)
         tabRects.forEach { val s = shaped(it); val rr = s.height() / 2f; canvas.drawRoundRect(s, rr, rr, fill) }
 
-        // Sliding indicator
-        val a = shaped(tabRects[floor(indicator).toInt().coerceIn(0, tabRects.lastIndex)])
-        val b = shaped(tabRects[ceil(indicator).toInt().coerceIn(0, tabRects.lastIndex)])
-        val t = indicator - floor(indicator)
+        // The highlight: on the chosen tab from the first frame, never on its way there (Emre, 26 Dec 2026: "still lingers on the previous tab")
+        val a = shaped(tabRects[selected.coerceIn(0, tabRects.lastIndex)])
         val r = a.height() / 2f
         fill.color = SettingsStyle.accent
-        canvas.drawRoundRect(
-            a.left + (b.left - a.left) * t, a.top, a.right + (b.right - a.right) * t, a.bottom, r, r, fill
-        )
+        canvas.drawRoundRect(a, r, r, fill)
 
         if (c > 0.35f) for (m in marks) if (m in tabRects.indices && sign(m) > 0f) {
             val bar = shaped(tabRects[m])
@@ -470,7 +466,7 @@ class TabBar(
             val baseline = a.centerY() - (text.descent() + text.ascent()) / 2f
             text.alpha = 255
             titles.forEachIndexed { i, title ->
-                val onIndicator = 1f - min(1f, abs(indicator - i))
+                val onIndicator = if (i == selected) 1f else 0f
                 text.color = SettingsStyle.blend(SettingsStyle.textSecondary, SettingsStyle.onAccent, onIndicator)
                 text.alpha = (255 * chrome).roundToInt()
                 val shift = if (signed) -Design.SIGN_TAB_ROOM * dp / 2f else signRoom * room(i) / 2f
@@ -502,8 +498,7 @@ class TabBar(
         // Focus (moving through the tabs without shoulder buttons): a ring round the tab. On the
         // chosen tab it rides with the fill, so the two always move as one
         if (c == 0f && hasFocus() && focusSlot < titles.size) {
-            val f = if (focusSlot == selected) RectF(
-                a.left + (b.left - a.left) * t, a.top, a.right + (b.right - a.right) * t, a.bottom) else tabRects[focusSlot.coerceIn(0, tabRects.lastIndex)]
+            val f = if (focusSlot == selected) a else tabRects[focusSlot.coerceIn(0, tabRects.lastIndex)]
             // On the tab's own edge, never outside it, so it can't reach the next tab (design audit, 28 Oct 2026)
             // On the chosen (accent-filled) tab the ring is drawn in the text colour, a little inside the edge
             val onChosen = focusSlot == selected

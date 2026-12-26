@@ -84,7 +84,7 @@ object SettingsStyle {
     private val argb = ArgbEvaluator()
     fun blend(from: Int, to: Int, t: Float): Int = argb.evaluate(t.coerceIn(0f, 1f), from, to) as Int
 
-    /** Rounded background: filled + accent ring when focused, soft fill when pressed. */
+    /** Rounded background: filled + accent ring when focused, soft fill when pressed. No fades: two rows never wear the ring at once. */
     fun focusBackground(context: Context, radiusDp: Float): Drawable {
         val dp = context.resources.displayMetrics.density
         ringWidth = (Design.STROKE_FOCUS * dp).roundToInt()
@@ -97,8 +97,6 @@ object SettingsStyle {
             }
         }
         return StateListDrawable().apply {
-            setEnterFadeDuration(Design.MOTION_FADE.toInt())
-            setExitFadeDuration(Design.MOTION_CONTROL.toInt())
             addState(intArrayOf(android.R.attr.state_focused), shape(surfaceFocused, ring = true))
             addState(intArrayOf(android.R.attr.state_pressed), shape(surfaceFocused, ring = false))
             addState(intArrayOf(), shape(Color.TRANSPARENT, ring = false))
@@ -328,10 +326,7 @@ abstract class SettingRow(
                 return true
             }
             KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> {
-                if (event.repeatCount == 0 && interactive) {
-                    pressBounce()
-                    activate()
-                }
+                if (event.repeatCount == 0 && interactive) activate()          // the row itself stays still, as with the D-pad (Emre, 26 Dec 2026: "it flickers")
                 return true
             }
         }
@@ -385,14 +380,6 @@ abstract class SettingRow(
             canvas.drawCircle(x, y, (4f + 12f * markIn) * dp, markPaint)
             markPaint.style = Paint.Style.FILL; markPaint.isAntiAlias = false
         }
-    }
-
-    /** A small press-in and release, so every action feels physical. */
-    protected fun pressBounce() {
-        animate().cancel()
-        scaleX = 0.985f
-        scaleY = 0.985f
-        animate().scaleX(1f).scaleY(1f).setDuration(Design.MOTION_PRESS).setInterpolator(Design.EASE_OUT).start()
     }
 }
 

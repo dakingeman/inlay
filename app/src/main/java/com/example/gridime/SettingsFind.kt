@@ -352,7 +352,6 @@ class FindPanel(context: Context) : LinearLayout(context) {
             cornerRadius = Design.RADIUS_ROW * dp; setColor(fill)
             if (ring) setStroke((Design.STROKE_FOCUS * dp).roundToInt(), SettingsStyle.accent)
         }
-        setEnterFadeDuration(Design.MOTION_FADE.toInt()); setExitFadeDuration(Design.MOTION_CONTROL.toInt())
         addState(intArrayOf(android.R.attr.state_selected), shape(SettingsStyle.surfaceFocused, ring = true))
         addState(intArrayOf(), shape(android.graphics.Color.TRANSPARENT, ring = false))
     }
