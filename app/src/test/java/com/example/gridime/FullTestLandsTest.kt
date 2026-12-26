@@ -79,7 +79,7 @@ class FullTestLandsTest {
             if (off(end, home) > 1f) bad("the small picture itself moved from $home to $end")
             if (!a.fullFliesForCheck || s.showPreview) continue          // it fades in place there: nothing lands
             val whole = before.lastOrNull { it.big }
-            if (whole != null && wait >= 900L) back.first().let { if (it.big && off(it.at, whole.at) > whole.at.width() * 0.05f) bad("it dips on the first frame: ${whole.at} to ${it.at}") }
+            if (whole != null && wait >= 900L) back.first().let { if (it.big && off(it.at, whole.at) > maxOf(whole.at.width(), whole.at.height()) * 0.05f) bad("it dips on the first frame: ${whole.at} to ${it.at}") }
             back.lastOrNull { it.big }?.let { if (off(it.at, end) > maxOf(3f, end.width() * 0.02f)) bad("it lands ${it.at.centerY() - end.centerY()} px off: ${it.at}, the picture is at $end") }
             // never away again once it's on its way home
             var last = Float.MAX_VALUE

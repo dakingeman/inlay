@@ -659,9 +659,10 @@ class SettingsActivity : Activity() {
             accent = settings.activeAccent
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         }
-        // Beside the page the picture stands on a stage of fixed height, sized for the tallest picture (the vertical
-        // handheld) and the room left above the words. Every picture sits on the stage's floor, so switching between
-        // them never moves the words under them or the block as a whole: only the drawing changes.
+        // Beside the page the picture and its words are one group in the middle of their room. The stage is exactly as tall
+        // as what is drawn, without the blank edge some pictures have, so the words are equally close under every device and
+        // there's as much air above the group as below it. The two-screen handheld stands equally tall close and whole:
+        // nothing around it moves while it glides.
         pictureStage = FrameLayout(this).apply {
             clipChildren = false          // the two-screen handheld moves between two sizes here
             addView(guidePicture, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -670,6 +671,7 @@ class SettingsActivity : Activity() {
         pictureBlock = object : LinearLayout(this) {
             private var stageKey = ""
             private var belowMost = 0
+            init { clipChildren = false }
             override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
                 val w = MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.AT_MOST)
                 val free = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
@@ -680,17 +682,27 @@ class SettingsActivity : Activity() {
                     c.measure(w, free)
                     below += c.measuredHeight + ((c.layoutParams as? LinearLayout.LayoutParams)?.topMargin ?: 0)
                 }
-                val lp = pictureStage.layoutParams
+                val lp = pictureStage.layoutParams; val stands = guidePicture.layoutParams as FrameLayout.LayoutParams
+                stands.height = ViewGroup.LayoutParams.WRAP_CONTENT; stands.bottomMargin = 0
                 if (pictureOnStage && MeasureSpec.getMode(heightMeasureSpec) != MeasureSpec.UNSPECIFIED) {
                     // The words are measured first; the most they've needed at this size is kept, so a caption one
                     // line longer for another picture doesn't nudge the stage either
-                    val key = "${MeasureSpec.getSize(widthMeasureSpec)}x${MeasureSpec.getSize(heightMeasureSpec)}"
+                    val key = "${MeasureSpec.getSize(widthMeasureSpec)}x${MeasureSpec.getSize(heightMeasureSpec)} ${controls.kind}"
                     if (key != stageKey) { stageKey = key; belowMost = 0 }
                     belowMost = maxOf(belowMost, below)
-                    val tallest = (guidePicture.maxHeightDp * DevicePictureView.TALL_BOOST * resources.displayMetrics.density).toInt()
-                    lp.height = minOf(tallest, MeasureSpec.getSize(heightMeasureSpec) - belowMost).coerceAtLeast(0)
+                    val room = (MeasureSpec.getSize(heightMeasureSpec) - belowMost).coerceAtLeast(0)
+                    val near = DevicePicture.closeUps && controls.kind == DeviceKind.DUAL
+                    val ink = guidePicture.inkShare(near)
+                    val tall = minOf(guidePicture.heightAt(MeasureSpec.getSize(widthMeasureSpec), near), room * PICTURE_AIR / ink.height())
+                    stands.height = tall.toInt(); stands.bottomMargin = -((1f - ink.bottom) * tall).roundToInt()
+                    lp.height = (ink.height() * tall).roundToInt()
                 } else lp.height = ViewGroup.LayoutParams.WRAP_CONTENT
                 super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+                // The slot keeps room for the tallest thing that takes the words' place. The words are what you see most,
+                // so the group is centred by them, and the rest hangs below as far as there's room
+                val left = MeasureSpec.getSize(heightMeasureSpec) - measuredHeight
+                if (pictureOnStage && left > 0 && pictureSlot.visibility != View.GONE)
+                    setMeasuredDimension(measuredWidth, measuredHeight - minOf(left, pictureSlot.measuredHeight - pictureTitle.measuredHeight - px(Design.SPACE_S) - pictureCaption.measuredHeight).coerceAtLeast(0))
             }
         }.apply {
             orientation = LinearLayout.VERTICAL
@@ -710,6 +722,7 @@ class SettingsActivity : Activity() {
                 setTextColor(SettingsStyle.textSecondary)
                 gravity = Gravity.CENTER
                 setLineSpacing(0f, Design.LINE_CAPTION)
+                breakStrategy = android.graphics.text.LineBreaker.BREAK_STRATEGY_BALANCED      // centred lines of about the same length
             }
             pictureWords = LinearLayout(context).apply {
                 orientation = LinearLayout.VERTICAL
@@ -723,10 +736,10 @@ class SettingsActivity : Activity() {
             liveCaption = LiveCaption(context).apply { visibility = View.INVISIBLE }
             demoTv = DemoScreen(context).apply { picture = guidePicture; guidePicture.tv = this; visibility = View.INVISIBLE }
             pictureSlot = object : FrameLayout(context) {
-                private var most = 0; private var mostWidth = 0
+                private var most = 0; private var mostWidth = 0; private var mostFor: DeviceKind? = null
                 override fun onMeasure(w: Int, h: Int) {
                     super.onMeasure(w, h)
-                    if (!pictureOnStage || mostWidth != measuredWidth) { most = 0; mostWidth = measuredWidth }
+                    if (!pictureOnStage || mostWidth != measuredWidth || mostFor != controls.kind) { most = if (pictureOnStage) tallestJob(measuredWidth) else 0; mostWidth = measuredWidth; mostFor = controls.kind }
                     most = maxOf(most, measuredHeight)
                     if (pictureOnStage) setMeasuredDimension(measuredWidth, most)
                 }
@@ -736,7 +749,8 @@ class SettingsActivity : Activity() {
         picturePanel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setPadding(0, px(Design.SPACE_L), px(Design.SPACE_XL), px(Design.SPACE_L))
+            clipChildren = false
+            padPicture(0)
             visibility = View.GONE
         }
         val body = LinearLayout(this).apply {
@@ -825,7 +839,7 @@ class SettingsActivity : Activity() {
             if (bottom - top == oldBottom - oldTop) return@addOnLayoutChangeListener
             // The page starts below the tabs, and scrolls up underneath them
             scroll.setPadding(0, bottom - top, 0, 0)
-            picturePanel.setPadding(0, bottom - top + px(Design.SPACE_L), px(Design.SPACE_XL), px(Design.SPACE_L))
+            picturePanel.padPicture(bottom - top)
             applySheet(sheetProgress)
         }
         root.addView(dock, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
@@ -987,6 +1001,9 @@ class SettingsActivity : Activity() {
         } else { content.animate().cancel(); content.alpha = 1f; content.translationX = 0f }
     }
 
+    /** The picture's room: under the tabs, and as far from the line beside the page as from the screen's edge, where the tabs end too. */
+    private fun LinearLayout.padPicture(tabs: Int) = setPadding(px(Design.SPACE_XS), tabs + px(Design.SPACE_L), px(Design.SPACE_L), px(Design.SPACE_L))
+
     /**
      * The Button guide's picture: beside the page on wide screens (it stays put while the rows
      * scroll), at the top of the page on narrow ones. Other pages get the full width back.
@@ -1025,7 +1042,7 @@ class SettingsActivity : Activity() {
     private fun answerOnPicture(row: SettingRow?) {
         val a = row?.onPicture?.invoke() ?: OnPicture()
         guidePicture.answer(a)
-        if (::demoTv.isInitialized) demoTv.visibility = if (a.demo != null && controls.kind.screen == DeviceKind.Screen.BESIDE) View.VISIBLE else View.INVISIBLE
+        if (::demoTv.isInitialized) demoTv.visibility = if (controls.kind.screen != DeviceKind.Screen.BESIDE) View.GONE else if (a.demo != null) View.VISIBLE else View.INVISIBLE   // no room kept for a TV that never comes
         wordsUnderPicture()
     }
     /** The words under the picture show unless something else has their place: a job's lines, the test's, or the small TV. */
@@ -2360,6 +2377,20 @@ class SettingsActivity : Activity() {
         return if (!JobHints.twoStick || JobHints.map.buttonFor(j) == button) null else "${buttonName(button)} in Normal and Split"
     }
 
+    /** What stands under the picture for a job while nothing is going on. */
+    private fun linesOf(j: Job): Pair<String?, List<String>> = combosOf(j).let { (steppedAside(j) ?: j.hint.takeIf { _ -> it.size < 2 }) to it }
+
+    /** The room the longest of them needs at this width: kept from the start, so a narrow screen doesn't move the picture when you reach that row. */
+    private fun tallestJob(width: Int): Int {
+        if (controls.remote) return 0
+        val probe = JobLines(this)
+        return Job.MAPPABLE.maxOf { j ->
+            linesOf(j).let { (quiet, main) -> probe.show(quiet, main, settings.shownButtonStyle) }
+            probe.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+            probe.measuredHeight
+        }
+    }
+
     private fun refreshJobLines(at: SettingRow?) {
         val shown = wideScreen && !testing
         if (at is BorrowedRow && shown) {
@@ -2372,12 +2403,12 @@ class SettingsActivity : Activity() {
         // (INVISIBLE, not GONE: it keeps its room)
         wordsUnderPicture()
         if (j == null) return
-        val combos = combosOf(j); val swap = swapOn(row?.job)
+        val swap = swapOn(row?.job)
         val (quiet, main) = when {
             mapping === row && refused != null -> refused to listOf("Press another button")
             mapping === row -> "Press the new button" to listOf("D-pad Cancel")
             swap != null -> swap.took to listOf("{X} Undo")
-            else -> (steppedAside(j) ?: j.hint.takeIf { combos.size < 2 }) to combos
+            else -> linesOf(j)
         }
         jobLines.show(quiet, main, settings.shownButtonStyle)
     }
@@ -3143,6 +3174,7 @@ class SettingsActivity : Activity() {
         const val SIGN_IN_MS = Design.MOTION_SIGN   // Look's sign growing in, with its ring
         const val TOP_SNAP_DP = 72f         // closer to the top than this, a scroll goes right to it
         const val PICTURE_DEVICE_DP = 165f    // the Buttons tab's picture, with its caption below
+        const val PICTURE_AIR = 0.9f          // beside the page the most of its room a tall picture (vertical, remote) takes, so it keeps some air
         const val PICTURE_NARROW_DP = 150f
         /** A two-screen handheld is half screens: a little taller, so what its upper one shows can be read. */
         const val PICTURE_NARROW_DUAL_DP = 176f

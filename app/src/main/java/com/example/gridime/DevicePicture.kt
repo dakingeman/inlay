@@ -696,8 +696,8 @@ class DevicePictureView(context: Context) : View(context) {
         return android.graphics.RectF(l, t, l + b.width() * sc, t + b.height() * sc)
     }
     /** The part of the picture that is drawn on, as shares of its width and height. */
-    fun inkShare(): android.graphics.RectF = inks.getOrPut("$kind|${shown?.second}|$sticks|$bare|$close") { val full = android.graphics.RectF(0f, 0f, 1f, 1f); val b = svg?.documentViewBox ?: return full
-        val w = 240; val h = (w * b.height() / b.width()).roundToInt().coerceAtLeast(1); val bmp = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888); svg!!.renderToCanvas(Canvas(bmp), RenderOptions.create().viewPort(0f, 0f, w.toFloat(), h.toFloat()))
+    fun inkShare(near: Boolean = close): android.graphics.RectF = inks.getOrPut("$kind|${shown?.second}|$sticks|$bare|$near") { val full = android.graphics.RectF(0f, 0f, 1f, 1f); val svg = (if (near == close) svg else other()) ?: return full; val b = svg.documentViewBox
+        val w = 240; val h = (w * b.height() / b.width()).roundToInt().coerceAtLeast(1); val bmp = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888); svg.renderToCanvas(Canvas(bmp), RenderOptions.create().viewPort(0f, 0f, w.toFloat(), h.toFloat()))
         val px = IntArray(w * h); bmp.getPixels(px, 0, w, 0, 0, w, h); bmp.recycle(); var l = w; var t = h; var r = -1; var e = -1; for (i in px.indices) if (px[i] ushr 24 > 60) { val x = i % w; val y = i / w; l = min(l, x); r = maxOf(r, x); t = min(t, y); e = maxOf(e, y) }
         if (r < l) full else android.graphics.RectF(l / w.toFloat(), t / h.toFloat(), (r + 1f) / w, (e + 1f) / h) }
     internal fun pictureScaleForTest(): Float { val b = svg?.documentViewBox ?: return 1f; return min(width / b.width(), height / b.height()) }
@@ -718,12 +718,16 @@ class DevicePictureView(context: Context) : View(context) {
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val w = MeasureSpec.getSize(widthMeasureSpec)
-        // A tall picture (the vertical handheld) may be taller, so it's never drawn narrower
-        // than the kit allows; the parent's limit still applies
-        val limit = maxHeightDp * dp * (if (tallBoost && aspect() < 0.8f) TALL_BOOST else 1f)
-        var h = min(w / aspect(), limit)
+        var h = heightAt(w)
         if (MeasureSpec.getMode(heightMeasureSpec) != MeasureSpec.UNSPECIFIED) h = min(h, MeasureSpec.getSize(heightMeasureSpec).toFloat() - roomBelowPx)
         setMeasuredDimension(w, h.coerceAtLeast(0f).toInt())
+    }
+
+    /** How tall the picture is at this width when nothing else limits it, close to the buttons ([near]) or whole. */
+    fun heightAt(w: Int, near: Boolean = close): Float {
+        val shape = (if (near == close) null else other()?.documentViewBox)?.let { it.width() / it.height() } ?: aspect()
+        // A tall picture (the vertical handheld) may be taller, so it's never drawn narrower than the kit allows; the parent's limit still applies
+        return min(w / shape, maxHeightDp * dp * (if (tallBoost && shape < 0.8f) TALL_BOOST else 1f))
     }
 
     /** Room to leave under the picture for what sits below it in the same column (the tour's loop bar). */
