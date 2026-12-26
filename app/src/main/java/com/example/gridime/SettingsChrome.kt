@@ -156,6 +156,7 @@ private const val TAB_MOTION_MS = Design.MOTION_CONTROL
 class TabBar(
     context: Context,
     private val titles: List<String>,
+    private val signs: List<Sign>,
     private val onTap: (Int) -> Unit
 ) : View(context) {
 
@@ -378,8 +379,6 @@ class TabBar(
 
     private fun layoutTabs() {
         tabRects.clear()
-        val widths = titles.mapIndexed { i, it -> text.measureText(it) + 2 * tabPad + signRoom * room(i) }
-        val total = widths.sum() + tabGap * (titles.size - 1)
         // A remote has no L1/R1 (no badges at the ends); it has the keyboard key at the end instead
         val left = if (remote) Design.SPACE_L * dp else Design.SPACE_L * dp + painter.width(ControllerButton.L1) + Design.SPACE_M * dp
         val right = if (remote) Design.SPACE_L * dp + tabHeight * 1.3f + Design.SPACE_S * dp
@@ -387,6 +386,16 @@ class TabBar(
                 (if (findKey) findWidth() + Design.SPACE_L * dp else 0f)
         clipLeft = left; clipRight = width - right
         val available = width - left - right
+        // With signs, a new-spark takes its tab's sign's place until the tab is visited, so it needs no room of its own
+        fun measure(signs: Boolean) = titles.mapIndexed { i, it ->
+            text.measureText(it) + if (signs) 2 * signPad + Design.SIGN_TAB_ROOM * dp else 2 * tabPad + signRoom * room(i) }
+        // Signs only where every tab still fits with them: a tab you can't see helps nobody. (The Odin is 2 dp short of the full padding)
+        signPad = Design.SIGN_TAB_PAD * dp
+        val short = measure(true).sum() + tabGap * (titles.size - 1) - available
+        if (short > 0f) signPad -= short / (2 * titles.size)
+        signed = signPad >= Design.SIGN_TAB_PAD_MIN * dp
+        val widths = measure(signed)
+        val total = widths.sum() + tabGap * (titles.size - 1)
         // Centre the tabs; if they don't fit, they slide (with the indicator) so the chosen one stays in view
         fun startFor(i: Int): Float {
             val before = widths.take(i).sum() + tabGap * i
@@ -406,6 +415,11 @@ class TabBar(
     }
 
     private val fade = Paint()
+    /** The tabs carry their signs right now (there is room for all of them). */
+    internal var signed = false
+        private set
+    private var signPad = 0f
+    private val tabSignPaint = Paint(Paint.ANTI_ALIAS_FLAG)
 
     /** A tab's pill as drawn right now: itself, or on its way to (or as) its bar in the folded line. */
     private fun shaped(rect: RectF): RectF {
@@ -462,14 +476,18 @@ class TabBar(
                 val onIndicator = 1f - min(1f, abs(indicator - i))
                 text.color = SettingsStyle.blend(SettingsStyle.textSecondary, SettingsStyle.onAccent, onIndicator)
                 text.alpha = (255 * chrome).roundToInt()
-                val shift = signRoom * room(i) / 2f
-                val signAlpha = sign(i); val markAlpha = room(i)
+                val shift = if (signed) -Design.SIGN_TAB_ROOM * dp / 2f else signRoom * room(i) / 2f
+                // In the sign's place the sign leaves first, then the spark comes: never one over the other
+                val signAlpha = if (signed) ((sign(i) - SIGN_LEAVES) / (1f - SIGN_LEAVES)).coerceAtLeast(0f) else sign(i); val markAlpha = room(i)
                 canvas.drawText(title, tabRects[i].centerX() - shift, baseline, text)
+                val signX = tabRects[i].left + signPad + Design.SIGN_TAB * dp; val still = (1f - sign(i) / SIGN_LEAVES).coerceAtLeast(0f)
+                if (signed && still > 0f) signs[i].draw(canvas, signX, tabRects[i].centerY(), Design.SIGN_TAB * dp,
+                    Icons.line(tabSignPaint, dp, text.color).apply { alpha = (still * chrome * (Design.ALPHA_SIGN + (255 - Design.ALPHA_SIGN) * onIndicator)).roundToInt() })
                 if (markAlpha > 0f && signAlpha > 0f) {
                     // The sign: a small pixel spark after the title (white on the chosen tab). It grows in from a
                     // point (first half), while one thin ring opens around it and fades (the whole way)
-                    val sx = tabRects[i].right - tabPad - signRoom * markAlpha / 2f + SIGN_GAP_DP * dp / 2f
-                    val sy = baseline - text.textSize * 0.36f
+                    val sx = if (signed) signX else tabRects[i].right - tabPad - signRoom * markAlpha / 2f + SIGN_GAP_DP * dp / 2f
+                    val sy = if (signed) tabRects[i].centerY() else baseline - text.textSize * 0.36f
                     val colour = SettingsStyle.blend(SettingsStyle.accent, SettingsStyle.onAccent, onIndicator)
                     val grow = (signAlpha / 0.5f).coerceAtMost(1f); val g = 1f - (1f - grow) * (1f - grow)   // eases out
                     PixelSpark.draw(canvas, sx, sy, SIGN_PX_DP * dp * (0.35f + 0.65f * g), colour, g * chrome, signPaint)
@@ -575,6 +593,7 @@ class TabBar(
         const val FOLD_INSET_DP = 8f    // each bar is this much shorter than its tab at both ends
         const val SIGN_ROOM_DP = 16f    // the marked tab grows this much: a gap and the spark
         const val SIGN_GAP_DP = 6f
+        const val SIGN_LEAVES = 0.3f    // the share of a spark's growing-in in which the tab's sign fades out
         const val SIGN_PX_DP = 1.4f     // one pixel of the spark (7 x 7 of them)
     }
 

@@ -48,7 +48,7 @@ class IconSheetTest {
         Icon("chevron") { c, x, y, s, p, _ -> Icons.chevron(c, x, y, s, p) },
         Icon("loop") { c, x, y, s, p, f -> Icons.loop(c, x, y, s, p, f) },
         Icon("keyboard") { c, x, y, s, p, f -> Icons.keyboard(c, x, y, s, p, f) },
-    )
+    ) + Sign.values().map { Icon("sign $it") { c, x, y, s, p, _ -> it.draw(c, x, y, s, p) } }
 
     /** Draws one icon centred in a cell; returns the ink's box (left, top, right, bottom) in the cell, or null. */
     private fun ink(icon: Icon, s: Float, unit: Float, cell: Int): IntArray? {

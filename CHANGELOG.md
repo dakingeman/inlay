@@ -19,6 +19,7 @@
 **Changed**
 - **Settings is calmer.** Each tab keeps the few settings you use most. The rest sits one step deeper, behind a row that says what's set there, and B goes back a step, to the very row you left. One step in, the top of the screen says where you are and where back leads. Nothing was taken out.
 - **Fewer keys says where the missing keys went.** The first few times, the row above the keys names the buttons for Space, Delete, Enter, ?123 and Shift.
+- **Settings has icons.** Every tab and every setting on it has a small one beside its name, and so do the matches in Find.
 - **Settings has new places.** The tabs are Keyboard, Buttons, Look, Typing, Sound & haptics and Help. Size, layout and the top row moved from Look to Keyboard; everything about your controller is under Buttons. Hints on keys is now Button hints, right on the Buttons tab: Off, Buttons or All. Find still knows the old names.
 - **The top row lines up with the letters.** Each tool, word and icon stands above a column of keys, in Split too, and its icons are redrawn as one even family.
 - **The Wallpaper theme takes after your wallpaper.** It used to be close to grey whatever the wallpaper. Now the keys carry its colour, deep and dark, and the highlight can match it. If you use this theme it will look different; a highlight colour you picked stays. Android 12 and newer.

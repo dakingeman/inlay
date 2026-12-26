@@ -21,7 +21,7 @@ import kotlin.math.roundToInt
  */
 object SettingsFind {
     /** One row Settings can go to. [page], [door] and [row] say where: the tab, the door it's behind (if any), and its place among the rows there. */
-    data class Entry(val page: Int, val row: Int, val title: String, val where: String, val text: String, val guide: Boolean = false, val door: String? = null, val isDoor: Boolean = false)
+    data class Entry(val page: Int, val row: Int, val title: String, val where: String, val text: String, val guide: Boolean = false, val door: String? = null, val isDoor: Boolean = false, val sign: Sign? = null)
 
     /**
      * The everyday words for a row, by its name as written (before any " · " detail). Keep them few and real: words someone would type when
@@ -351,6 +351,21 @@ class FindPanel(context: Context) : LinearLayout(context) {
         gravity = if (chips) Gravity.CENTER else Gravity.CENTER_VERTICAL
         layoutParams = if (chips) LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = px(Design.SPACE_XS) }
             else LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { topMargin = px(Design.SPACE_XS) }
+        // The sign of the setting, or of the page it's on. Not on the chips: three short names share one line, a sign would cut them
+        if (!chips) e.sign?.let { setCompoundDrawablesRelative(SignDrawable(it), null, null, null); compoundDrawablePadding = px(Design.SPACE_M) }
+    }
+
+    /** A match's sign: quiet like a row's, white on the match you're on. */
+    private inner class SignDrawable(val sign: Sign) : android.graphics.drawable.Drawable() {
+        private val line = Paint(Paint.ANTI_ALIAS_FLAG)
+        init { px(2 * Design.SIGN_ROW + 1f).let { setBounds(0, 0, it, it) } }
+        override fun isStateful() = true
+        override fun onStateChange(state: IntArray): Boolean { invalidateSelf(); return true }
+        override fun draw(canvas: Canvas) = sign.draw(canvas, bounds.exactCenterX(), bounds.exactCenterY(), Design.SIGN_ROW * dp, Icons.line(line, dp,
+            if (android.R.attr.state_selected in state) SettingsStyle.textPrimary else Contrast.withAlpha(SettingsStyle.textSecondary, Design.ALPHA_SIGN)))
+        override fun setAlpha(alpha: Int) = Unit
+        override fun setColorFilter(filter: android.graphics.ColorFilter?) = Unit
+        @Deprecated("Deprecated in Java") override fun getOpacity() = android.graphics.PixelFormat.TRANSLUCENT
     }
 }
 

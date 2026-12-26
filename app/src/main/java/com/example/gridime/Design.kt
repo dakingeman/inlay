@@ -219,6 +219,15 @@ object Design {
     // ---- Type (sp in Settings and the tour, design units on the keyboard) -------
     // One scale: 12 · 14 · 16 · 20 · 24 · 28. Nothing anywhere is ever smaller than TYPE_MIN
     // (Android TV's minimum), so text never shrinks below it to fit; layouts make room instead.
+    // The signs of Settings (Sign.kt): half their size, and the room they take before the name
+    const val SIGN_ROW = 9.5f
+    const val SIGN_ROW_ROOM = 36f
+    const val SIGN_TAB = 7.2f
+    const val SIGN_TAB_ROOM = 22f
+    const val SIGN_TAB_PAD = 13f    // a tab's side padding while it carries its sign; a little less where that makes all six fit
+    const val SIGN_TAB_PAD_MIN = 10f
+    const val ALPHA_SIGN = 205      // at rest a little quieter than the words (4.7 : 1 on a card), so the name is read first
+
     const val TYPE_MIN = 12f
     const val TYPE_SECTION = 14f    // section labels, eyebrows: sentence case, medium, quiet colour (was 12, in capitals, until 30 Oct 2026)
     const val TYPE_CAPTION = 14f    // subtitles, captions, tabs, option pickers

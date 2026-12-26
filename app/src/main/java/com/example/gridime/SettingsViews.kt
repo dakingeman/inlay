@@ -159,6 +159,15 @@ abstract class SettingRow(
     private var control: View? = null
     private lateinit var textsView: LinearLayout
 
+    /** The row's sign, in a column of its own before the name. Every row on a tab has one, pages one step deeper have none. */
+    var sign: Sign? = null
+        set(v) { field = v; setWillNotDraw(false); textsView.setPadding(if (v == null) 0 else px(Design.SIGN_ROW_ROOM), 0, 0, 0); invalidate() }
+    private val signPaint by lazy { Paint(Paint.ANTI_ALIAS_FLAG) }
+    private fun drawSign(canvas: Canvas) {
+        sign?.draw(canvas, textsView.left + (Design.SIGN_ROW + 0.5f) * dp, textsView.top + textsView.height / 2f, Design.SIGN_ROW * dp,
+            Icons.line(signPaint, dp, if (isFocused) SettingsStyle.textPrimary else Contrast.withAlpha(SettingsStyle.textSecondary, Design.ALPHA_SIGN)))
+    }
+
     /**
      * A row with its control beside the name puts the control under the name instead when the name would get less
      * than [TEXT_MIN_DP] (on a phone the Button guide's "Jump a whole word with the stick" ran over seven lines
@@ -168,7 +177,8 @@ abstract class SettingRow(
 
     override fun onMeasure(widthSpec: Int, heightSpec: Int) {
         val c = control
-        if (!stackedLayout && c != null && MeasureSpec.getMode(widthSpec) != MeasureSpec.UNSPECIFIED) {
+        if (c is DoorValueView && c.value != null) { if (MeasureSpec.getMode(widthSpec) != MeasureSpec.UNSPECIFIED) sayValue(MeasureSpec.getSize(widthSpec) - paddingLeft - paddingRight, c) }
+        else if (!stackedLayout && c != null && MeasureSpec.getMode(widthSpec) != MeasureSpec.UNSPECIFIED) {
             val room = MeasureSpec.getSize(widthSpec) - paddingLeft - paddingRight
             c.measure(MeasureSpec.makeMeasureSpec(room, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
             val beside = room - c.measuredWidth - px(Design.SPACE_L)
@@ -178,6 +188,18 @@ abstract class SettingRow(
             if (stack != autoStacked) { autoStacked = stack; restack(stack) }
         }
         super.onMeasure(widthSpec, heightSpec)
+    }
+
+    /** A door whose value doesn't fit beside its name says it in the hint's place, so the row stays two calm lines with the arrow at the end. */
+    private fun sayValue(room: Int, c: DoorValueView) {
+        val hint = subtitleView as? TextView ?: return
+        val any = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+        c.valueShown = true; c.measure(any, any); titleView.measure(any, any)
+        val beside = room - c.measuredWidth - px(Design.SPACE_L) - textsView.paddingLeft
+        val fits = beside >= px(TEXT_MIN_DP) && titleView.measuredWidth <= beside
+        c.valueShown = fits
+        val say = if (fits) rowHint else c.value!!
+        if (hint.text.toString() != say) hint.text = say
     }
 
     private fun restack(stack: Boolean) {
@@ -338,6 +360,7 @@ abstract class SettingRow(
     override fun onAttachedToWindow() { super.onAttachedToWindow(); if (newMark && markIn < 1f) growMark() }
     override fun dispatchDraw(canvas: android.graphics.Canvas) {
         super.dispatchDraw(canvas)
+        drawSign(canvas)
         flashLook?.draw(canvas)
         if (!newMark || markIn <= 0f) return
         val layout = titleView.layout ?: return
@@ -362,6 +385,9 @@ abstract class SettingRow(
         animate().scaleX(1f).scaleY(1f).setDuration(Design.MOTION_PRESS).setInterpolator(Design.EASE_OUT).start()
     }
 }
+
+/** The row with its sign: `ToggleRow(…) with Sign.VIBRATION`. */
+internal infix fun <R : SettingRow> R.with(sign: Sign): R = apply { this.sign = sign }
 
 /** Pick one of a few options. Left/Right or A to change, or tap an option. */
 class ChoiceRow(
@@ -757,13 +783,16 @@ private const val PICKER_MIN_DP = 192f
 
 /** The chevron at the end of a row that opens something: the same drawn chevron as the option pickers. */
 /** A door's end: what is set behind it, then the chevron. */
-class DoorValueView(context: Context, value: String?) : LinearLayout(context) {
+class DoorValueView(context: Context, val value: String?) : LinearLayout(context) {
+    var valueShown: Boolean
+        get() = value != null && getChildAt(0).visibility == View.VISIBLE
+        set(v) { val to = if (v) View.VISIBLE else View.GONE; if (value != null && getChildAt(0).visibility != to) getChildAt(0).visibility = to }
     init {
         gravity = Gravity.CENTER_VERTICAL
         if (value != null) addView(TextView(context).apply {
             text = value; textSize = Design.TYPE_CAPTION; setTextColor(SettingsStyle.textSecondary); maxLines = 2; gravity = Gravity.END
-            // beside the name at any width: on a narrow screen it takes two short lines instead of dropping under it
-            maxWidth = ((if (resources.configuration.screenWidthDp < 700) 92 * resources.configuration.fontScale else 190f) * resources.displayMetrics.density).toInt()
+            // beside the name; where it doesn't fit, the row says it in the hint's place (SettingRow.sayValue)
+            maxWidth = (190f * resources.displayMetrics.density).toInt()
         }, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply { marginEnd = (Design.SPACE_S * resources.displayMetrics.density).toInt() })
         addView(ChevronView(context))
     }

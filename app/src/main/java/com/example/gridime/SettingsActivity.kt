@@ -112,15 +112,15 @@ class SettingsActivity : Activity() {
 
     /** A group of rows under a small label. An empty [title] is a group with no label (the page's last row, Reset this controller). */
     private class Section(val title: String, val rows: List<SettingRow>)
-    private class Page(val title: String, val build: () -> List<Section>)
+    private class Page(val title: String, val sign: Sign, val build: () -> List<Section>)
 
     /**
      * A door (U25): a tab shows its few everyday rows, and the rest sits one step deeper behind a row like this. It says
      * what is set in there ([value]); A opens the page, B comes back to this row. [build] makes the rows afresh each time.
      */
-    private inner class DoorRow(title: String, hint: String, value: String? = null, val build: () -> List<Section>) :
+    private inner class DoorRow(title: String, sign: Sign, hint: String, value: String? = null, val build: () -> List<Section>) :
         SettingRow(this@SettingsActivity, title, hint) {
-        init { setControl(DoorValueView(context, value)) }
+        init { setControl(DoorValueView(context, value)); this.sign = sign }
         override fun activate() { slideFrom = 1; feedback.space(); val at = scroll.scrollY; showPage(currentPage, focusIndex = 0, animate = true, door = rowTitle); leftAt = at }
     }
     /** The door that's open, by its name; null on the tab itself. */
@@ -138,12 +138,12 @@ class SettingsActivity : Activity() {
 
     private val pages: List<Page> by lazy {
         listOf(
-            Page("Keyboard", this::keyboardPage),
-            Page("Buttons", this::buttonsPage),
-            Page("Look", this::lookPage),
-            Page("Typing", this::typingPage),
-            Page("Sound & haptics", this::feedbackPage),
-            Page("Help", this::helpPage)
+            Page("Keyboard", Sign.KEYBOARD, this::keyboardPage),
+            Page("Buttons", Sign.BUTTONS, this::buttonsPage),
+            Page("Look", Sign.LOOK, this::lookPage),
+            Page("Typing", Sign.TYPING, this::typingPage),
+            Page("Sound & haptics", Sign.SOUND, this::feedbackPage),
+            Page("Help", Sign.HELP, this::helpPage)
         )
     }
 
@@ -580,7 +580,7 @@ class SettingsActivity : Activity() {
             setBackgroundColor(SettingsStyle.background)
         }
 
-        tabs = TabBar(this, pages.map { it.title }) { index ->
+        tabs = TabBar(this, pages.map { it.title }, pages.map { it.sign }) { index ->
             slideFrom = if (index > currentPage) 1 else -1
             switchPage(index)
         }.apply {
@@ -1291,13 +1291,14 @@ class SettingsActivity : Activity() {
 
     /** Every row Find can go to, on every tab (built fresh each time, so it matches what's switched on). */
     internal fun findIndex(): List<SettingsFind.Entry> = pages.indices.flatMap { i ->
-        fun entries(sections: List<Section>, door: String?) = sections.flatMap { s -> s.rows.map { it to s.title } }.mapIndexedNotNull { at, (row, group) ->
+        fun entries(sections: List<Section>, door: DoorRow?) = sections.flatMap { s -> s.rows.map { it to s.title } }.mapIndexedNotNull { at, (row, group) ->
             if (!SettingsFind.searchable(row)) null
-            else SettingsFind.Entry(i, at, row.rowTitle, listOfNotNull(pages[i].title, door).joinToString(" › "),
-                "${row.rowHint} ${row.findText} $group".trim(), guide = row is GuideRow, door = door, isDoor = row is DoorRow)
+            else SettingsFind.Entry(i, at, row.rowTitle, listOfNotNull(pages[i].title, door?.rowTitle).joinToString(" › "),
+                "${row.rowHint} ${row.findText} $group".trim(), guide = row is GuideRow, door = door?.rowTitle, isDoor = row is DoorRow,
+                sign = row.sign ?: door?.sign ?: pages[i].sign)
         }
         val tab = sectionsOf(i)!!
-        entries(tab, null) + doorsIn(tab).flatMap { d -> entries(d.build().filter { it.rows.isNotEmpty() }, d.rowTitle) }
+        entries(tab, null) + doorsIn(tab).flatMap { d -> entries(d.build().filter { it.rows.isNotEmpty() }, d) }
     }.let { all ->
         // Shown only for a vertical handheld, but still found: it goes to the choice that brings it up, and says so
         if (controls.remote || all.any { it.title == STICKS_ROW }) all
@@ -1579,9 +1580,9 @@ class SettingsActivity : Activity() {
         }
         val font = ChoiceRow(this, "Font", "Hyperlegible is the easiest to read",
             FontChoice.values().map { it.label }, settings.font.ordinal) { update(settings.copy(font = FontChoice.values()[it])) }
-        return listOf(Section("", themeRows() + listOfNotNull(seeThroughRow().takeIf { settings.tone.clear }, swatches, font,
-            DoorRow("Your own colour", "Mix a highlight colour of your own", if (custom && !matched) "In use" else null, this::ownColourPage),
-            DoorRow("Keys and highlight", "Key shape, how the highlight looks and moves, bolder letters", null, this::keysAndHighlightPage))))
+        return listOf(Section("", themeRows() + listOfNotNull((seeThroughRow() with Sign.SEE_THROUGH).takeIf { settings.tone.clear }, swatches with Sign.COLOUR, font with Sign.FONT,
+            DoorRow("Your own colour", Sign.OWN_COLOUR, "Mix a highlight colour of your own", if (custom && !matched) "In use" else null, this::ownColourPage),
+            DoorRow("Keys and highlight", Sign.KEYS, "Key shape, how the highlight looks and moves, bolder letters", null, this::keysAndHighlightPage))))
     }
 
     private fun ownColourPage(): List<Section> {
@@ -1695,8 +1696,8 @@ class SettingsActivity : Activity() {
             StepperRow(this, "Language", "For Italian, Polish and more: pick English, hold a letter",
                 Language.values().map { it.label }, settings.language1.ordinal) {
                 update(settings.copy(language1 = Language.values()[it], activeLanguage = 0))
-            },
-            DoorRow("More languages", "Type in up to three and switch as you go",
+            } with Sign.LANGUAGE,
+            DoorRow("More languages", Sign.LANGUAGES, "Type in up to three and switch as you go",
                 listOfNotNull(settings.language2, settings.language3).joinToString(", ") { it.label }.ifEmpty { "None" }, this::moreLanguagesPage)
         )),
         Section("", listOf(
@@ -1706,9 +1707,9 @@ class SettingsActivity : Activity() {
                     "Likely words in the top row. Move up, press OK"),
                 settings.wordSuggestions) {
                 update(settings.copy(wordSuggestions = it))
-            },
-            DoorRow("Writing help", "Accents, capitals, full stops, learnt words", settings.run { offCount(holdAccents, autoCaps, doubleSpacePeriod, tidyPunctuation, smartKeys, learnWords) }, this::writingHelpPage),
-            DoorRow("Voice, copy and paste", "Talk instead of typing, copied text, undo", null, this::voiceAndClipboardPage)
+            } with Sign.SUGGESTIONS,
+            DoorRow("Writing help", Sign.WRITING, "Accents, capitals, full stops, learnt words", settings.run { offCount(holdAccents, autoCaps, doubleSpacePeriod, tidyPunctuation, smartKeys, learnWords) }, this::writingHelpPage),
+            DoorRow("Voice, copy and paste", Sign.VOICE, "Talk instead of typing, copied text, undo", null, this::voiceAndClipboardPage)
         ))
     )
 
@@ -1815,7 +1816,7 @@ class SettingsActivity : Activity() {
         Section("", listOf(
             ToggleRow(this, "Vibration", "A light buzz as you move and type", settings.vibration) {
                 update(settings.copy(vibration = it))
-            },
+            } with Sign.VIBRATION,
             // One row, no switch: a theme with sounds of its own starts on them (the pack says so), and picking
             // any other pack is mixing and matching. Picking the theme's own again goes back to following the theme.
             settings.tone.ownSound.let { own -> val lead = if (own != null) 1 else 0
@@ -1831,13 +1832,13 @@ class SettingsActivity : Activity() {
             }.apply {
                 // like the Theme row: the spark waits on the row until the highlight reaches it
                 newMark = settings.secretSoundRowNew
-                onFound = { newMark = false; settings = settings.copy(secretSoundRowNew = false); settings.save(this@SettingsActivity) } } },
+                onFound = { newMark = false; settings = settings.copy(secretSoundRowNew = false); settings.save(this@SettingsActivity) } } with Sign.SOUND_PACK },
             SliderRow(this, "Volume", "Slide to Off to mute every sound",
                 0, 10, settings.soundVolume, this::offOr, silent = true) {
                 update(settings.copy(soundVolume = it))
                 feedback.key()
-            },
-            DoorRow("Fine-tune",
+            } with Sign.VOLUME,
+            DoorRow("Fine-tune", Sign.FINE_TUNE,
                 if (!settings.soundInSilent && Feedback.silentNow(this)) "Your device is on silent, so the sounds are muted. You can change that here"
                 else "Strength, ticks, silent mode, and try them all", null, this::fineTunePage)
         ))
@@ -1980,15 +1981,15 @@ class SettingsActivity : Activity() {
         // to look at first, just one quiet line at the end that says why
         val onlyNormal = blocked[WayToType.SPLIT]?.takeIf { it.second == null }
         return listOf(
-            Section("", listOfNotNull(cards.takeIf { onlyNormal == null }, null)
-                + twoStickRows(now == WayToType.TWO_STICKS || otherButtons) + fewerKeysRow(c) { cards.fewerKeys = fewerKeys() }),
+            Section("", listOfNotNull((cards with Sign.WAY_TO_TYPE).takeIf { onlyNormal == null }, null)
+                + twoStickRows(now == WayToType.TWO_STICKS || otherButtons) + (fewerKeysRow(c) { cards.fewerKeys = fewerKeys() } with Sign.FEWER_KEYS)),
             Section("", listOfNotNull(
                 ChoiceRow(this, "Keyboard size", say("Also on the keyboard: press ${t(Job.KEYBOARD_SIZE)}", "How big the keys are"),
                     listOf("Normal", "Large", "Largest"), settings.sizeLevel.coerceIn(0, 2)) {
                     update(settings.copy(sizeLevel = it))
-                },
-                DoorRow("Keys and layout", "Number row, top row, straight or classic, TV mode", settings.layout.label, this::keysAndLayoutPage),
-                onlyNormal?.let { LockedRow(this, WayCardsRow.ONLY_NORMAL, it.first, "", null) }
+                } with Sign.SIZE,
+                DoorRow("Keys and layout", Sign.LAYOUT, "Number row, top row, straight or classic, TV mode", settings.layout.label, this::keysAndLayoutPage),
+                onlyNormal?.let { LockedRow(this, WayCardsRow.ONLY_NORMAL, it.first, "", null) with Sign.WAY_TO_TYPE }
             )),
             // Test builds only: a page to type in, so the real keyboard can be tried from here
             Section("Test build", if (!packageName.endsWith(".preview")) emptyList() else listOf(
@@ -2064,7 +2065,7 @@ class SettingsActivity : Activity() {
             if (c.remote) "How fast a held arrow repeats" else "How fast a held D-pad repeats",
             0, 4, settings.dpadSpeed, { STICK_LABELS[it] }) {
             update(settings.copy(dpadSpeed = it))
-        }
+        }.apply { if (c.remote) sign = Sign.ARROWS }          // with a remote it sits on the tab itself
         return listOf(
             Section("", (if (c.sticks) listOf<SettingRow>(
             SliderRow(this, "Stick speed", "Left stick speed. Lighter pushes go slower",
@@ -2094,10 +2095,10 @@ class SettingsActivity : Activity() {
      */
     private fun buttonsPage(): List<Section> {
         val c = controls
-        val tryRow = ActionRow(this, "Try your buttons", if (c.remote) "Press OK, Back or the ring. Hold Back to stop" else "Press anything, see what it does") { startButtonTest() }
+        val tryRow = ActionRow(this, "Try your buttons", if (c.remote) "Press OK, Back or the ring. Hold Back to stop" else "Press anything, see what it does") { startButtonTest() } with Sign.TRY
         val holding = when (c.kind) { DeviceKind.CONTROLLER -> "Controller"; DeviceKind.WIDE -> "Handheld"; DeviceKind.VERTICAL -> "Vertical"; DeviceKind.REMOTE -> "Remote" }
         // The spark on this door points at Your buttons inside it, until that row has been visited (see yourButtonsRow)
-        val yours = DoorRow("Your controller", if (c.remote) "What you're holding" else "What you're holding, icons, A and B",
+        val yours = DoorRow("Your controller", if (c.remote) Sign.REMOTE else Sign.CONTROLLER, if (c.remote) "What you're holding" else "What you're holding, icons, A and B",
             if (c.remote) holding else "$holding, ${settings.shownButtonStyle.label}", this::yourControllerPage)
             .apply { newMark = !c.remote && (settings.buttonsRowNew || lastFaceDevice >= 0 && ButtonRoles.isNewController(lastFaceDevice)) }
         // A remote has one speed to set: a row, not a door with one row behind it
@@ -2108,10 +2109,10 @@ class SettingsActivity : Activity() {
         val hints = ChoiceRow(this, "Button hints", "Shown on the keys. All adds tips while you hold ${t(Job.SHIFT)}",
             listOf("Off", "Buttons", "All"), if (!settings.showHints) 0 else if (settings.comboHints) 2 else 1) {
             update(settings.copy(showHints = it > 0, comboHints = it == 2))
-        }
+        } with Sign.HINTS
         return listOf(Section("", listOf(yours, tryRow, hints,
-            DoorRow(WHAT_BUTTONS_DO, "See them all, move any of them", if (moved == 0) "Standard" else "$moved moved", this::jobsPage),
-            DoorRow("Sticks and D-pad", "How fast they move, and the text cursor", STICK_LABELS[if (c.sticks) settings.stickSpeed else settings.dpadSpeed], this::sticksPage))))
+            DoorRow(WHAT_BUTTONS_DO, Sign.JOBS, "See them all, move any of them", if (moved == 0) "Standard" else "$moved moved", this::jobsPage),
+            DoorRow("Sticks and D-pad", Sign.STICKS, "How fast they move, and the text cursor", STICK_LABELS[if (c.sticks) settings.stickSpeed else settings.dpadSpeed], this::sticksPage))))
     }
 
     /** The twelve jobs, one line each: its name and its button. A, then the button you want. */
@@ -2182,7 +2183,7 @@ class SettingsActivity : Activity() {
                 // The Odin's own shortcut (an app can't stop it): said here, where LB and RB are picked, so it's no riddle
                 if (isAyn() && settings.twoStickPreset == TwoStickPreset.BUMPERS) "Holding both for a second opens ${aynName()} mouse" else borrowedHint(),
                 pairs.map { p -> JobMap.halfButtons(p).joinToString(" and ") { buttonName(it) } }, pairs.indexOf(settings.twoStickPreset)) {
-                update(settings.copy(twoStickPreset = pairs[it])) },
+                update(settings.copy(twoStickPreset = pairs[it])) } with Sign.TYPING_BUTTONS,
             // Test builds only: both ways of aiming, to feel on the Odin before one is picked
             if (!packageName.endsWith(".preview")) null else ChoiceRow(this, "Two-stick aim (test)", "Step from key to key, or point straight at one",
                 listOf("Step", "Point"), if (settings.twoStickPoint) 1 else 0) { update(settings.copy(twoStickPoint = it == 1)) })
@@ -2668,7 +2669,7 @@ class SettingsActivity : Activity() {
         }.apply {
             newMark = settings.secretRowNew
             onFound = { newMark = false; settings = settings.copy(secretRowNew = false); settings.save(this@SettingsActivity) }
-        }
+        } with Sign.COLLECTION
         if (retro) rows += StepperRow(this, "Theme", null, Palette.retroShown.map { it.name }, settings.toneIndex - Palette.RETRO_BASE,
             descriptions = Palette.retroShown.map { it.note ?: "" }) { pickTheme(Palette.RETRO_BASE + it) }
         else {
@@ -2685,6 +2686,7 @@ class SettingsActivity : Activity() {
                 if (!atMystery) pickTheme(it)
             }
         }
+        rows.last().sign = Sign.THEME
         return rows
     }
     private var atMystery = false          // the Theme row rests on "? ? ?" (kept when the page is rebuilt)
@@ -2855,23 +2857,23 @@ class SettingsActivity : Activity() {
             ActionRow(this, "Replay the tour", "A one-minute walk through, and the first tips again") {
                 FirstTips.ALL.forEach { java.io.File(filesDir, it).delete() }          // the keyboard's own first tips too
                 startActivity(Intent(this, TutorialActivity::class.java))
-            },
+            } with Sign.TOUR,
             ActionRow(this, "What's new in ${WhatsNew.VERSION}", "The highlights of this update, acted out") {
                 startActivity(Intent(this, TutorialActivity::class.java).putExtra(TutorialActivity.EXTRA_WHATS_NEW, true))
-            },
+            } with Sign.WHATS_NEW,
             // Find sits on every tab (top right, or in the bottom bar with the keyboard up), but on a small screen it is only
             // a button with no word, and someone looking here for "search" would find nothing: so the Help tab says it too
             if (controls.remote) null else ActionRow(this, "Search settings", "Press {START} on any tab, then type what you want") {
                 openFind()
-            },
+            } with Sign.SEARCH,
             // "The keyboard doesn't show up" (1.3): it says what's actually wrong, and the fixes are behind it
-            DoorRow(KEYBOARD_HELP, when (keyboardState()) {
+            DoorRow(KEYBOARD_HELP, Sign.TROUBLE, when (keyboardState()) {
                 KeyboardState.OFF -> "Inlay is off. Turn it on here"
                 KeyboardState.OTHER -> "Another keyboard is on. Pick Inlay here"
                 KeyboardState.READY -> "Inlay is on. Still hidden? Look in here"
             }, null, this::notShowingPage),
-            DoorRow("Back up and restore", "Your settings and learnt words, in one file", null, this::backupPage),
-            DoorRow("About Inlay", "Version, updates, source code, report a problem", null, this::aboutPage)
+            DoorRow("Back up and restore", Sign.BACKUP, "Your settings and learnt words, in one file", null, this::backupPage),
+            DoorRow("About Inlay", Sign.ABOUT, "Version, updates, source code, report a problem", null, this::aboutPage)
         ))
     )
 
