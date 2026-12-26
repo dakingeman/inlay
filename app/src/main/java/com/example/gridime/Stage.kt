@@ -120,10 +120,10 @@ abstract class Hero(context: Context) : FrameLayout(context) {
     open fun sticks(e: MotionEvent): Boolean = false
 
     private val acts = ArrayList<Runnable>()
-    protected fun after(ms: Long, act: () -> Unit) { val r = Runnable(act); acts += r; postDelayed(r, ms) }
+    protected fun after(ms: Long, act: () -> Unit) { val r = object : Runnable { override fun run() { acts -= this; act() } }; acts += r; postDelayed(r, ms) }
     /** Each act after its pause, then round again. */
     protected fun loop(vararg steps: Pair<Long, () -> Unit>) {
-        fun run(i: Int) { after(steps[i].first) { steps[i].second(); acts.removeAll { false }; run((i + 1) % steps.size) } }
+        fun run(i: Int) { after(steps[i].first) { steps[i].second(); run((i + 1) % steps.size) } }
         run(0)
     }
     /** 0 to 1 over [ms] since [from], gently at both ends. */
@@ -288,6 +288,7 @@ class StageView(val host: Activity, val page: StagePage, at: Int, of: Int, val s
                 held?.let { v -> val gapUnder = if (g.low) 9f else 20f; val f = fit(v, if (g.tall) g.inner else g.inner * .36f, if (g.tall) (st - g.head) * .5f else kt - g.top - gapUnder)
                     // over the middle of the keyboard's right half, with the same room above it as below: a place of its own, not pushed into the corner
                     if (g.tall) f.put(g.w / 2, st - 14 - f.high / 2) else { val x = minOf(g.edge + g.inner * RIGHT_HALF, g.w - g.edge - f.wide / 2); f.put(x, (g.top + kt - gapUnder) / 2); tw = x - f.wide / 2 - g.edge - (if (g.low) 14 else 26) } }
+                while (wide(title) > tw && title.textSize > px(g.title * .6f)) title.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, title.textSize - dp / 2)
                 lineSize = if (g.low) 14f else g.text; lineRoom = tw; put(title, g.edge, ty, tw, -1f); ty += tall(title, tw) + (if (g.low) 3 else 7)
                 lineHigh = st - ty; val l = snug(page.line!!); line = l; put(l, g.edge, ty, tw, -1f); put(say, g.edge - 4, st, if (g.tall) g.inner else tw, sh) }
             Look.STAGE -> {
@@ -355,7 +356,9 @@ abstract class StageActivity : Activity() {
     internal var shown: StageView? = null; private set
     protected open val counted: Int get() = pages.size
 
-    override fun attachBaseContext(base: Context) = super.attachBaseContext(TourScale.wrap(base))
+    /** The screen as it is, for what the keyboard can do here: these pages are drawn bigger, which makes the screen look narrower than it is. */
+    protected lateinit var real: Context; private set
+    override fun attachBaseContext(base: Context) { real = base; super.attachBaseContext(TourScale.wrap(base)) }
     override fun onCreate(saved: Bundle?) { setTheme(android.R.style.Theme_Material_NoActionBar_Fullscreen); super.onCreate(saved)
         Palette.init(this); SettingsStyle.init(this); settings = KeyboardSettings.load(this); JobHints.apply(settings); ButtonRoles.apply(settings); SettingsStyle.accent = settings.activeAccent
         volumeControlStream = android.media.AudioManager.STREAM_MUSIC; feedback = Feedback(this).apply { update(settings) }

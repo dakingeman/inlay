@@ -868,7 +868,7 @@ class SettingsActivity : Activity() {
                 if (up) "{L1} {R1} Sections" else null,
                 if (sectionStarts.size > 1) "{L2} {R2} Jump" else null,      // up and down one group on the page
                 "{A} Select",
-                if (up || TabBar.findLook == 1) "{START} Find" else null,
+                if (up) "{START} Find" else null,
                 if (movedRow() != null) (if (swapOn(movedRow()?.job) != null) "{X} Undo" else "{X} Put back") else if (up) "{Y} Hide keyboard" else "{Y} Show keyboard",
                 backTo()?.let { "{B} Back to $it" } ?: "{B} Close"
             ), short = backTo()?.let { "{B} Back" }
@@ -1659,8 +1659,7 @@ class SettingsActivity : Activity() {
             FontChoice.values().map { it.label }, settings.font.ordinal) { update(settings.copy(font = FontChoice.values()[it])) }
         return listOf(Section("", themeRows() + listOfNotNull((seeThroughRow() with Sign.SEE_THROUGH).takeIf { settings.tone.clear }, swatches with Sign.COLOUR, font with Sign.FONT,
             DoorRow("Your own colour", Sign.OWN_COLOUR, "Mix a highlight colour of your own", if (custom && !matched) "In use" else null, this::ownColourPage),
-            DoorRow("Keys and highlight", Sign.KEYS, "Key shape, how the highlight looks and moves, bolder letters", null, this::keysAndHighlightPage),
-            if (placeLook == 2) DoorRow("Use this look on your PC", Sign.PC, "A short code for Inlay for Windows", null, this::windowsPage) else null)))
+            DoorRow("Keys and highlight", Sign.KEYS, "Key shape, how the highlight looks and moves, bolder letters", null, this::keysAndHighlightPage))))
     }
 
     private fun ownColourPage(): List<Section> {
@@ -2984,7 +2983,7 @@ class SettingsActivity : Activity() {
         )),
         Section("", listOfNotNull(
             DoorRow("Back up and restore", Sign.BACKUP, "Your settings and learnt words, in one file", null, this::backupPage),
-            if (placeLook == 1) windowsDoor() else null,
+            windowsDoor(),
             DoorRow("About Inlay", Sign.ABOUT, "Updates, changes, ideas and credits", appVersion(), this::aboutPage)
         ))
     )
@@ -3070,8 +3069,7 @@ class SettingsActivity : Activity() {
             ActionRow(this, "Suggest an idea", "Or say hello. Needs a free GitHub account") { openPage("$SOURCE_URL/issues/new/choose") } with Sign.HINTS,
             ActionRow(this, "Source code", "See how Inlay is built") { openPage(SOURCE_URL) } with Sign.SOURCE
         ), top = AboutHeader(this, appVersion())),
-        if (placeLook == 3) Section("From the same maker", listOf(windowsDoor(), thimbleRow()))
-        else if (placeLook > 0) Section("From the same maker", listOf(thimbleRow())) else null,
+        Section("From the same maker", listOf(thimbleRow())),
         Section("Thanks to", listOf(
             InfoRow(this, "Fonts", "Atkinson Hyperlegible Next, Inter, M PLUS Rounded 1c and Press Start 2P (Open Font Licence)"),
             InfoRow(this, "Drawings", "PlayStation controller traced from \"Dualshock 4 Layout.svg\" by Tokyoship (CC BY 3.0). Controller names belong to their makers"),
@@ -3152,8 +3150,6 @@ class SettingsActivity : Activity() {
         const val WINDOWS_URL = "https://github.com/dakingeman/inlay-windows"
         const val THIMBLE_URL = "https://github.com/dakingeman/thimble"
         const val WINDOWS_ROW = "Inlay for Windows"
-        /** DRAFT, for the round's pictures only: 0 as today, 1 a door in Help, 2 a door in Look, 3 in About with Thimble. Goes when one is picked. */
-        internal var placeLook = 1
         const val SOURCE_URL = "https://github.com/dakingeman/inlay"
         private val HOLD_LABELS = listOf("Shortest", "Short", "Medium", "Long", "Longest")
         val STICK_LABELS = listOf("Slowest", "Slow", "Medium", "Fast", "Fastest")

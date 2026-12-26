@@ -17,7 +17,7 @@ class NewsActivity : StageActivity() {
     override val whatsNew = true
     override val counted get() = pages.size - 1
     override fun counts(i: Int) = i
-    override fun make(): List<StagePage> { val c = Controls.of(this, settings); val ways = WayToType.usable(this, settings, JobHints.controller); val st = settings.shownButtonStyle; val pc = WhatsNew.WINDOWS
+    override fun make(): List<StagePage> { val c = Controls.of(this, settings); val ways = WayToType.usable(real, settings, JobHints.controller); val st = settings.shownButtonStyle; val pc = WhatsNew.WINDOWS
         val two = WayToType.TWO_STICKS in ways; val hidden = if (settings.retroUnlocked) 0 else HIDDEN; val switch = "{L1} {R1} Switch"
         val paper = Palette.tones.size > Palette.WALLPAPER          // Android gives its wallpaper's colours from version 12 on
         // the cover only promises what this device shows
@@ -66,7 +66,7 @@ class WelcomeActivity : StageActivity() {
     /** Which one types belongs to the first question, and the rounds count for themselves. */
     override val counted get() = parts.count { it == Part.FIND || it == Part.WAY || it == Part.BASICS }
     override fun counts(i: Int) = if (parts[i] == Part.MORE || parts[i] == Part.READY) counted + 1 else parts.take(i + 1).count { it == Part.FIND || it == Part.WAY || it == Part.BASICS }
-    private fun ways() = WayToType.usable(this, settings, JobHints.controller)
+    private fun ways() = WayToType.usable(real, settings, JobHints.controller)
     override fun onCreate(saved: android.os.Bundle?) { val s = KeyboardSettings.load(this); replay = s.tutorialDone; look = s.shownButtonStyle; way = WayToType.now(this, s, JobHints.controller); super.onCreate(saved) }
     override fun make(): List<StagePage> { look = settings.shownButtonStyle; JobHints.twoStick = way == WayToType.TWO_STICKS
         parts = listOfNotNull(Part.FIND.takeIf { !remote }, Part.WHICH.takeIf { !remote && look == ButtonStyle.SWITCH }, Part.WAY.takeIf { ways().size > 1 && !remote }, Part.BASICS, Part.MORE, Part.FASTER, Part.FIXING.takeIf { !remote }, Part.READY); return parts.map(::page) }

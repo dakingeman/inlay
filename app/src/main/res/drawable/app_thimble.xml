@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Thimble's own launcher icon (the Thimble project's ic_launcher_foreground.xml on its background colour), as a phone shows it: the middle two thirds. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp" android:height="48dp"
+    android:viewportWidth="512" android:viewportHeight="512">
+  <path android:pathData="M120 0 H392 A120 120 0 0 1 512 120 V392 A120 120 0 0 1 392 512 H120 A120 120 0 0 1 0 392 V120 A120 120 0 0 1 120 0 Z" android:fillColor="#1E2024"/>
+  <group android:translateX="-128" android:translateY="-128">
+  <group android:translateX="107.11" android:translateY="106.595" android:scaleX="1.0816" android:scaleY="1.0816">
+      <path android:pathData="M99.751 350.128 L106.365 255.537 A150 150 0 0 1 256 116 A150 150 0 0 1 405.635 255.537 L412.249 350.128 A12.5 12.5 0 0 1 400.651 363.47 A12.5 12.5 0 0 1 387.31 351.872 L380.696 257.28 A125 125 0 0 0 256 141 A125 125 0 0 0 131.304 257.28 L124.69 351.872 A12.5 12.5 0 0 1 111.349 363.47 A12.5 12.5 0 0 1 99.751 350.128 Z" android:fillColor="#EFF0F2"/>
+      <path android:pathData="M144.861 350.128 L151.256 258.676 A105 105 0 0 1 256 161 A105 105 0 0 1 360.744 258.676 L367.139 350.128 A12.5 12.5 0 0 1 355.542 363.47 A12.5 12.5 0 0 1 342.2 351.872 L335.805 260.419 A80 80 0 0 0 256 186 A80 80 0 0 0 176.195 260.419 L169.8 351.872 A12.5 12.5 0 0 1 156.458 363.47 A12.5 12.5 0 0 1 144.861 350.128 Z" android:fillColor="#EFF0F2"/>
+      <path android:pathData="M196.146 261.815 A60 60 0 0 1 256 206 A60 60 0 0 1 315.854 261.815 L324.769 389.314 A6.25 6.25 0 0 1 318.535 396 L193.465 396 A6.25 6.25 0 0 1 187.231 389.314 Z" android:fillColor="#1F9E86"/>
+      <path android:pathData="M216.097 263.21 A40 40 0 0 1 256 226 A40 40 0 0 1 295.903 263.21 L297.029 279.314 A6.25 6.25 0 0 1 293.743 285.261 A80 80 0 0 1 256 294.723 A80 80 0 0 1 218.257 285.261 A6.25 6.25 0 0 1 214.971 279.314 Z" android:fillColor="#EFF0F2"/>
+    </group>
+  </group>
+</vector>

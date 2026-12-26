@@ -67,7 +67,8 @@ open class BoardHero(context: Context, protected var s: KeyboardSettings) : Hero
     open fun swapped(expected: String, replacement: String) = true
     fun dress(s: KeyboardSettings) { this.s = s; kb.applySettings(s.forControls(Controls.of(context, s))) }
     private fun size(wider: Float = 1f) { fun lay(px: Int) = kb.measure(MeasureSpec.makeMeasureSpec(px, MeasureSpec.EXACTLY), MeasureSpec.UNSPECIFIED)
-        lay((full * wider * dp).roundToInt())
+        // (halves need their room: a page drawn bigger makes the screen look narrower than the one they fit on)
+        lay(max((full * wider * dp).roundToInt(), if (s.split) kotlin.math.ceil(SplitRoom.need(Layouts.splitHalfUnits(s.language)) * dp).toInt() else 0))
         // the PC's keyboard has the PC's shape, whatever this screen makes of its own
         if (inPanel) lay((kb.measuredHeight * PC_SHAPE).roundToInt()) }
     override fun wants(w: Float): Float { size(); return if (inPanel) w / PC_SHAPE else kb.measuredHeight / dp * (w + 2 * out) / full }

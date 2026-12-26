@@ -48,6 +48,11 @@ When adding anything new, check it against these rules first.
 - **Held:** a dark mark sweeps round **inside** the button (dark ink on the accent, like a lit label), then stays. It never gets thinner than 1.5 dp and keeps a lit rim of at least 0.75 dp; on a small button it grows inward until the button is hollow, so a hold reads from across the room at any picture size. Chosen with Emre, 29 Oct 2026, over an outer second ring (thin from a distance) and a darkening wipe (looked switched off).
 - A pushed stick tilts inside its well with an arrow on its cap; clicked in, it sinks (86 %) and gets the press ring.
 
+### Device pictures: they always answer
+- The picture beside a Settings page **always answers the row you're on** (Emre, 26 Dec 2026: "it should always correspond to something"): the button lights, the setting is acted out on the pictured screen, or the row says why there is nothing to show. A new row says it with `shows { OnPicture(…) }`; `PictureAnswersTest` walks every row and fails on one that doesn't.
+- Every device has the same answers: Xbox, PlayStation and Nintendo buttons, upright, wide, two screens, a controller and a remote. A device without a screen acts it out on a small TV beside it.
+- A two-screen handheld is **the same device on both of its screens**. It is known by its name or its built-in screens, never by the shape of the screen the keyboard is on.
+
 ## 4. Colour and contrast
 
 - Backgrounds are OLED black or near-black.

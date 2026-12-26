@@ -243,11 +243,7 @@ class TabBar(
         set(v) { field = v; invalidate() }
     var onFind: () -> Unit = {}
     private val findRect = RectF()
-    /** Small screens: the Find pill keeps its button and loses the word, so the tabs keep their room (5 Nov audit). */
-    private val findWord get() = width >= FIND_WORD_MIN_DP * dp
-    private fun findWidth() = if (!findKey || remote) 0f else if (findLook == 1) tabHeight * 1.25f else if (findLook == 3) tabHeight * 1.25f + Design.SPACE_S * dp + painter.width(ControllerButton.START)
-        else if (findLook == 2 || !findWord) tabPad * 0.6f * 2 + painter.width(ControllerButton.START) + Design.SPACE_S * dp + 16f * dp else
-        tabPad * 0.75f + painter.width(ControllerButton.START) + Design.SPACE_S * dp + text.measureText(FIND) + tabPad
+    private fun findWidth() = if (!findKey || remote) 0f else tabPad * 0.6f * 2 + painter.width(ControllerButton.START) + Design.SPACE_S * dp + 16f * dp
     /** The slot the focus is on: a tab, or titles.size for the keyboard key. */
     private var focusSlot = 0
     private val keyRect = RectF()
@@ -565,29 +561,15 @@ class TabBar(
                 painter.draw(canvas, ControllerButton.R1, width - Design.SPACE_L * dp - fw - painter.width(ControllerButton.R1), cy)
                 if (shoulders >= 0) canvas.restoreToCount(shoulders)
             }
-            if (findKey && (findLook == 1 || findLook == 3)) {
-                // Find: a magnifier in a round key. Its button is named in the bar below (1), or stands beside it like the shoulder badges (3)
-                val right = width - Design.SPACE_L * dp
-                findRect.set(right - findWidth(), tabRects[0].top, right, tabRects[0].bottom)
-                val key = RectF(findRect).apply { this.right = left + tabHeight * 1.25f }
-                fill.color = SettingsStyle.surface; canvas.drawRoundRect(key, tabHeight / 2f, tabHeight / 2f, fill)
-                Icons.magnifier(canvas, key.centerX(), cy, 6f * dp, Icons.line(ring, dp, SettingsStyle.textPrimary))
-                if (findLook == 3) painter.draw(canvas, ControllerButton.START, key.right + Design.SPACE_S * dp, cy)
-            } else if (findKey) {
-                // Find: a quiet pill like a tab, its button first, then the word
+            if (findKey) {
+                // Find: a quiet pill like a tab, its button first, then a magnifier (the bar below says Find)
                 val right = width - Design.SPACE_L * dp
                 findRect.set(right - findWidth(), tabRects[0].top, right, tabRects[0].bottom)
                 fill.color = SettingsStyle.surface
                 canvas.drawRoundRect(findRect, tabHeight / 2f, tabHeight / 2f, fill)
-                val bx = findRect.left + tabPad * (if (findLook != 2 && findWord) 0.75f else 0.6f)
+                val bx = findRect.left + tabPad * 0.6f
                 val end = painter.draw(canvas, ControllerButton.START, bx, cy)
-                if (findLook == 2 || !findWord) Icons.magnifier(canvas, end + Design.SPACE_S * dp + 7f * dp, cy, 5.5f * dp, Icons.line(ring, dp, SettingsStyle.textPrimary))
-                if (findLook != 2 && findWord) {
-                    text.color = SettingsStyle.textPrimary
-                    text.textAlign = Paint.Align.LEFT
-                    canvas.drawText(FIND, end + Design.SPACE_S * dp, cy - (text.descent() + text.ascent()) / 2f, text)
-                    text.textAlign = Paint.Align.CENTER
-                }
+                Icons.magnifier(canvas, end + Design.SPACE_S * dp + 7f * dp, cy, 5.5f * dp, Icons.line(ring, dp, SettingsStyle.textPrimary))
             }
         }
         // The keyboard key's own focus ring
@@ -602,10 +584,6 @@ class TabBar(
     }
 
     companion object {
-        const val FIND = "Find"
-        /** Draft (U33): 0 as today, 1 magnifier, 2 button and magnifier, 3 magnifier with its button beside it. */
-        var findLook = 2
-        const val FIND_WORD_MIN_DP = 700f   // narrower than this, Find shows only its button
         const val FOLDED_DP = 16f       // the folded line: what still shows of the tabs with the keyboard up
         const val FOLD_BAR_DP = 4f      // each bar's thickness when folded
         const val FOLD_INSET_DP = 8f    // each bar is this much shorter than its tab at both ends

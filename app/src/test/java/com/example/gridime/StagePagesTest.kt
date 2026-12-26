@@ -23,7 +23,7 @@ import java.time.Duration
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], qualifiers = "w835dp-h469dp-land-368dpi")
-open class StageRig {
+abstract class StageRig {
     val context get() = RuntimeEnvironment.getApplication()
     /** What the person holds. */
     open val device get() = PictureChoice.HANDHELD

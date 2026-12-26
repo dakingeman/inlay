@@ -158,8 +158,8 @@ object DevicePicture {
         listOf("rg405v") to true, listOf("rg406v") to true   // Anbernic: two sticks below the buttons
     )
 
-    /** Handhelds with two screens by model: AYN Thor and Thor Max, AYANEO Pocket DS, Retroid Pocket Duo (its maker calls itself Moorechip, so the model decides). Others are told by a second screen in their body. */
-    private val DUALS = listOf(listOf("ayn", "thor"), listOf("pocket", "ds"), listOf("retroid", "duo"))
+    /** Handhelds with two screens by model: AYN Thor and Thor Max, AYANEO Pocket DS, Retroid Pocket Duo (its maker calls itself Moorechip, so the model decides), Anbernic RG DS and RG DDS. Others are told by a second screen in their body. */
+    private val DUALS = listOf(listOf("ayn", "thor"), listOf("pocket", "ds"), listOf("retroid", "duo"), listOf("rg", "ds"), listOf("rg", "dds"))
 
     /** What this device and its controllers call themselves: the text, and its lower-case words. */
     private fun identity(): Pair<String, Set<String>> {

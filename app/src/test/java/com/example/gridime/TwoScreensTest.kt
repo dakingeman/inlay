@@ -14,7 +14,7 @@ class TwoScreensTest : SettingsWalk() {
     private fun found() = DevicePicture.resolve(context, PictureChoice.AUTO)
 
     @Test fun knownByName() {
-        for ((maker, model) in listOf("AYN" to "Thor", "AYN" to "AYN Thor", "AYN" to "Thor Max", "AYANEO" to "Pocket DS", "AYANEO" to "AYANEO Pocket DS", "Odin" to "AYN Thor", "Moorechip" to "Retroid Pocket Duo", "Moorechip" to "Retroid Pocket Duo Lite")) { device(maker, model); assertEquals("$maker $model", DeviceKind.DUAL, found()) }
+        for ((maker, model) in listOf("AYN" to "Thor", "AYN" to "AYN Thor", "AYN" to "Thor Max", "AYANEO" to "Pocket DS", "AYANEO" to "AYANEO Pocket DS", "Odin" to "AYN Thor", "Anbernic" to "RG DS", "Anbernic" to "RG DDS", "Moorechip" to "Retroid Pocket Duo", "Moorechip" to "Retroid Pocket Duo Lite")) { device(maker, model); assertEquals("$maker $model", DeviceKind.DUAL, found()) }
         // their neighbours keep the picture they had
         for ((maker, model) in listOf("AYN" to "Odin2 Portal", "AYANEO" to "Pocket S", "Retroid" to "Retroid Pocket 5", "Moorechip" to "Retroid Pocket 5")) { device(maker, model); assertEquals("$maker $model", DeviceKind.WIDE, found()) }
         device("Acme", "Thor"); assertEquals("a phone that shares the name", DeviceKind.CONTROLLER, found())
@@ -42,5 +42,11 @@ class TwoScreensTest : SettingsWalk() {
     /** The lower screen is nearly square, which used to read as an upright handheld without sticks. */
     @Test fun theSameOnBothScreens() { for ((who, screens) in listOf(("AYN" to "AYN Thor") to listOf("w833dp-h468dp-land-369dpi", "w538dp-h468dp-land-369dpi"), ("Moorechip" to "Retroid Pocket Duo") to listOf("w833dp-h468dp-land-369dpi", "w640dp-h480dp-land-320dpi")))
         for (q in screens) { device(who.first, who.second); org.robolectric.RuntimeEnvironment.setQualifiers(q); val c = Controls.of(context, base.copy(picture = PictureChoice.AUTO)); assertEquals("$who $q", DeviceKind.DUAL, c.kind); assertTrue("$who $q: sticks", c.sticks) } }
+    /** What's new is drawn bigger than the keyboard: it still shows Split and Two sticks wherever the keyboard has them (a Thor's lower screen). */
+    @Test fun whatsNewShowsWhatTheKeyboardCan() { device("AYN", "AYN Thor"); org.robolectric.RuntimeEnvironment.setQualifiers("w538dp-h444dp-land-369dpi"); base.copy(picture = PictureChoice.AUTO).save(context)
+        val a = org.robolectric.Robolectric.buildActivity(NewsActivity::class.java).setup().get(); val names = a.pagesForCheck().map { it.title }
+        val ways = WaysHero(a, KeyboardSettings.load(a), WayToType.values().toList(), WayToType.SPLIT); ways.measure(android.view.View.MeasureSpec.makeMeasureSpec(1000, 1 shl 30), android.view.View.MeasureSpec.makeMeasureSpec(500, 1 shl 30))
+        assertTrue("Split is drawn as one keyboard", ways.kb.measuredWidth >= SplitRoom.need(Layouts.splitHalfUnits(Language.ENGLISH)) * a.resources.displayMetrics.density); a.finish()
+        assertTrue("$names", "Type with both sticks" in names) }
     private fun fresh(): KeyboardSettings { context.filesDir.walk().filter { it.isFile }.forEach { it.delete() }; return KeyboardSettings.load(context) }
 }
