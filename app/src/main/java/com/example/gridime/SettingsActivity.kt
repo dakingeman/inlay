@@ -709,14 +709,14 @@ class SettingsActivity : Activity() {
             gravity = Gravity.CENTER_HORIZONTAL
             addView(pictureStage, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             // Under the picture: what Inlay is set up for (plain words, nothing to press)
-            pictureTitle = android.widget.TextView(context).apply {
+            pictureTitle = android.widget.TextView(wordsContext).apply {
                 textSize = Design.TYPE_ROW
                 typeface = SettingsStyle.medium
                 setTextColor(SettingsStyle.textPrimary)
                 gravity = Gravity.CENTER
                 visibility = View.GONE
             }
-            pictureCaption = android.widget.TextView(context).apply {
+            pictureCaption = android.widget.TextView(wordsContext).apply {
                 visibility = View.GONE
                 textSize = Design.TYPE_CAPTION
                 setTextColor(SettingsStyle.textSecondary)
@@ -731,9 +731,9 @@ class SettingsActivity : Activity() {
             }
             // Beside a list of jobs: two lines about the row you're on, in the same place. The slot always keeps the taller one's
             // room (and never gets smaller again at this size), so the picture stays where it is while you move
-            jobLines = JobLines(context).apply { visibility = View.GONE }
+            jobLines = JobLines(wordsContext).apply { visibility = View.GONE }
             // Try your buttons in the page: its words take the same place, so the picture doesn't move
-            liveCaption = LiveCaption(context).apply { visibility = View.INVISIBLE }
+            liveCaption = LiveCaption(wordsContext).apply { visibility = View.INVISIBLE }
             demoTv = DemoScreen(context).apply { picture = guidePicture; guidePicture.tv = this; visibility = View.INVISIBLE }
             pictureSlot = object : FrameLayout(context) {
                 private var most = 0; private var mostWidth = 0; private var mostFor: DeviceKind? = null
@@ -999,6 +999,19 @@ class SettingsActivity : Activity() {
             content.animate().alpha(1f).translationX(0f).setDuration(Design.MOTION_PAGE)
                 .setInterpolator(Design.EASE_OUT).start()
         } else { content.animate().cancel(); content.alpha = 1f; content.translationX = 0f }
+    }
+
+    /**
+     * For the words under the picture. Someone who reads with Android's larger text gets it here as well, but beside the page
+     * only as large as the height allows: else the words push the picture out of its own column. The rows keep the full size.
+     */
+    private val wordsContext: android.content.Context by lazy {
+        val asked = resources.configuration.fontScale
+        val most = 1f + ((resources.configuration.screenHeightDp - WORDS_PLAIN_BELOW_DP) / WORDS_GROW_DP).coerceAtLeast(0f)
+        if (!wideScreen || asked <= most) this else android.view.ContextThemeWrapper(this, 0).also {
+            it.applyOverrideConfiguration(android.content.res.Configuration().apply { fontScale = most })
+            it.theme.setTo(theme)
+        }
     }
 
     /** The picture's room: under the tabs, and as far from the line beside the page as from the screen's edge, where the tabs end too. */
@@ -2383,7 +2396,7 @@ class SettingsActivity : Activity() {
     /** The room the longest of them needs at this width: kept from the start, so a narrow screen doesn't move the picture when you reach that row. */
     private fun tallestJob(width: Int): Int {
         if (controls.remote) return 0
-        val probe = JobLines(this)
+        val probe = JobLines(wordsContext)
         return Job.MAPPABLE.maxOf { j ->
             linesOf(j).let { (quiet, main) -> probe.show(quiet, main, settings.shownButtonStyle) }
             probe.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
@@ -3174,6 +3187,8 @@ class SettingsActivity : Activity() {
         const val SIGN_IN_MS = Design.MOTION_SIGN   // Look's sign growing in, with its ring
         const val TOP_SNAP_DP = 72f         // closer to the top than this, a scroll goes right to it
         const val PICTURE_DEVICE_DP = 165f    // the Buttons tab's picture, with its caption below
+        const val WORDS_PLAIN_BELOW_DP = 360f  // the words under it: Android's normal text size on a screen this low...
+        const val WORDS_GROW_DP = 300f         // ...and up to twice that on one this much taller
         const val PICTURE_AIR = 0.9f          // beside the page the most of its room a tall picture (vertical, remote) takes, so it keeps some air
         const val PICTURE_NARROW_DP = 150f
         /** A two-screen handheld is half screens: a little taller, so what its upper one shows can be read. */

@@ -66,6 +66,24 @@ open class SettingsPictureMiddleTest {
         }
     }
 
+    /** Someone who reads with Android's larger text still gets a real picture beside the page, in the middle. */
+    @Test fun largerText() {
+        for (font in listOf(1.3f, 2f)) {
+            RuntimeEnvironment.setFontScale(font)
+            for (kind in devices) {
+                val a = open(kind); val dp = a.resources.displayMetrics.density
+                a.tabsForCheck(1, null); idle(700)
+                val picture = a.part<DevicePictureView>("guidePicture"); val drawn = picture.drawnRect(); val ink = picture.inkShare()
+                assertTrue("$kind at $font: no picture left beside the words", drawn != null && drawn.height() >= 70f * dp)
+                val panel = a.part<View>("picturePanel"); val words = a.part<View>("pictureCaption")
+                val above = top(picture) + drawn!!.top + ink.top * drawn.height() - top(panel) - panel.paddingTop
+                val below = top(panel) + panel.height - panel.paddingBottom - top(words) - words.height
+                assertEquals("$kind at $font: in the middle", above, below.toFloat(), 8f * dp)
+                a.finish(); idle(50)
+            }
+        }
+    }
+
     /** Going through the rows and the pages behind them moves neither the picture nor its words. */
     @Test fun nothingMoves() {
         for (kind in devices) {
