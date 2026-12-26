@@ -73,9 +73,7 @@ object SettingsFind {
         SettingsActivity.KEYBOARD_HELP to "turn on inlay enable activate install set up setup make inlay my your default keyboard switch keyboard change picker gboard every app",
         "Every change so far" to "changelog history versions",
         "Still stuck? Report it" to "report a problem bug issue broken contact feedback",
-        "Inlay for Windows" to "pc computer laptop desktop windows copy look theme code connect sync transfer steam",
         "Thimble" to "browser web internet app maker",
-        "Send the link to your PC" to "download get install windows share",
         "About Inlay" to "licence license credits version thanks fonts",
         "Suggest an idea" to "feature request feedback contact",
         "Search settings" to "find search look up lookup where is",
@@ -96,6 +94,9 @@ object SettingsFind {
         Job.DELETE.label to "backspace erase undo combo shortcut ${Job.DELETE.alsoCalled}".trim(),
         "Back up settings" to "backup back up your settings export save file",
         "Restore from backup" to "restore from a backup import load file",
+    ) + if (!WhatsNew.WINDOWS) emptyMap() else mapOf(
+        "Inlay for Windows" to "pc computer laptop desktop windows copy look theme code connect sync transfer steam",
+        "Send the link to your PC" to "download get install windows share",
     )
 
     /** Everyday words by row name: the settings' own, and the Buttons tab's jobs (ButtonRemap.FIND_WORDS). A name two rows share gets both lists. */

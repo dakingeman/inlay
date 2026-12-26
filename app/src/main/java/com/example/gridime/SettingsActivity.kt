@@ -3031,7 +3031,7 @@ class SettingsActivity : Activity() {
         )),
         Section("", listOfNotNull(
             DoorRow("Back up and restore", Sign.BACKUP, "Your settings and learnt words, in one file", null, this::backupPage),
-            windowsDoor(),
+            if (WhatsNew.WINDOWS) windowsDoor() else null,
             DoorRow("About Inlay", Sign.ABOUT, "Updates, changes, ideas and credits", appVersion(), this::aboutPage)
         ))
     )

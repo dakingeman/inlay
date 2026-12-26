@@ -30,8 +30,12 @@ object WhatsNew {
     /** The update these highlights belong to. Change it only when there's something to show. */
     const val VERSION = "1.4.0"
 
-    /** What's new also announces Inlay for Windows. Only true in a version that goes out AFTER the Windows app is public. */
-    const val WINDOWS = true
+    /**
+     * Everything about Inlay for Windows: its page and line in What's new, its row in Help (with the look's code and the link behind it)
+     * and that row's words in Find. Only true in a version that goes out AFTER the Windows app is public. Not a const, so
+     * StagePagesTest can check that nothing is left when it's off; the app itself never changes it.
+     */
+    var WINDOWS = true
 
     fun shouldShow(settings: KeyboardSettings) = settings.tutorialDone && settings.whatsNewSeen != VERSION
     /** [seen] (a What's new version, like "1.2.0") is older than [major].[minor]. Empty (never seen) counts as older. */
