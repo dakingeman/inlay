@@ -629,15 +629,15 @@ class GridKeyboardService : InputMethodService(), KeyGridView.Listener {
     private val enterHold = EnterHold(handler,
         // As text, not as a key press: a letter typed straight after can't overtake it in the app's own queue
         newLine = { autoSpaced = null; currentInputConnection?.commitText("\n", 1); scheduleAppSync() },
-        send = { feedback.confirm(); autoSpaced = null; currentInputConnection?.performEditorAction(EditorInfo.IME_ACTION_SEND); scheduleAppSync() },
+        send = { feedback.send(); autoSpaced = null; currentInputConnection?.performEditorAction(EditorInfo.IME_ACTION_SEND); scheduleAppSync() },
         // Any question will do: the app answers it only after what it was already busy with, a let-go on its way included
         askApp = { currentInputConnection?.getTextBeforeCursor(1, 0) }, changed = ::showEnterHold)
     /** No Enter key on the page: the pill above the keyboard shows the hold instead. Never both. */
     private val enterPill = Runnable { gridView?.let { if (enterHold.held && !it.hasEnterKey) pill(it).show(enterHold, settings.activeAccent) } }
     private fun showEnterHold() {
-        gridView?.invalidate()
+        gridView?.let { if (it.hasEnterKey) it.invalidate() }
         handler.removeCallbacks(enterPill)
-        if (enterHold.held && gridView?.hasEnterKey == false) handler.postDelayed(enterPill, Design.MOTION_HOLD_WAIT)
+        if (enterHold.held && gridView?.hasEnterKey == false) handler.postDelayed(enterPill, Design.MOTION_PILL_IN - WayPillWindow.READY_MS)
     }
 
     override fun onEnterDown(by: KeyGridView.HeldBy): Boolean {
@@ -787,16 +787,16 @@ class GridKeyboardService : InputMethodService(), KeyGridView.Listener {
             feedback.off()                           // nothing to accent: a soft "no"
             return
         }
+        feedback.key()
         ic.beginBatchEdit()
         ic.deleteSurroundingText(1, 0)
         ic.commitText(next, 1)
         ic.endBatchEdit()
-        feedback.key()
     }
 
     private fun undo() {
+        feedback.back()                              // a step back, not a switch going off
         currentInputConnection?.let { TextOps.undo(it) }
-        feedback.off()
         scheduleAppSync()
     }
 
@@ -849,8 +849,8 @@ class GridKeyboardService : InputMethodService(), KeyGridView.Listener {
 
     private fun toggleSelectMode() {
         if (selecting) {
-            exitSelectMode(collapse = true)
             feedback.off()
+            exitSelectMode(collapse = true)
             return
         }
         feedback.on()
@@ -862,8 +862,8 @@ class GridKeyboardService : InputMethodService(), KeyGridView.Listener {
 
     private fun selectAll() {
         val ic = currentInputConnection ?: return
-        ic.performContextMenuAction(android.R.id.selectAll)
         feedback.selectAll()
+        ic.performContextMenuAction(android.R.id.selectAll)
         selecting = true
         anchor = 0
         movingEnd = TextOps.textLength(ic, selStart, selEnd)
@@ -988,6 +988,7 @@ class GridKeyboardService : InputMethodService(), KeyGridView.Listener {
     // to the app exactly as the device sent it.
     // The job map (JobMap) comes after that: a press does the job its button has on the controller that sent it.
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        if (event.repeatCount == 0) feedback.pressed()
         val code = FaceButtons.code(keyCode, event.deviceId)
         followTwoStick()
         if (isMovedTrigger(code, event.deviceId) && gridView != null && isInputViewShown) {
@@ -1140,9 +1141,9 @@ class GridKeyboardService : InputMethodService(), KeyGridView.Listener {
                     grid.cancelAccents()                         // back to the plain letter
                     bConsumed = true
                 } else if (selecting || grid.isClipsOpen()) {
+                    feedback.back()
                     if (grid.isClipsOpen()) grid.closeClips(focusOnHistoryButton = true)
                     else exitSelectMode(collapse = true)
-                    feedback.back()
                     bConsumed = true
                 } else {
                     // Nothing open in the keyboard: B closes the keyboard, and the app underneath never
@@ -1237,6 +1238,9 @@ class GridKeyboardService : InputMethodService(), KeyGridView.Listener {
     }
 
     private fun onL2() {
+        // Pads that send a trigger twice, as a button and as an axis: a slow pull brings the second one late, and it
+        // switched the page (and sounded) again. One pull counts once, however slow
+        if (ltHeld) return
         val now = SystemClock.uptimeMillis()
         if (now - lastL2Time < TRIGGER_DEDUPE_MS) return
         lastL2Time = now
@@ -1245,6 +1249,8 @@ class GridKeyboardService : InputMethodService(), KeyGridView.Listener {
         // Hold RT + LT: next language (when more than one is picked in Settings)
         if (r2Held && settings.languages.size > 1) {
             r2UsedAsModifier = true
+            ltHeld = true
+            ltUsed = false
             switchLanguage()
             return
         }
@@ -1263,6 +1269,7 @@ class GridKeyboardService : InputMethodService(), KeyGridView.Listener {
 
     /** RT + LT: the next language in the quick switch. Saved, so it stays after closing. */
     private fun switchLanguage() {
+        feedback.on()
         settings = KeyboardSettings.load(this).nextLanguage().rememberLanguage(currentInputEditorInfo?.packageName)
         settings.save(this)
         gridView?.apply {
@@ -1270,7 +1277,6 @@ class GridKeyboardService : InputMethodService(), KeyGridView.Listener {
             flashLanguage()
             if (!hasSpaceBar) pill(this).show(settings.language.label)
         }
-        feedback.on()
     }
 
     /** R2 down: show capitals, then wait to see whether it's a tap or a hold. */
@@ -1299,12 +1305,12 @@ class GridKeyboardService : InputMethodService(), KeyGridView.Listener {
         gridView?.cycleShift()
     }
 
-    /** L3: normal -> large -> largest -> normal. */
+    /** L3: normal -> large -> largest -> normal. Up for each size bigger, down for back to normal. */
     private fun cycleSize() {
         settings = KeyboardSettings.load(this).let { it.copy(sizeLevel = (it.sizeLevel + 1) % SIZE_COUNT) }
+        if (settings.sizeLevel == 0) feedback.off() else feedback.on()
         settings.save(this)
         gridView?.applySettings(settings.forControls(Controls.of(this@GridKeyboardService, settings)))
-        feedback.on()
     }
 
     private var wayPill: WayPillWindow? = null
@@ -1337,11 +1343,11 @@ class GridKeyboardService : InputMethodService(), KeyGridView.Listener {
         val now = WayToType.now(this, saved, JobHints.controller)
         val next = WayToType.next(this, saved, JobHints.controller)
         if (next == now) feedback.back() else {
+            if (next == WayToType.NORMAL) feedback.off() else feedback.on()
             switchingWay = true
             settings = next.on(saved)
             settings.save(this)
             grid.applySettings(settings.forControls(Controls.of(this, settings)))
-            feedback.on()
         }
         pill(grid).show(next, usable, settings.activeAccent)
     }
@@ -1574,9 +1580,8 @@ class GridKeyboardService : InputMethodService(), KeyGridView.Listener {
      * The D-pad repeats at its own steady pace (D-pad speed).
      */
     private fun repeatStick(repeater: Repeater, stick: StickDirection, step: () -> Unit) {
-        val speed = settings.stickSpeed.coerceIn(0, STICK_INTERVAL_MS.lastIndex)
-        repeater.start(STICK_DELAY_MS[speed], { n ->
-            val interval = STICK_INTERVAL_MS[speed] * (STICK_LIGHT_PUSH - (STICK_LIGHT_PUSH - 1f) * stick.strength)
+        repeater.start(Design.stickDelay(settings.stickSpeed), { n ->
+            val interval = Design.stickRepeat(settings.stickSpeed) * (STICK_LIGHT_PUSH - (STICK_LIGHT_PUSH - 1f) * stick.strength)
             max((interval * 0.5f).toLong(), (interval * 0.92.pow(n)).toLong())
         }) { step() }
     }
@@ -1597,8 +1602,6 @@ class GridKeyboardService : InputMethodService(), KeyGridView.Listener {
         // Speed: the first step is always instant; these only set how soon a held
         // direction starts repeating and how fast it goes.
         // Medium matches the D-pad. These are the speeds at a full push.
-        val STICK_DELAY_MS = longArrayOf(330L, 280L, 230L, 200L, 170L)      // slow ... fast
-        val STICK_INTERVAL_MS = longArrayOf(130L, 105L, 80L, 65L, 52L)
         /** A light stick push repeats this many times slower than a full push. */
         const val STICK_LIGHT_PUSH = 1.7f
 

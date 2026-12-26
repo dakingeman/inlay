@@ -30,6 +30,7 @@ enum class Sign(private val shape: SignPen.() -> Unit, private val dx: Float = 0
     LAYOUT({ box(-.95, -.8, .95, .8, .28); line(-.95, -.22, .95, -.22); line(.12, -.22, .12, .8) }),
     // Buttons
     CONTROLLER({ pad() }),
+    BUTTON_LAYOUT({ ring(-.48, .42, .46); ring(.48, -.42, .46); dot(.48, -.42, .46) }),
     REMOTE({ box(-.46, -.95, .46, .95, .4); ring(0.0, -.42, .2); line(-.12, .22, .12, .22); line(-.12, .54, .12, .54) }),
     TRY({ ring(-.22, .22, .7); dot(-.22, .22, .36); line(.2, -.68, .28, -.95); line(.56, -.54, .8, -.8); line(.7, -.2, .96, -.28) }),
     HINTS({ curve(-.32,.42, -.32,.12, -.66,.05, -.66,-.34, -.66,-.72, -.36,-.95, 0.0,-.95, .36,-.95, .66,-.72, .66,-.34, .66,.05, .32,.12, .32,.42); line(-.32, .42, .32, .42); line(-.2, .9, .2, .9) }, dy = .03f),
@@ -74,7 +75,9 @@ enum class Sign(private val shape: SignPen.() -> Unit, private val dx: Float = 0
     RESTORE({ line(-.9, .35, -.9, .88, .9, .88, .9, .35); line(0.0, -.9, 0.0, .38); line(-.45, -.05, 0.0, .4, .45, -.05) }, dy = -.1f),
     UPDATES({ arc(0.0, 0.0, .82, 195.0, 125.0); arc(0.0, 0.0, .82, 15.0, 125.0); line(.72, -.98, .68, -.5, .2, -.54); line(-.72, .98, -.68, .5, -.2, .54) }),
     CHANGES({ dot(-.8, -.62, .15); line(-.35, -.62, .92, -.62); dot(-.8, 0.0, .15); line(-.35, 0.0, .92, 0.0); dot(-.8, .62, .15); line(-.35, .62, .5, .62) }),
-    SOURCE({ box(-1.0, -.8, 1.0, .8, .28); line(-.3, -.34, -.62, 0.0, -.3, .34); line(.3, -.34, .62, 0.0, .3, .34) });
+    SOURCE({ box(-1.0, -.8, 1.0, .8, .28); line(-.3, -.34, -.62, 0.0, -.3, .34); line(.3, -.34, .62, 0.0, .3, .34) }),
+    PC({ box(-1.0, -.86, 1.0, .46, .26); line(0.0, .46, 0.0, .9); line(-.46, .9, .46, .9) }),
+    SHARE({ line(.35, -.9, .9, -.9, .9, -.35); line(.86, -.86, -.05, .05); line(-.1, -.7, -.88, -.7, -.88, .88, .7, .88, .7, .1) });
 
     /** Centred on [cx], [cy], reaching [s] each side; [line] is an [Icons.line] paint. */
     fun draw(c: Canvas, cx: Float, cy: Float, s: Float, line: Paint) = SignPen(c, cx + dx * s, cy + dy * s, s, line).run { shape(); done() }
@@ -96,7 +99,7 @@ class SignPen internal constructor(private val c: Canvas, val x: Float, val y: F
         c.restore(); if (!front.isEmpty) c.drawPath(front, p) }
 }
 
-private fun SignPen.pad() { curve(-.45,-.6, -.88,-.6, -1.0,.0, -1.0,.42, -1.0,.86, -.58,.78, -.36,.3); line(-.36,.3, .36,.3); curve(.36,.3, .58,.78, 1.0,.86, 1.0,.42, 1.0,.0, .88,-.6, .45,-.6); line(.45,-.6, -.45,-.6); dot(-.45,-.13,.15); dot(.45,-.13,.15) }
+internal fun SignPen.pad() { curve(-.45,-.6, -.88,-.6, -1.0,.0, -1.0,.42, -1.0,.86, -.58,.78, -.36,.3); line(-.36,.3, .36,.3); curve(.36,.3, .58,.78, 1.0,.86, 1.0,.42, 1.0,.0, .88,-.6, .45,-.6); line(.45,-.6, -.45,-.6); dot(-.45,-.13,.15); dot(.45,-.13,.15) }
 private fun SignPen.keys() { box(-1.0, -.7, 1.0, .7, .3); for (i in 0..3) dot(-.6 + i * .4, -.22, .125); line(-.45, .29, .45, .29) }
-private fun SignPen.speaker() { whole.moveTo(x - s, y - .33f * s); whole.lineTo(x - .62f * s, y - .33f * s); whole.lineTo(x - .12f * s, y - .76f * s); whole.lineTo(x - .12f * s, y + .76f * s); whole.lineTo(x - .62f * s, y + .33f * s); whole.lineTo(x - s, y + .33f * s); whole.close(); arc(-.1, 0.0, .52, -48.0, 96.0); arc(-.1, 0.0, 1.03, -48.0, 96.0) }
+internal fun SignPen.speaker() { whole.moveTo(x - s, y - .33f * s); whole.lineTo(x - .62f * s, y - .33f * s); whole.lineTo(x - .12f * s, y - .76f * s); whole.lineTo(x - .12f * s, y + .76f * s); whole.lineTo(x - .62f * s, y + .33f * s); whole.lineTo(x - s, y + .33f * s); whole.close(); arc(-.1, 0.0, .52, -48.0, 96.0); arc(-.1, 0.0, 1.03, -48.0, 96.0) }
 private fun SignPen.a(cx: Double, w: Double, t: Double, b: Double) { line(cx - w, b, cx, t, cx + w, b); val m = t + (b - t) * .64; line(cx - w * .62, m, cx + w * .62, m) }

@@ -1,6 +1,6 @@
 # Inlay device kit (final, agreed 26 Oct 2026)
 
-This folder is the **only** source for Inlay's device pictures: the Xbox, PlayStation and Switch controllers, the wide handheld, the vertical handheld and the TV remote.
+This folder is the **only** source for Inlay's device pictures: the Xbox, PlayStation and Switch controllers, the wide handheld, the vertical handheld, the two-screen handheld and the TV remote.
 
 Anything older is superseded and must not be used:
 - `tools/video/controller.js`
@@ -19,6 +19,8 @@ Anything older is superseded and must not be used:
 | `kit.js` | One function per device: `kitController(style, on, width)`, `kitHandheld('wide' or 'vertical', style, on, width)`, `kitRemote(on, width)`. `style` is `xbox`, `ps` or `switch`. `on` lists the lit buttons, e.g. `{RT:1, A:1, Dright:1}`. |
 | `controller.prem.js` | The three controller drawings. Xbox is the traced original and is the reference; never change its shape. (28 Oct 2026: its grip ends had been clipped flat by the frame; `merge-outlines.py` completes them as round ends, fitted to the grip's own sides.) |
 | `merge-outlines.py` → `controller.merged.js` | Each controller's body and bumper humps as one smooth outline, checked against the trace (max 0.9 units off). |
+| `smooth-outlines.py` | The last word on the traced outlines (26 Dec 2026, Emre: "flimsy and jagged"): the Xbox and Switch controllers and the wide handheld as one calm line, left and right the same, at most 3 units from the trace. **Inlay for Windows copies these files, so it takes them over too.** |
+| `dual.py` | The two-screen handheld (26 Dec 2026, after the AYN Thor), an official member of the family: three button styles, floating shoulder keys above the lid, both screens empty. Always drawn with sticks. It runs last in `build.sh`. **Inlay for Windows copies `dual-xbox`, `dual-ps` and `dual-switch` with the rest.** |
 | `build.sh` | Rebuilds the app's pictures, every step in order. Always use it; `DeviceAssetsTest` fails if a step was skipped. |
 | `handhelds2.js` | Wide handheld (traced from an AYN Odin 3 front photo) and vertical handheld (after the Retroid Pocket Classic). Start and Select sit at the top of the wide handheld. `HH_VERTICAL_STICKS` is the vertical handheld with two sticks. Also holds the floating shoulder keys (`shoulderKeysA`) and the spacing check (`spacingCheck`). |
 | `devices2.js` | TV remote. |

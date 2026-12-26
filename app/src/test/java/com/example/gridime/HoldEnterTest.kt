@@ -45,8 +45,8 @@ class HoldEnterTest : RealKeyboard() {
 
     @Test fun aTapIsANewLineAndAHoldIsSend() {
         chat()
-        for (ms in listOf(5L, 60L, 119L, 121L, 300L, 499L)) { hold(START, ms); said("let go at $ms ms", "⏎") }
-        for (ms in listOf(505L, 900L, 3000L)) { hold(START, ms); said("held for $ms ms", "action 4") }
+        for (ms in listOf(5L, 60L, 199L, 201L, 500L, 699L)) { hold(START, ms); said("let go at $ms ms", "⏎") }
+        for (ms in listOf(705L, 900L, 3000L)) { hold(START, ms); said("held for $ms ms", "action 4") }
         down(START); idle(40); said("nothing yet while it's down"); up(START); said("the new line comes with the let-go, not later", "⏎")
         repeat(5) { down(START); idle(25); up(START); idle(25) }; idle(900); said("five quick ones", "⏎", "⏎", "⏎", "⏎", "⏎")
     }
@@ -127,7 +127,7 @@ class HoldEnterTest : RealKeyboard() {
         chat()
         Settings.Global.putFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 0f)
         android.animation.ValueAnimator::class.java.getMethod("setDurationScale", Float::class.javaPrimitiveType).invoke(null, 0f)
-        try { hold(START, 80); said("tap", "⏎"); hold(START, 499); said("499 ms", "⏎"); hold(START, 520); said("hold", "action 4") }
+        try { hold(START, 80); said("tap", "⏎"); hold(START, 699); said("699 ms", "⏎"); hold(START, 720); said("hold", "action 4") }
         finally { android.animation.ValueAnimator::class.java.getMethod("setDurationScale", Float::class.javaPrimitiveType).invoke(null, 1f) }
     }
 }

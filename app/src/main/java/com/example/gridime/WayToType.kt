@@ -117,9 +117,9 @@ class WayPill(context: Context) : View(context) {
         canvas.drawRoundRect(edge / 2, edge / 2, full - edge / 2, h - edge / 2, h / 2, h / 2, fill)
         fill.style = Paint.Style.FILL
         name?.let {
+            if (hold != null) return drawHold(canvas, it, full, h)
             word.color = Design.TEXT_PRIMARY
-            hold?.let { h -> drawHold(canvas, h, full, h0 = HEIGHT * dp) }
-            return canvas.drawText(it, (PART_PAD + EDGE) * dp + sign, h / 2 - (word.ascent() + word.descent()) / 2, word)
+            return canvas.drawText(it, (PART_PAD + EDGE) * dp, h / 2 - (word.ascent() + word.descent()) / 2, word)
         }
         var x = EDGE * dp
         for (w in WayToType.values()) {
@@ -133,20 +133,29 @@ class WayPill(context: Context) : View(context) {
         }
     }
 
-    private fun drawHold(canvas: Canvas, hold: EnterHold, w: Float, h0: Float) {
-        val m = hold.mark()
-        if (m == null) { if (!hold.held) { alpha = 0f; return } }          // over: nothing left to show (the window goes by itself)
-        else {
-            if (!hold.held) alpha = m.strength.coerceAtLeast(m.send)
-            fill.color = EnterHold.fill(Design.SURFACE_CARD, accent, Design.TEXT_PRIMARY)
-            canvas.save(); canvas.clipRect(0f, 0f, w * m.fill, h0); canvas.drawRoundRect(0f, 0f, w, h0, h0 / 2, h0 / 2, fill); canvas.restore()
-            val cx = (PART_PAD + EDGE + ENTER_SIZE) * dp
-            fill.style = Paint.Style.STROKE; fill.strokeWidth = Design.STROKE_ICON * dp; fill.strokeCap = Paint.Cap.ROUND; fill.strokeJoin = Paint.Join.ROUND
-            fun icon(look: EnterLook, a: Float) { if (a > 0f) { fill.color = Contrast.withAlpha(Design.TEXT_PRIMARY, (255 * a).roundToInt()); Icons.enter(canvas, cx, h0 / 2, ENTER_SIZE * 0.85f * dp, fill, look) } }
-            icon(EnterLook.NEW_LINE, m.line); icon(EnterLook.SEND, m.send)
-            fill.style = Paint.Style.FILL
-        }
-        postInvalidateOnAnimation()
+    /** What the hold looks like in this frame. The window sets it, together with the pill's strength, before the frame is drawn. */
+    internal var mark: EnterHold.PillMark? = null
+    private val shape = Path()
+
+    /**
+     * The fill is the full highlight colour from the start, and the words change ink exactly where it passes. So the last frame of the hold
+     * already is the sent pill: nothing changes colour, dims or swaps at that moment.
+     */
+    private fun drawHold(canvas: Canvas, name: String, w: Float, h0: Float) {
+        val front = w * (mark?.fill ?: 0f)
+        if (front < w) label(canvas, name, h0, Design.TEXT_PRIMARY)
+        if (front <= 0f) return
+        // The front edge lands between two pixels too (the pill's shape is what clips), so it glides instead of stepping
+        shape.rewind(); shape.addRoundRect(0f, 0f, w, h0, h0 / 2, h0 / 2, Path.Direction.CW)
+        canvas.save(); canvas.clipPath(shape); fill.color = accent; canvas.drawRect(0f, 0f, front, h0, fill)
+        canvas.clipRect(0f, 0f, front, h0); label(canvas, name, h0, Contrast.inkFor(accent)); canvas.restore()
+    }
+
+    private fun label(canvas: Canvas, name: String, h0: Float, ink: Int) {
+        word.color = ink; canvas.drawText(name, (PART_PAD + EDGE) * dp + sign, h0 / 2 - (word.ascent() + word.descent()) / 2, word)
+        fill.color = ink; fill.style = Paint.Style.STROKE; fill.strokeWidth = Design.STROKE_ICON * dp; fill.strokeCap = Paint.Cap.ROUND; fill.strokeJoin = Paint.Join.ROUND
+        Icons.enter(canvas, (PART_PAD + EDGE + ENTER_SIZE) * dp, h0 / 2, ENTER_SIZE * 0.85f * dp, fill, EnterLook.SEND)
+        fill.style = Paint.Style.FILL
     }
 
     private companion object { const val ENTER_SIZE = 8f; const val HEIGHT = 44f; const val EDGE = 5f; const val PART_PAD = 14f; const val SIGN_GAP = 8f }
@@ -163,31 +172,55 @@ class WayPillWindow(private val keyboard: View) {
     }
     private val hide = Runnable { pill.animate().alpha(0f).setDuration(Design.MOTION_FADE).withEndAction { dismiss() }.start() }
     // The keyboard's height can change with the switch: the pill stays just above it
-    private val follow = View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> keyboard.post { if (popup.isShowing) popup.update(0, top(), -1, -1) } }
+    private val follow = View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> keyboard.post { if (popup.isShowing) top().let { if (it != at) { at = it; popup.update(0, it, -1, -1) } } } }
+    private var at = 0
 
     fun show(way: WayToType, usable: List<WayToType>, accent: Int) = show { pill.show(way, usable, accent) }
     fun show(name: String) = show { pill.show(name) }
-    fun show(hold: EnterHold, accent: Int) = show(EnterHold.HOLD_MS + EnterHold.SENT_MS) { pill.show(hold, accent) }
+    /**
+     * Hold Enter to send. The hold's clock says how much of the pill is there and how full it is, once a frame, before that
+     * frame is drawn: nothing else fades it. The window opens unseen [READY_MS] early, so the first frame isn't late.
+     */
+    fun show(hold: EnterHold, accent: Int) {
+        keyboard.removeCallbacks(hide); keyboard.removeCallbacks(tick); pill.animate().cancel()
+        if (pill.name != "Send") dismiss()
+        pill.show(hold, accent); this.hold = hold
+        frame(); if (this.hold != null) open()
+    }
+    private var hold: EnterHold? = null
+    private val tick = Runnable { frame() }
+    private fun frame() {
+        val m = hold?.pillMark() ?: return dismiss()
+        pill.mark = m; pill.alpha = m.alpha; pill.invalidate()
+        keyboard.postOnAnimation(tick)
+    }
     internal fun nameForCheck() = pill.name
 
-    private fun show(stay: Long = Design.PILL_STAY_MS, what: () -> Unit) {
+    private fun show(what: () -> Unit) {
         val was = pill.name; what()
-        if (pill.name != was) dismiss()                  // another size: a new window
+        if (pill.name != was || hold != null) dismiss()  // another size: a new window
         pill.animate().cancel(); pill.alpha = 1f
         keyboard.removeCallbacks(hide)
-        keyboard.postDelayed(hide, stay)
+        keyboard.postDelayed(hide, Design.PILL_STAY_MS)
+        open()
+    }
+
+    private fun open() {
         if (popup.isShowing || keyboard.windowToken == null) return
         pill.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
         // The keyboard may be closing at this very moment; then there is nothing to show it on
-        runCatching { popup.showAtLocation(keyboard, Gravity.TOP or Gravity.CENTER_HORIZONTAL, 0, top()) }
+        at = top()
+        runCatching { popup.showAtLocation(keyboard, Gravity.TOP or Gravity.CENTER_HORIZONTAL, 0, at) }
         keyboard.addOnLayoutChangeListener(follow)
     }
 
     fun dismiss() {
-        keyboard.removeCallbacks(hide); pill.animate().cancel()
+        hold = null; keyboard.removeCallbacks(tick); keyboard.removeCallbacks(hide); pill.animate().cancel()
         keyboard.removeOnLayoutChangeListener(follow)
         if (popup.isShowing) runCatching { popup.dismiss() }
     }
+
+    internal companion object { const val READY_MS = 40L }
 
     /** Just above the keyboard, or over its first row where the keyboard fills the screen. */
     private fun top(): Int {

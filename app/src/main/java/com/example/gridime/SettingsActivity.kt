@@ -92,6 +92,8 @@ class SettingsActivity : Activity() {
     private lateinit var liveCaption: LiveCaption
     private lateinit var pictureWords: LinearLayout
     private lateinit var pictureSlot: FrameLayout
+    /** A setting acted out for a device without a screen (a controller, a remote). */
+    private lateinit var demoTv: DemoScreen
     private lateinit var jobLines: JobLines
     private lateinit var fullCaption: LiveCaption
     private val buttonsIndex get() = pages.indexOfFirst { it.title == "Buttons" }
@@ -183,10 +185,10 @@ class SettingsActivity : Activity() {
         intent?.getStringExtra(EXTRA_GO_TO)?.let { goToNamed(it) }
         // First time ever: the one-minute tour (skippable). Settings is right behind it.
         if (!settings.tutorialDone && savedInstanceState == null) {
-            startActivity(Intent(this, TutorialActivity::class.java))
+            startActivity(Intent(this, WelcomeActivity::class.java))
         } else if (WhatsNew.shouldShow(settings) && savedInstanceState == null) {
             // First open after an update: the highlights, once
-            startActivity(Intent(this, TutorialActivity::class.java).putExtra(TutorialActivity.EXTRA_WHATS_NEW, true))
+            startActivity(Intent(this, NewsActivity::class.java))
         }
         // Android 16 no longer sends Back as a button: it comes in here, and goes the same way as B and a remote's Back
         if (android.os.Build.VERSION.SDK_INT >= 33) onBackInvokedDispatcher.registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT) {
@@ -195,12 +197,10 @@ class SettingsActivity : Activity() {
         }
         // A soft tick whenever the focus moves to another row (console-style)
         window.decorView.viewTreeObserver.addOnGlobalFocusChangeListener { old, new ->
-            if (old != null && new is SettingRow && !rebuilding) feedback.move()
+            // (the tabs count too). The press may have had its own sound already, a jump or a page opening: then no tick
+            if (old != null && (new is SettingRow || new === tabs) && !rebuilding) feedback.followed()
             // Buttons: the picture lights the button of the job (or the buttons of the combination) you're on
-            val hint = (new as? GuideRow)?.buttons ?: (new as? ButtonMapRow)?.buttons ?: (new as? BorrowedRow)?.buttons
-            guidePicture.held = hint?.let { DevicePicture.keysIn(it) } ?: emptySet()
-            guidePicture.holding = hint?.let { DevicePicture.holdKeysIn(it) } ?: emptySet()
-            guidePicture.stickSway = hint?.let { DevicePicture.swayIn(it) } ?: emptyMap()
+            if (!testing) answerOnPicture(new as? SettingRow)
             if (new is SettingRow && !rebuilding) {
                 // Moved on from a job just given another button: its Undo is over (X still puts it back)
                 if (lastSwap?.job != (new as? ButtonMapRow)?.job && lastSwap != null) { lastSwap = null; if (!wideScreen) (old as? ButtonMapRow)?.let { o -> Job.ofRole(o.job)?.let { o.setLine(jobLine(it)) } } }
@@ -314,9 +314,9 @@ class SettingsActivity : Activity() {
 
     private fun yourButtonsRow(): SettingRow {
         val newOne = lastFaceDevice >= 0 && ButtonRoles.isNewController(lastFaceDevice)
-        val hint = if (newOne) "A new controller: show Inlay its buttons" else "Swap A/B and X/Y · Nintendo layouts"
+        val hint = if (newOne) "A new controller: show Inlay its buttons" else "If a button does the wrong thing"
         val told = settings.buttonsRowNew && !newOne
-        return ActionRow(this, ButtonRoles.ROW, if (told) "New: show Inlay your four face buttons" else hint) { startSetup() }.apply {
+        return ActionRow(this, ButtonRoles.SETUP, if (told) "New: show Inlay your four face buttons" else hint) { startSetup() }.apply {
             if (newOne || told) newMark = true
             if (told) onFound = { newMark = false; settings = settings.copy(buttonsRowNew = false); settings.save(this@SettingsActivity) }
         }
@@ -449,7 +449,7 @@ class SettingsActivity : Activity() {
     private fun startSetup() {
         if (setup != null || controls.remote) return
         keyboardWasUp = settings.showPreview
-        if (keyboardWasUp) togglePreview()
+        if (keyboardWasUp) togglePreview(heard = true)
         val v = ButtonSetupView(this, settings.face).apply { accent = settings.activeAccent }
         v.onDone = { result -> finishSetup(result) }
         setup = v
@@ -462,11 +462,11 @@ class SettingsActivity : Activity() {
     private fun finishSetup(result: FaceSetup?) {
         val v = setup ?: return
         setup = null
-        if (result != null) { update(settings.withFace(result, ButtonRoles.descriptor(setupDevice)).copy(buttonsRowNew = false)); feedback.confirm() } else feedback.back()
+        if (result != null) { feedback.confirm(); update(settings.withFace(result, ButtonRoles.descriptor(setupDevice)).copy(buttonsRowNew = false)) } else feedback.back()
         v.animate().alpha(0f).setDuration(Design.MOTION_FADE).withEndAction { (v.parent as? ViewGroup)?.removeView(v) }.start()
         val bringBack = keyboardWasUp; keyboardWasUp = false
-        if (bringBack && !settings.showPreview) togglePreview()
-        showRowAgain(ButtonRoles.ROW, flash = result != null)
+        if (bringBack && !settings.showPreview) togglePreview(heard = true)
+        showRowAgain(ButtonRoles.SETUP, flash = result != null)
         refreshControlBar()
     }
 
@@ -720,6 +720,7 @@ class SettingsActivity : Activity() {
             jobLines = JobLines(context).apply { visibility = View.GONE }
             // Try your buttons in the page: its words take the same place, so the picture doesn't move
             liveCaption = LiveCaption(context).apply { visibility = View.INVISIBLE }
+            demoTv = DemoScreen(context).apply { picture = guidePicture; guidePicture.tv = this; visibility = View.INVISIBLE }
             pictureSlot = object : FrameLayout(context) {
                 private var most = 0; private var mostWidth = 0
                 override fun onMeasure(w: Int, h: Int) {
@@ -728,7 +729,7 @@ class SettingsActivity : Activity() {
                     most = maxOf(most, measuredHeight)
                     if (pictureOnStage) setMeasuredDimension(measuredWidth, most)
                 }
-            }.apply { addView(pictureWords); addView(jobLines); addView(liveCaption) }
+            }.apply { addView(pictureWords); addView(jobLines); addView(liveCaption); addView(demoTv) }
             addView(pictureSlot, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = px(Design.SPACE_M) })
         }
         picturePanel = LinearLayout(this).apply {
@@ -867,7 +868,7 @@ class SettingsActivity : Activity() {
                 if (up) "{L1} {R1} Sections" else null,
                 if (sectionStarts.size > 1) "{L2} {R2} Jump" else null,      // up and down one group on the page
                 "{A} Select",
-                if (up) "{START} Find" else null,
+                if (up || TabBar.findLook == 1) "{START} Find" else null,
                 if (movedRow() != null) (if (swapOn(movedRow()?.job) != null) "{X} Undo" else "{X} Put back") else if (up) "{Y} Hide keyboard" else "{Y} Show keyboard",
                 backTo()?.let { "{B} Back to $it" } ?: "{B} Close"
             ), short = backTo()?.let { "{B} Back" }
@@ -998,7 +999,7 @@ class SettingsActivity : Activity() {
         // On a screen with more room than the Odin the picture grows with it, by the tour's own rule, so it never
         // looks lost on a big screen (a vertical handheld on a 1080p screen at a small display size was tiny)
         val grow = TourScale.of(resources.configuration)
-        guidePicture.maxHeightDp = grow * if (beside) PICTURE_DEVICE_DP else PICTURE_NARROW_DP
+        guidePicture.maxHeightDp = grow * if (beside) PICTURE_DEVICE_DP else if (controls.kind == DeviceKind.DUAL) PICTURE_NARROW_DUAL_DP else PICTURE_NARROW_DP
         guidePicture.tallBoost = beside   // beside the page a tall picture (vertical) may grow, as far as the room above its words allows
         pictureOnStage = beside
         guidePicture.held = emptySet(); guidePicture.holding = emptySet(); guidePicture.stickSway = emptyMap(); guidePicture.stickPush = emptyMap()
@@ -1017,9 +1018,42 @@ class SettingsActivity : Activity() {
         scroll.translationX = if (beside) sheetProgress * px(pictureColumnDp) / 2f else 0f
     }
 
+    /** The picture answers to the row you're on (OnPicture). A demo that is already running for the same setting goes on. */
+    private fun answerOnPicture(row: SettingRow?) {
+        val a = row?.onPicture?.invoke() ?: OnPicture()
+        guidePicture.answer(a)
+        if (::demoTv.isInitialized) demoTv.visibility = if (a.demo != null && controls.kind.screen == DeviceKind.Screen.BESIDE) View.VISIBLE else View.INVISIBLE
+        wordsUnderPicture()
+    }
+    /** The words under the picture show unless something else has their place: a job's lines, the test's, or the small TV. */
+    private fun wordsUnderPicture() { if (::demoTv.isInitialized) pictureWords.visibility = if (testing || demoTv.visibility == View.VISIBLE || jobLines.visibility == View.VISIBLE) View.INVISIBLE else View.VISIBLE }
+    /** The demo for a setting: the same one while nothing about it changed, so coming back to a row, or a redraw, doesn't start it over. */
+    private fun demo(what: ScreenDemo.What, by: String): ScreenDemo {
+        val stick = by != "D-pad"; val d = if (stick) Design.stickDelay(settings.stickSpeed) else Design.dpadDelay(settings.dpadSpeed)
+        val e = if (stick) Design.stickRepeat(settings.stickSpeed) else Design.dpadRepeat(settings.dpadSpeed)
+        val small = controls.kind.screen == DeviceKind.Screen.OWN_SMALL
+        return lastDemo?.takeIf { it.what == what && it.by == by && it.delay == d && it.every == e && it.small == small } ?: ScreenDemo(what, d, e, by, small).also { lastDemo = it }
+    }
+    private var lastDemo: ScreenDemo? = null
+    /** Every button on this picture, softly ringed: "any of these". */
+    private fun everyButton() = OnPicture(ring = if (controls.remote) setOf("A", "B") + OnPicture.ARROWS else OnPicture.ALL.filter { controls.sticks || it !in OnPicture.STICKS }.toSet() + OnPicture.ARROWS)
+    private fun faceButtons() = OnPicture(lit = OnPicture.FACES)
+    /** The buttons whose job was moved are lit, the others ringed. */
+    private fun jobsOnPicture(): OnPicture {
+        val map = settings.jobMapFor(JobHints.controller)
+        val moved = Job.MAPPABLE.filter { map.buttonFor(it) != it.defaultButton }.flatMap { DevicePicture.keysIn(t(it)) }.toSet()
+        return OnPicture(lit = moved, ring = everyButton().ring - moved - OnPicture.ARROWS)
+    }
+    /** The buttons the keys carry a hint of, as Button hints stands: with All, holding Shift adds its tips. */
+    private fun hintsOnPicture() = if (!settings.showHints) OnPicture.nothing("off: no key shows a button") else {
+        val keys = listOf(Job.SPACE, Job.DELETE, Job.ENTER, Job.SYMBOLS, Job.SHIFT).flatMap { DevicePicture.keysIn(t(it)) }.toSet()
+        OnPicture(lit = keys, holding = if (settings.comboHints) DevicePicture.keysIn(t(Job.SHIFT)) else emptySet()) }
+    private val notHere = OnPicture.nothing("this handheld hasn't got that part")
+
     private fun refreshGuidePicture() {
         guidePicture.accent = settings.activeAccent
         guidePicture.show(controls.kind, settings.shownButtonStyle, controls.sticks)
+        if (!testing) answerOnPicture(currentFocus as? SettingRow)
     }
 
     // =====================================================================
@@ -1128,20 +1162,23 @@ class SettingsActivity : Activity() {
 
     /** L3 with the keyboard up: the next size, saved, with the Size row showing it (normal -> large -> largest -> normal). */
     private fun cycleSizeHere() {
-        update(settings.copy(sizeLevel = (settings.sizeLevel + 1) % 3))   // Normal, Large, Largest (the Size row)
-        feedback.on()
+        val next = (settings.sizeLevel + 1) % 3                          // Normal, Large, Largest (the Size row)
+        if (next == 0) feedback.off() else feedback.on()
+        update(settings.copy(sizeLevel = next))
         if (currentPage == keyboardIndex) {
             val focused = focusableRows.indexOfFirst { it.hasFocus() }.coerceAtLeast(0)
             showPage(currentPage, focusIndex = focused, animate = false)
         }
     }
 
-    private fun togglePreview() {
+    /** [heard]: part of something else that has its own sound (Find opening, the button test), so it stays silent. */
+    private fun togglePreview() = togglePreview(heard = false)
+    private fun togglePreview(heard: Boolean) {
         val show = !settings.showPreview
+        if (!heard) { if (show) feedback.on() else feedback.off() }
         settings = settings.copy(showPreview = show)
         settings.save(this)
         refreshControlBar()
-        if (show) feedback.on() else feedback.off()
 
         val full = sheetFullHeight()
         sheet.visibility = View.VISIBLE
@@ -1241,8 +1278,9 @@ class SettingsActivity : Activity() {
             KeyEvent.KEYCODE_BUTTON_Y -> if (first) togglePreview()
             KeyEvent.KEYCODE_BUTTON_X -> if (first) movedRow()?.let { putJobBack(it) }
             KeyEvent.KEYCODE_BUTTON_START -> if (first) openFind()
-            KeyEvent.KEYCODE_BUTTON_L2 -> if (first) jumpSection(-1)
-            KeyEvent.KEYCODE_BUTTON_R2 -> if (first) jumpSection(1)
+            // (unless the same pull has come in as an axis already: one pull, one jump, however slow)
+            KeyEvent.KEYCODE_BUTTON_L2 -> if (first) { keyLt = true; if (!jumpLt) jumpSection(-1) }
+            KeyEvent.KEYCODE_BUTTON_R2 -> if (first) { keyRt = true; if (!jumpRt) jumpSection(1) }
             KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BACK -> if (first) goBack()
             // The left stick resizes the keyboard shown here, as it does in an app (Emre, 5 Nov: it did nothing here)
             KeyEvent.KEYCODE_BUTTON_THUMBL -> if (first && settings.showPreview) cycleSizeHere()
@@ -1260,6 +1298,9 @@ class SettingsActivity : Activity() {
      * view would otherwise take the key and only look for a row inside the page.
      */
     override fun dispatchKeyEvent(raw: KeyEvent): Boolean {
+        if (raw.action == KeyEvent.ACTION_DOWN) feedback.pressed()          // held and repeating counts each time: every step ticks
+        else if (raw.keyCode == KeyEvent.KEYCODE_BUTTON_L2) keyLt = false
+        else if (raw.keyCode == KeyEvent.KEYCODE_BUTTON_R2) keyRt = false
         // Face buttons by position, before anything else sees them (FaceButtons)
         // The button setup reads every press as it arrives, before anything turns it into a job
         if (setup != null) return setupKey(raw)
@@ -1275,7 +1316,30 @@ class SettingsActivity : Activity() {
             tabs.requestFocus()
             return true
         }
-        return super.dispatchKeyEvent(event)
+        return super.dispatchKeyEvent(event) || moveHighlight(event)
+    }
+
+    /**
+     * The D-pad where no view takes it: a page too short to scroll, or down from the tabs. Android would move the
+     * highlight there itself, with a click of its own on top of Inlay's tick (it ignores muteSystemSounds for this one).
+     */
+    private fun moveHighlight(event: KeyEvent): Boolean {
+        val dir = when (event.keyCode) {
+            KeyEvent.KEYCODE_DPAD_UP -> View.FOCUS_UP
+            KeyEvent.KEYCODE_DPAD_DOWN -> View.FOCUS_DOWN
+            KeyEvent.KEYCODE_DPAD_LEFT -> View.FOCUS_LEFT
+            KeyEvent.KEYCODE_DPAD_RIGHT -> View.FOCUS_RIGHT
+            else -> return false
+        }
+        if (event.action != KeyEvent.ACTION_DOWN || !event.hasNoModifiers()) return false
+        val from = window.decorView.findFocus() ?: return false          // nothing lit yet: Android picks the first, silently
+        from.focusSearch(dir)?.takeIf { it !== from }?.requestFocus(dir)
+        return true
+    }
+
+    override fun dispatchTouchEvent(event: android.view.MotionEvent): Boolean {
+        if (event.actionMasked == android.view.MotionEvent.ACTION_DOWN) feedback.pressed()
+        return super.dispatchTouchEvent(event)
     }
 
     private var closing = false
@@ -1306,13 +1370,16 @@ class SettingsActivity : Activity() {
         else all + all.first { it.title == HOLDING_ROW }.let { it.copy(title = STICKS_ROW, where = "Pick Vertical first: ${it.where}") }
     }
 
-    private fun openFind() {
+    /** [heard]: opened from a row, whose own sound says it. */
+    private fun openFind() = openFind(heard = false)
+    private fun openFind(heard: Boolean) {
         if (finding || controls.remote) return
+        if (!heard) feedback.on()
         finding = true; findBrowsing = false; findQuery = ""
         findEntries = findIndex()
         keyboardBeforeFind = settings.showPreview
         preview.applySettings(previewSettings().forControls(controls))           // English while finding
-        if (!settings.showPreview) togglePreview()
+        if (!settings.showPreview) togglePreview(heard = true)
         preview.listener = object : KeyGridView.Listener {
             override fun onText(text: String) = findType(findQuery + text)
             override fun onDelete() = findType(findQuery.dropLast(1))
@@ -1326,7 +1393,6 @@ class SettingsActivity : Activity() {
                 findType(findQuery.dropLast(expected.length) + replacement); return true
             }
         }
-        feedback.on()
         findPanel.field.typing = true
         findPanel.chips = true
         sizeFindPanel()
@@ -1357,8 +1423,9 @@ class SettingsActivity : Activity() {
     private fun findBrowse(browse: Boolean) {
         if (findBrowsing == browse) return
         findBrowsing = browse
+        if (browse) feedback.off() else feedback.on()
         stopFindNav()
-        if (settings.showPreview == browse) togglePreview()
+        if (settings.showPreview == browse) togglePreview(heard = true)
         findPanel.field.typing = !browse
         findPanel.chips = !browse
         sizeFindPanel()
@@ -1366,6 +1433,7 @@ class SettingsActivity : Activity() {
         refreshControlBar()
     }
 
+    /** The press that closes it makes the sound (back, or going to a match), before this. */
     private fun closeFind(thenShow: Boolean = keyboardBeforeFind) {
         if (!finding) return
         finding = false; findBrowsing = false
@@ -1376,7 +1444,7 @@ class SettingsActivity : Activity() {
         findPanel.animate().alpha(0f).setDuration(Design.MOTION_FADE).withEndAction { findPanel.visibility = View.GONE }.start()
         scroll.animate().alpha(1f).setDuration(Design.MOTION_FADE).start()
         picturePanel.animate().alpha(1f).setDuration(Design.MOTION_FADE).start()
-        if (settings.showPreview != thenShow) togglePreview()
+        if (settings.showPreview != thenShow) togglePreview(heard = true)
         refreshControlBar()
     }
 
@@ -1386,8 +1454,8 @@ class SettingsActivity : Activity() {
      */
     private fun findGo() {
         val e = findPanel.results.getOrNull(findPanel.picked) ?: return
-        closeFind()
         feedback.confirm()
+        closeFind()
         goTo(e)
     }
 
@@ -1450,14 +1518,14 @@ class SettingsActivity : Activity() {
             KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_DPAD_CENTER -> if (first) preview.pressA() else if (!down) preview.releaseA()
             KeyEvent.KEYCODE_BUTTON_X -> if (down) { feedback.delete(); findType(findQuery.dropLast(1)) }
             KeyEvent.KEYCODE_BUTTON_R2 -> preview.setHeldShift(down)
-            KeyEvent.KEYCODE_BUTTON_L2 -> if (first) preview.toggleLayer()
+            KeyEvent.KEYCODE_BUTTON_L2 -> if (first && !findLt) preview.toggleLayer()        // (one pull, sent as a button and as an axis)
             KeyEvent.KEYCODE_BUTTON_L1 -> if (first && findPanel.pick(-1)) feedback.move()
             KeyEvent.KEYCODE_BUTTON_R1 -> if (first && findPanel.pick(1)) feedback.move()
             KeyEvent.KEYCODE_BUTTON_START -> if (first) findGo()
             // While typing, the buttons do what they do on the keyboard: Y is space (Emre, 5 Nov), and B hides the
             // keyboard, as it does everywhere you type, so the matches can be browsed with the D-pad
             KeyEvent.KEYCODE_BUTTON_Y -> if (first) { feedback.space(); findType("$findQuery ") }
-            KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BACK -> if (first) { feedback.off(); findBrowse(true) }
+            KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BACK -> if (first) findBrowse(true)
         }
     }
 
@@ -1489,7 +1557,7 @@ class SettingsActivity : Activity() {
             val rt = maxOf(v(android.view.MotionEvent.AXIS_RTRIGGER), v(android.view.MotionEvent.AXIS_GAS))
             val lt = maxOf(v(android.view.MotionEvent.AXIS_LTRIGGER), v(android.view.MotionEvent.AXIS_BRAKE))
             if (!findRt && rt > 0.45f) { findRt = true; preview.setHeldShift(true) } else if (findRt && rt < 0.3f) { findRt = false; preview.setHeldShift(false) }
-            if (!findLt && lt > 0.45f) { findLt = true; preview.toggleLayer() } else if (findLt && lt < 0.3f) findLt = false
+            if (!findLt && lt > 0.45f) { findLt = true; if (!keyLt) preview.toggleLayer() } else if (findLt && lt < 0.3f) findLt = false
         }
     }
     private var findRt = false
@@ -1514,6 +1582,7 @@ class SettingsActivity : Activity() {
             if (dir < 0 && at > sectionStarts[current]) sectionStarts[current]
             else sectionStarts.getOrNull(current + dir) ?: return
         }
+        feedback.pressed()                      // a trigger that comes as an axis has no key press to say so
         feedback.space()
         rows[target].requestFocus()
     }
@@ -1528,12 +1597,15 @@ class SettingsActivity : Activity() {
         }
         for (i in (0 until event.historySize).map<Int, Int?> { it } + listOf(null)) {
             val (lt, rt) = read(i)
-            if (!jumpLt && lt > 0.45f) { jumpLt = true; jumpSection(-1) } else if (jumpLt && lt < 0.3f) jumpLt = false
-            if (!jumpRt && rt > 0.45f) { jumpRt = true; jumpSection(1) } else if (jumpRt && rt < 0.3f) jumpRt = false
+            if (!jumpLt && lt > 0.45f) { jumpLt = true; if (!keyLt) jumpSection(-1) } else if (jumpLt && lt < 0.3f) jumpLt = false
+            if (!jumpRt && rt > 0.45f) { jumpRt = true; if (!keyRt) jumpSection(1) } else if (jumpRt && rt < 0.3f) jumpRt = false
         }
     }
     private var jumpLt = false
     private var jumpRt = false
+    /** The triggers held down as buttons (some pads send both at once). */
+    private var keyLt = false
+    private var keyRt = false
     private var lastJumpDir = 0
     private var lastJumpAt = 0L
 
@@ -1587,7 +1659,8 @@ class SettingsActivity : Activity() {
             FontChoice.values().map { it.label }, settings.font.ordinal) { update(settings.copy(font = FontChoice.values()[it])) }
         return listOf(Section("", themeRows() + listOfNotNull((seeThroughRow() with Sign.SEE_THROUGH).takeIf { settings.tone.clear }, swatches with Sign.COLOUR, font with Sign.FONT,
             DoorRow("Your own colour", Sign.OWN_COLOUR, "Mix a highlight colour of your own", if (custom && !matched) "In use" else null, this::ownColourPage),
-            DoorRow("Keys and highlight", Sign.KEYS, "Key shape, how the highlight looks and moves, bolder letters", null, this::keysAndHighlightPage))))
+            DoorRow("Keys and highlight", Sign.KEYS, "Key shape, how the highlight looks and moves, bolder letters", null, this::keysAndHighlightPage),
+            if (placeLook == 2) DoorRow("Use this look on your PC", Sign.PC, "A short code for Inlay for Windows", null, this::windowsPage) else null)))
     }
 
     private fun ownColourPage(): List<Section> {
@@ -1840,8 +1913,9 @@ class SettingsActivity : Activity() {
                 onFound = { newMark = false; settings = settings.copy(secretSoundRowNew = false); settings.save(this@SettingsActivity) } } with Sign.SOUND_PACK },
             SliderRow(this, "Volume", "Slide to Off to mute every sound",
                 0, 10, settings.soundVolume, this::offOr, silent = true) {
-                update(settings.copy(soundVolume = it))
-                feedback.key()
+                val next = settings.copy(soundVolume = it)
+                feedback.update(next); feedback.key()                   // heard at the new volume, before the rest is redrawn
+                update(next)
             } with Sign.VOLUME,
             DoorRow("Fine-tune", Sign.FINE_TUNE,
                 if (!settings.soundInSilent && Feedback.silentNow(this)) "Your device is on silent, so the sounds are muted. You can change that here"
@@ -1853,23 +1927,24 @@ class SettingsActivity : Activity() {
         Section("Vibration", listOf(
             SliderRow(this, "When moving", "A light tick for each key you pass",
                 0, 10, settings.moveStrength, this::offOr, silent = true) {
-                update(settings.copy(moveStrength = it))
-                feedback.move()
+                val next = settings.copy(moveStrength = it)
+                feedback.update(next); feedback.move()
+                update(next)
             },
             SliderRow(this, "When pressing", "A firmer tap when you type",
                 0, 10, settings.pressStrength, this::offOr, silent = true) {
-                update(settings.copy(pressStrength = it))
-                feedback.key()
+                val next = settings.copy(pressStrength = it)
+                feedback.update(next); feedback.key()
+                update(next)
             },
             ActionRow(this, "Try the vibration", "Plays a key press, a trigger and caps lock") {
-                playSequence(listOf(feedback::key, feedback::on, feedback::lock))
+                feedback.tryOut(listOf(feedback::key, feedback::on, feedback::lock))
             }
         )),
         Section("Sound", listOf(
             ToggleRow(this, "Navigation ticks", "A soft tick as the highlight moves",
                 settings.moveSounds) {
                 update(settings.copy(moveSounds = it))
-                feedback.move()
             },
             ToggleRow(this, "Play in silent mode",
                 // Muted right now by silent mode: say so here, so no sound never looks like a fault
@@ -1879,9 +1954,9 @@ class SettingsActivity : Activity() {
                 update(settings.copy(soundInSilent = it))
             },
             ActionRow(this, "Try every sound", "Plays each one at its real volume") {
-                playSequence(listOf(
+                feedback.tryOut(listOf(
                     feedback::move, feedback::key, feedback::space, feedback::delete, feedback::on,
-                    feedback::off, feedback::lock, feedback::selectAll, feedback::confirm
+                    feedback::off, feedback::lock, feedback::selectAll, feedback::confirm, feedback::send, feedback::back
                 ))
             }
         ))
@@ -1929,21 +2004,22 @@ class SettingsActivity : Activity() {
         )
         if (JobHints.twoStick) {
             // The right stick has its own half to move in, so the D-pad has the text cursor
-            typo += stick(GuideRow(this, "Move the highlight on each half", "its own stick"))
+            typo += stick(GuideRow(this, "Move the highlight on each half", "its own stick") shows { OnPicture(lit = OnPicture.STICKS, sway = OnPicture.STICKS.associateWith { true }) })
             typo += stick(GuideRow(this, "Go to the start or end · a line in long text", "{DUP} {DDOWN}"))
         }
         // The right stick is fixed (its pushes aren't a job to move), so it is named by JobHints and not by a button's job
         else if (!controls.remote && !(settings.rightStick && controls.sticks)) {
             // one quiet row stands for the three: they come together with the switch that moves the cursor
             sticks += if (controls.sticks) locked("Move the cursor with the stick", "Move the text cursor, jump a word, go to the start or end",
-                "Turn on Right stick moves the text cursor first", "Right stick moves the text cursor")
+                "Turn on Right stick moves the text cursor first", "Right stick moves the text cursor") shows { OnPicture(ring = setOf("RS")) }
             else locked("Move the cursor with the stick", "Move the text cursor, jump a word, go to the start or end",
-                "Turn on My handheld has sticks first", "My handheld has sticks")
+                "Turn on My handheld has sticks first", "My handheld has sticks") shows { notHere }
         }
         if (settings.rightStick && controls.sticks && !JobHints.twoStick) {
-            typo.add(1, stick(GuideRow(this, "Move the cursor with the stick", "${JobHints.RIGHT_STICK} left or right")))
-            typo += stick(GuideRow(this, "Jump a word with the stick", "${t(Job.SHIFT)} + ${JobHints.RIGHT_STICK} left or right"))
-            typo += stick(GuideRow(this, "Go to the start or end · a line in long text", "${JobHints.RIGHT_STICK} up or down"))
+            typo.add(1, stick(GuideRow(this, "Move the cursor with the stick", "${JobHints.RIGHT_STICK} left or right") shows { OnPicture(lit = setOf("RS"), demo = demo(ScreenDemo.What.LETTERS, "RS")) }))
+            typo += stick(GuideRow(this, "Jump a word with the stick", "${t(Job.SHIFT)} + ${JobHints.RIGHT_STICK} left or right")
+                shows { DevicePicture.keysIn(t(Job.SHIFT)).let { OnPicture(lit = it + "RS", holding = it, demo = demo(ScreenDemo.What.WORDS, "RS")) } })
+            typo += stick(GuideRow(this, "Go to the start or end · a line in long text", "${JobHints.RIGHT_STICK} up or down") shows { OnPicture(lit = setOf("RS"), demo = demo(ScreenDemo.What.ENDS, "RS")) })
         }
         if (settings.undoCombo) typo += combo(GuideRow(this, Combo.UNDO.label, JobHints.t(Combo.UNDO)))
         else combos += locked(Combo.UNDO.label, "Undoes the last change", "Turn on Undo shortcut first", "Undo shortcut")
@@ -1962,7 +2038,7 @@ class SettingsActivity : Activity() {
         GuideRow(this, "On a letter: its accents (é, è, ê…)", "hold OK"),
         GuideRow(this, "Capitals, numbers and symbols", "Shift or ?123 key, then OK"),
         GuideRow(this, "Close the keyboard", "Back"),
-        InfoRow(this, "Space, Delete and Enter are keys on the keyboard itself, so it works with any remote", "")
+        InfoRow(this, "Space, Delete and Enter are keys on the keyboard itself, so it works with any remote", "") shows { OnPicture.nothing("about the keyboard's own keys") }
     )
 
     /**
@@ -2032,21 +2108,35 @@ class SettingsActivity : Activity() {
 
     private fun fewerKeys() = settings.forControls(controls).leanKeys
 
+    private fun hold(i: Int) = update(settings.copy(picture = PictureChoice.values()[i]))
+
     /** What you're holding (and why Automatic chose it), its icons, its sticks and D-pad, and the hints on the keys. */
     private fun yourControllerPage(): List<Section> {
         val c = controls
         return listOf(
             Section("", listOfNotNull(
-                ChoiceRow(this, HOLDING_ROW, DevicePicture.why(this, settings.picture),
-                    PictureChoice.values().map { it.label }, settings.picture.ordinal) {
-                    update(settings.copy(picture = PictureChoice.values()[it]))
-                },
+                // Six names side by side need a wide screen to stay readable; anywhere else one at a time, and the picture shows it
+                (if (resources.configuration.screenWidthDp >= SIX_NAMES) ChoiceRow(this, HOLDING_ROW, DevicePicture.why(this, settings.picture),
+                    PictureChoice.values().map { it.label }, settings.picture.ordinal, onChange = this::hold)
+                else StepperRow(this, HOLDING_ROW, DevicePicture.why(this, settings.picture),
+                    PictureChoice.values().map { it.label }, settings.picture.ordinal, onChange = this::hold)) shows { OnPicture.nothing("the picture is the answer: it becomes what you pick") },
                 // Only for a vertical handheld, right under the choice that brings it up
                 if (c.kind != DeviceKind.VERTICAL) null
                 else ToggleRow(this, STICKS_ROW,
                     "Turn on if yours has them. Most don't", settings.verticalSticks) {
                     update(settings.copy(verticalSticks = it))
-                },
+                } shows { if (controls.sticks) OnPicture(lit = OnPicture.STICKS) else OnPicture.nothing("off: the picture has no sticks") },
+                if (!wideScreen) locked(TEST_WHERE_ROW, "How big the test gets", "Always full screen on a screen this narrow", null) shows this::everyButton
+                else ChoiceRow(this, TEST_WHERE_ROW, "How big the test gets",
+                    listOf("In the page", "Full screen"), if (settings.testFullScreen) 1 else 0) { update(settings.copy(testFullScreen = it == 1)) } shows this::everyButton
+            ))
+        )
+    }
+
+    /** Button layout (1.4): what's printed on the four buttons, which one types, and the setup by pressing. */
+    private fun buttonLayoutPage(): List<Section> { val c = controls; val face = settings.face
+        val names = when (settings.shownButtonStyle) { ButtonStyle.SWITCH -> listOf("B", "A"); ButtonStyle.PLAYSTATION -> listOf("Cross", "Circle"); else -> listOf("A", "B") }
+        return listOf(Section("", listOfNotNull(
                 // A theme with button shapes of its own (Grey brick) adds "Match theme": never chosen for you, since
                 // your icons say which real button to press
                 if (c.remote) null else settings.tone.look?.badges.let { themed -> val lead = if (themed != null) 1 else 0
@@ -2055,13 +2145,19 @@ class SettingsActivity : Activity() {
                     if (themed != null && settings.themeIcons) 0 else settings.buttonStyle.ordinal + lead) {
                     update(if (themed != null && it == 0) settings.copy(themeIcons = true)
                         else settings.copy(buttonStyle = ButtonStyle.values()[it - lead], themeIcons = false))
-                } },
-                if (c.remote) null else yourButtonsRow(),
-                ChoiceRow(this, TEST_WHERE_ROW, "How big the test gets",
-                    listOf("In the page", "Full screen"), if (settings.testFullScreen) 1 else 0) { update(settings.copy(testFullScreen = it == 1)) }
-            ))
-        )
-    }
+                } shows this::faceButtons },
+                // Bottom or right. Someone who picked another pair in the setup keeps it: that's only changed there
+                if (setOf(face.select, face.close) != setOf(FaceSetup.BOTTOM, FaceSetup.RIGHT)) null
+                else ChoiceRow(this, "Type with", "The other one closes the keyboard", names, if (face.select == FaceSetup.RIGHT) 1 else 0) { i ->
+                    val (type, close) = if (i == 1) FaceSetup.RIGHT to FaceSetup.BOTTOM else FaceSetup.BOTTOM to FaceSetup.RIGHT
+                    update(settings.withFace(settings.face.copy(select = type, close = close), ButtonRoles.descriptor(lastFaceDevice)))
+                } shows this::typesAndCloses,
+                yourButtonsRow() shows this::everyButton))) }
+    /** The button that types is lit, the one that closes has the ring. (The picture knows where the two sit in this layout.) */
+    private fun typesAndCloses() = OnPicture(lit = setOf("A"), ring = setOf("B"))
+    /** What's printed on the button that types. */
+    private fun typesNow(): String = settings.face.select.let { p -> when (settings.shownButtonStyle) {
+        ButtonStyle.SWITCH -> listOf("Y", "X", "A", "B"); ButtonStyle.PLAYSTATION -> listOf("Square", "Triangle", "Circle", "Cross"); else -> listOf("X", "Y", "B", "A") }[listOf(FaceSetup.LEFT, FaceSetup.TOP, FaceSetup.RIGHT, FaceSetup.BOTTOM).indexOf(p).coerceAtLeast(0)] }
 
     private fun sticksPage(): List<Section> {
         val c = controls
@@ -2070,24 +2166,24 @@ class SettingsActivity : Activity() {
             if (c.remote) "How fast a held arrow repeats" else "How fast a held D-pad repeats",
             0, 4, settings.dpadSpeed, { STICK_LABELS[it] }) {
             update(settings.copy(dpadSpeed = it))
-        }.apply { if (c.remote) sign = Sign.ARROWS }          // with a remote it sits on the tab itself
+        }.apply { if (c.remote) sign = Sign.ARROWS } shows { OnPicture(lit = setOf("Dright"), demo = demo(ScreenDemo.What.KEYS, "D-pad")) }          // with a remote it sits on the tab itself
         return listOf(
             Section("", (if (c.sticks) listOf<SettingRow>(
             SliderRow(this, "Stick speed", "Left stick speed. Lighter pushes go slower",
                 0, 4, settings.stickSpeed, { STICK_LABELS[it] }) {
                 update(settings.copy(stickSpeed = it))
-            },
+            } shows { OnPicture(lit = setOf("LS"), demo = demo(ScreenDemo.What.KEYS, "LS")) },
             dpad,
             ToggleRow(this, "Right stick moves the text cursor", "Push ${JobHints.RIGHT_STICK} sideways. Further goes faster",
                 settings.rightStick) {
                 update(settings.copy(rightStick = it))
-            }
+            } shows { if (settings.rightStick) OnPicture(lit = setOf("RS"), demo = demo(ScreenDemo.What.LETTERS, "RS")) else OnPicture(ring = setOf("RS")) }
             // A remote has no sticks at all (they stay away); a vertical handheld without sticks waits for its switch
             ) else if (c.remote) listOf(dpad) else listOf(
-                locked("Stick speed", "Left stick speed. Lighter pushes go slower", "Turn on My handheld has sticks first", "My handheld has sticks"),
+                locked("Stick speed", "Left stick speed. Lighter pushes go slower", "Turn on My handheld has sticks first", "My handheld has sticks") shows { notHere },
                 dpad,
                 locked("Right stick moves the text cursor", "Push ${JobHints.RIGHT_STICK} sideways. Further goes faster",
-                    "Turn on My handheld has sticks first", "My handheld has sticks")
+                    "Turn on My handheld has sticks first", "My handheld has sticks") shows { notHere }
             )) + (if (c.remote) emptyList() else typingGuide().sticks))
         )
     }
@@ -2100,12 +2196,12 @@ class SettingsActivity : Activity() {
      */
     private fun buttonsPage(): List<Section> {
         val c = controls
-        val tryRow = ActionRow(this, "Try your buttons", if (c.remote) "Press OK, Back or the ring. Hold Back to stop" else "Press anything, see what it does") { startButtonTest() } with Sign.TRY
-        val holding = when (c.kind) { DeviceKind.CONTROLLER -> "Controller"; DeviceKind.WIDE -> "Handheld"; DeviceKind.VERTICAL -> "Vertical"; DeviceKind.REMOTE -> "Remote" }
-        // The spark on this door points at Your buttons inside it, until that row has been visited (see yourButtonsRow)
-        val yours = DoorRow("Your controller", if (c.remote) Sign.REMOTE else Sign.CONTROLLER, if (c.remote) "What you're holding" else "What you're holding, icons, A and B",
-            if (c.remote) holding else "$holding, ${settings.shownButtonStyle.label}", this::yourControllerPage)
-            .apply { newMark = !c.remote && (settings.buttonsRowNew || lastFaceDevice >= 0 && ButtonRoles.isNewController(lastFaceDevice)) }
+        val tryRow = ActionRow(this, "Try your buttons", if (c.remote) "Press OK, Back or the ring. Hold Back to stop" else "Press anything, see what it does") { startButtonTest() } with Sign.TRY shows this::everyButton
+        val holding = when (c.kind) { DeviceKind.CONTROLLER -> "Controller"; DeviceKind.WIDE -> "Handheld"; DeviceKind.VERTICAL -> "Vertical"; DeviceKind.REMOTE -> "Remote"; DeviceKind.DUAL -> "Two screens" }
+        val yours = DoorRow("Your controller", if (c.remote) Sign.REMOTE else Sign.CONTROLLER, "What you're holding", holding, this::yourControllerPage) shows this::faceButtons
+        // The spark on this door points at the setup inside it, until that row has been visited (see yourButtonsRow)
+        val layout = DoorRow(ButtonRoles.ROW, Sign.BUTTON_LAYOUT, "Which one types, which one closes", "${typesNow()} types", this::buttonLayoutPage)
+            .apply { newMark = !c.remote && (settings.buttonsRowNew || lastFaceDevice >= 0 && ButtonRoles.isNewController(lastFaceDevice)) } shows this::typesAndCloses
         // A remote has one speed to set: a row, not a door with one row behind it
         if (c.remote) return listOf(Section("", listOf(yours, tryRow) + sticksPage().flatMap { it.rows }), Section("TV remote", remoteGuide()))
         val moved = settings.jobMapFor(JobHints.controller).let { map -> Job.MAPPABLE.count { map.buttonFor(it) != it.defaultButton } }
@@ -2114,10 +2210,11 @@ class SettingsActivity : Activity() {
         val hints = ChoiceRow(this, "Button hints", "Shown on the keys. All adds tips while you hold ${t(Job.SHIFT)}",
             listOf("Off", "Buttons", "All"), if (!settings.showHints) 0 else if (settings.comboHints) 2 else 1) {
             update(settings.copy(showHints = it > 0, comboHints = it == 2))
-        } with Sign.HINTS
-        return listOf(Section("", listOf(yours, tryRow, hints,
-            DoorRow(WHAT_BUTTONS_DO, Sign.JOBS, "See them all, move any of them", if (moved == 0) "Standard" else "$moved moved", this::jobsPage),
-            DoorRow("Sticks and D-pad", Sign.STICKS, "How fast they move, and the text cursor", STICK_LABELS[if (c.sticks) settings.stickSpeed else settings.dpadSpeed], this::sticksPage))))
+        } with Sign.HINTS shows this::hintsOnPicture
+        return listOf(Section("", listOf(layout,
+            DoorRow(WHAT_BUTTONS_DO, Sign.JOBS, "See them all, move any of them", if (moved == 0) "Standard" else "$moved moved", this::jobsPage) shows this::jobsOnPicture,
+            yours, tryRow, hints,
+            DoorRow("Sticks and D-pad", Sign.STICKS, "How fast they move, and the text cursor", STICK_LABELS[if (c.sticks) settings.stickSpeed else settings.dpadSpeed], this::sticksPage) shows { OnPicture(lit = (if (c.sticks) OnPicture.STICKS else emptySet()) + OnPicture.ARROWS) })))
     }
 
     /** The twelve jobs, one line each: its name and its button. A, then the button you want. */
@@ -2133,8 +2230,8 @@ class SettingsActivity : Activity() {
             return when {
                 two && (j == Job.CURSOR_LEFT || j == Job.CURSOR_RIGHT) -> "The D-pad moves the cursor while Two sticks is on".let {
                     BorrowedRow(this, j.label, if (wideScreen) null else it, t(j), listOf(it), null) }
-                now in missing -> locked(j.label, j.hint, "This controller has no ${JobHints.printed(ButtonRemap.BUTTON_OF.getValue(now))}", null)
-                !c.sticks && button in STICK_CLICKS && j.defaultButton in STICK_CLICKS -> locked(j.label, j.hint, "Turn on My handheld has sticks first", "My handheld has sticks")
+                now in missing -> locked(j.label, j.hint, "This controller has no ${JobHints.printed(ButtonRemap.BUTTON_OF.getValue(now))}", null) shows { OnPicture.nothing("this controller hasn't got that button") }
+                !c.sticks && button in STICK_CLICKS && j.defaultButton in STICK_CLICKS -> locked(j.label, j.hint, "Turn on My handheld has sticks first", "My handheld has sticks") shows { notHere }
                 else -> ButtonMapRow(this, j.defaultButton!!, now, if (wideScreen) null else jobLine(j), button != j.defaultButton) { row -> startMapping(row) }
             }
         }
@@ -2153,7 +2250,7 @@ class SettingsActivity : Activity() {
                     val controller = JobHints.controller; val now = settings.jobMapFor(controller); val back = resetUndo()
                     putBack = if (back == null) controller to now else null
                     if (back != null || !now.isDefault) saveButtons(back ?: JobMap.DEFAULT, controller)
-                }))
+                } shows this::jobsOnPicture))
         )
     }
 
@@ -2271,7 +2368,7 @@ class SettingsActivity : Activity() {
         val j = row?.let { Job.ofRole(it.job) }.takeIf { shown }
         jobLines.visibility = if (j != null) View.VISIBLE else View.GONE
         // (INVISIBLE, not GONE: it keeps its room)
-        pictureWords.visibility = if (j != null) View.INVISIBLE else View.VISIBLE
+        wordsUnderPicture()
         if (j == null) return
         val combos = combosOf(j); val swap = swapOn(row?.job)
         val (quiet, main) = when {
@@ -2300,7 +2397,7 @@ class SettingsActivity : Activity() {
             "Everything works with the ring, OK and Back. Button hints are hidden"
         c.kind == DeviceKind.VERTICAL && !c.sticks -> "Set up for a vertical handheld" to
             "Your button icons on the keys. Without sticks, pick suggested words with the D-pad"
-        else -> "Set up for ${when (c.kind) { DeviceKind.CONTROLLER -> "a controller"; DeviceKind.WIDE -> "a handheld"; else -> "a vertical handheld with sticks" }}" to
+        else -> "Set up for ${when (c.kind) { DeviceKind.CONTROLLER -> "a controller"; DeviceKind.WIDE -> "a handheld"; DeviceKind.DUAL -> "a two-screen handheld"; else -> "a vertical handheld with sticks" }}" to
             "Your button icons on the keys. ${if (twoStickHere()) "Each stick aims its own half" else "The right stick moves the text cursor and picks words"}"
     }
 
@@ -2320,21 +2417,24 @@ class SettingsActivity : Activity() {
 
     private fun howToStop() = if (controls.remote) "Hold Back to stop" else "Hold {B} to stop"
 
+    /** Beside the page the picture is always in view; above it (narrow screens) it has usually scrolled away, so there the test takes the screen. */
+    private val fullTest get() = settings.testFullScreen || !wideScreen
+
     private fun startButtonTest() {
         testing = true
         guideShown = emptySet()
         // Full screen: nothing under the small picture changes, so it's exactly where it was when the big one comes back
-        if (!settings.testFullScreen) { pictureWords.visibility = View.INVISIBLE; jobLines.visibility = View.GONE }
+        if (!fullTest) { pictureWords.visibility = View.INVISIBLE; jobLines.visibility = View.GONE }
         listOf(liveCaption, fullCaption).forEach { it.show("Press any button", howToStop(), settings.shownButtonStyle) }
-        (if (settings.testFullScreen) fullCaption else liveCaption).visibility = View.VISIBLE
-        guidePicture.held = emptySet(); guidePicture.holding = emptySet(); guidePicture.stickSway = emptyMap(); guidePicture.stickPush = emptyMap()
+        (if (fullTest) fullCaption else liveCaption).visibility = View.VISIBLE
+        guidePicture.held = emptySet(); guidePicture.holding = emptySet(); guidePicture.stickSway = emptyMap(); guidePicture.stickPush = emptyMap(); guidePicture.answer(OnPicture())
         followLights.accent = settings.activeAccent; followLights.clear()
         konami.reset(); konami.prepare()
         konami.strength = settings.labBuzzStrength; konami.style = settings.labBuzzStyle
         // The preview keyboard would cover the picture: it steps aside for the test and comes back after
         keyboardWasUp = settings.showPreview && !controls.remote
-        if (keyboardWasUp) togglePreview()
-        if (settings.testFullScreen) showFullTest()
+        if (keyboardWasUp) togglePreview(heard = true)
+        if (fullTest) showFullTest()
         mirrorPicture()
         refreshControlBar()
         scroll.removeCallbacks(stopTest)
@@ -2346,7 +2446,7 @@ class SettingsActivity : Activity() {
         testing = false
         // (the full-screen words keep their room until the big picture has landed: closeFull)
         refreshPictureCaption(); refreshJobLines(currentFocus as? ButtonMapRow)
-        guidePicture.held = emptySet(); guidePicture.holding = emptySet(); guidePicture.stickSway = emptyMap(); guidePicture.stickPush = emptyMap()
+        guidePicture.stickPush = emptyMap(); answerOnPicture(currentFocus as? SettingRow)          // the picture answers to the row again
         konami.reset(); followLights.clear()
         mirrorPicture()
         refreshControlBar()
@@ -2666,7 +2766,7 @@ class SettingsActivity : Activity() {
         val rows = mutableListOf<SettingRow>()
         if (settings.retroUnlocked || retro) rows += ChoiceRow(this, "Collection",
             if (settings.secretRowNew) "New: Retro, three themes after classic consoles" else "Inlay's own themes, or the Retro set",
-            listOf("Inlay", "Retro"), if (retro) 1 else 0) {
+            listOf("Inlay", "Retro"), if (retro) 1 else 0, silent = true) {
             val toRetro = it == 1
             if (toRetro == settings.retroTheme) return@ChoiceRow
             pickTheme(if (toRetro) Palette.RETRO_BASE else Palette.known(settings.lastInlayTone))
@@ -2676,7 +2776,7 @@ class SettingsActivity : Activity() {
             onFound = { newMark = false; settings = settings.copy(secretRowNew = false); settings.save(this@SettingsActivity) }
         } with Sign.COLLECTION
         if (retro) rows += StepperRow(this, "Theme", null, Palette.retroShown.map { it.name }, settings.toneIndex - Palette.RETRO_BASE,
-            descriptions = Palette.retroShown.map { it.note ?: "" }) { pickTheme(Palette.RETRO_BASE + it) }
+            descriptions = Palette.retroShown.map { it.note ?: "" }, silent = true) { pickTheme(Palette.RETRO_BASE + it) }
         else {
             // Until the Retro collection is found, the list ends in "? ? ?" (Emre's pick 2A, 25 Dec): A gives a clue at a time.
             // It's never a theme: nothing is picked or saved. A remote has no buttons to enter the code with.
@@ -2686,9 +2786,9 @@ class SettingsActivity : Activity() {
             val about = "Dark suits OLED. Clear shows the app behind"
             rows += StepperRow(this, "Theme", about, if (mystery) names + "? ? ?" else names, if (atMystery) slot else Palette.known(settings.toneIndex),
                 descriptions = List(slot) { about } + mysteryClue(),
-                onPress = { i -> if (i != slot) null else if (clue < 2) { clue++; mysteryClue() } else { atMystery = false; clue = 0; jumpToRow("Try your buttons"); "" } }) {
+                onPress = { i -> if (i != slot) null else if (clue < 2) { clue++; mysteryClue() } else { atMystery = false; clue = 0; jumpToRow("Try your buttons", Triple(lookIndex, null, "Theme")); "" } }, silent = true) {
                 atMystery = it == slot
-                if (!atMystery) pickTheme(it)
+                if (!atMystery) pickTheme(it) else feedback.key()
             }
         }
         rows.last().sign = Sign.THEME
@@ -2713,6 +2813,7 @@ class SettingsActivity : Activity() {
         else if (!ownBefore && next.tone.ownHighlight != null) next = next.copy(themeHighlight = true, themeStyle = true)
         val firstRetro = nowRetro && !wasRetro && Palette.toneAt(index).ownSound != null && next.themeSound && !settings.secretSoundShown
         if (firstRetro) next = next.copy(secretSoundNew = true, secretSoundRowNew = true, secretSoundShown = true)
+        feedback.update(next); feedback.key()            // a theme with sounds of its own is heard in them, before the rest is redrawn
         update(next)
         if (firstRetro) markTab(soundIndex)
         // A retro theme's own colour, style and sounds sit in rows on this page (Match theme): rebuild them whenever a
@@ -2869,23 +2970,41 @@ class SettingsActivity : Activity() {
             // Find sits on every tab (top right, or in the bottom bar with the keyboard up), but on a small screen it is only
             // a button with no word, and someone looking here for "search" would find nothing: so the Help tab says it too
             if (controls.remote) null else ActionRow(this, "Search settings", "Press {START} on any tab, then type what you want") {
-                openFind()
+                openFind(heard = true)
             } with Sign.SEARCH
         )),
         Section("", listOf(
             ActionRow(this, "Replay the tour", "A one-minute walk through, and the first tips again") {
                 FirstTips.ALL.forEach { java.io.File(filesDir, it).delete() }          // the keyboard's own first tips too
-                startActivity(Intent(this, TutorialActivity::class.java))
+                startActivity(Intent(this, WelcomeActivity::class.java))
             } with Sign.TOUR,
             ActionRow(this, "What's new in ${WhatsNew.VERSION}", "The highlights of this update, acted out") {
-                startActivity(Intent(this, TutorialActivity::class.java).putExtra(TutorialActivity.EXTRA_WHATS_NEW, true))
+                startActivity(Intent(this, NewsActivity::class.java))
             } with Sign.WHATS_NEW
         )),
-        Section("", listOf(
+        Section("", listOfNotNull(
             DoorRow("Back up and restore", Sign.BACKUP, "Your settings and learnt words, in one file", null, this::backupPage),
+            if (placeLook == 1) windowsDoor() else null,
             DoorRow("About Inlay", Sign.ABOUT, "Updates, changes, ideas and credits", appVersion(), this::aboutPage)
         ))
     )
+
+    /** The other Inlay. Once per place, never a pop-up; it comes with the version that's out the day Windows is ([WINDOWS_URL]). */
+    private fun windowsDoor() = DoorRow(WINDOWS_ROW, Sign.PC, "The same keyboard on your PC, with this look", null, this::windowsPage)
+
+    /** What it is and your look's code on top, then the two things you'd do from here. */
+    private fun windowsPage() = listOf(
+        Section("", listOf(
+            ActionRow(this, "Send the link to your PC", if (resources.configuration.screenWidthDp < 420) "Or find inlay-windows on GitHub" else WINDOWS_URL.substringAfter("//")) {
+                runCatching { startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, WINDOWS_URL), null)) }
+            } with Sign.SHARE,
+            InfoRow(this, "What comes along", "Theme, highlight colour, key shape, button signs and sounds. Moved buttons and learnt words stay here") with Sign.LOOK
+        ), top = WindowsHeader(this, settings))
+    )
+
+    /** Emre's other app, with its own icon: one line, in About, and nowhere else. */
+    private fun thimbleRow() = ActionRow(this, "Thimble", "A web browser for handhelds, all on the controller") { openPage(THIMBLE_URL) }
+        .apply { appIcon = getDrawable(R.drawable.app_thimble) }
 
     /**
      * What people really got stuck on (Reddit and GitHub, Oct to Dec 2026), in their words. Each row says the answer, and A
@@ -2904,7 +3023,7 @@ class SettingsActivity : Activity() {
                 if (keyboardState() == KeyboardState.OFF) startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
                 else getSystemService(InputMethodManager::class.java)?.showInputMethodPicker()
             } with Sign.TROUBLE,
-            fix("The wrong button types or closes", Sign.SWAP, "Show Inlay your four face buttons once", ButtonRoles.ROW),
+            fix("The wrong button types or closes", Sign.SWAP, "Show Inlay your four face buttons once", ButtonRoles.SETUP),
             fix("The keyboard is small and floats", Sign.FLOATS, "That's TV mode. Turn it off for a full keyboard", "TV mode"),
             fix("Too much buzzing", Sign.VIBRATION, "Turn vibration off, or make it softer", "Vibration"),
             fix("How do I fix a typo?", Sign.TYPING, (if (JobHints.twoStick) "The D-pad moves" else "${t(Job.CURSOR_LEFT)} and ${t(Job.CURSOR_RIGHT)} move") +
@@ -2951,6 +3070,8 @@ class SettingsActivity : Activity() {
             ActionRow(this, "Suggest an idea", "Or say hello. Needs a free GitHub account") { openPage("$SOURCE_URL/issues/new/choose") } with Sign.HINTS,
             ActionRow(this, "Source code", "See how Inlay is built") { openPage(SOURCE_URL) } with Sign.SOURCE
         ), top = AboutHeader(this, appVersion())),
+        if (placeLook == 3) Section("From the same maker", listOf(windowsDoor(), thimbleRow()))
+        else if (placeLook > 0) Section("From the same maker", listOf(thimbleRow())) else null,
         Section("Thanks to", listOf(
             InfoRow(this, "Fonts", "Atkinson Hyperlegible Next, Inter, M PLUS Rounded 1c and Press Start 2P (Open Font Licence)"),
             InfoRow(this, "Drawings", "PlayStation controller traced from \"Dualshock 4 Layout.svg\" by Tokyoship (CC BY 3.0). Controller names belong to their makers"),
@@ -2978,10 +3099,6 @@ class SettingsActivity : Activity() {
     }.getOrNull() ?: "1.0.0"
 
     /** Plays sounds one after another with a calm gap, starting after the tap sound. */
-    private fun playSequence(cues: List<() -> Unit>) {
-        cues.forEachIndexed { i, cue -> scroll.postDelayed({ cue() }, 350L + i * 450L) }
-    }
-
     private fun offOr(value: Int): String = if (value == 0) "Off" else value.toString()
 
     companion object {
@@ -2999,6 +3116,8 @@ class SettingsActivity : Activity() {
         /** Pressed while Button mapping waits: stop waiting (the D-pad can't be mapped, so it's always free to say no). */
         const val FEWER_KEYS_ROW = "Fewer keys"
         /** The Buttons tab's list of jobs, and where Try your buttons shows. */
+        /** From this many dp across, all of [PictureChoice] fits in one row at a readable size. */
+        private const val SIX_NAMES = 760
         const val HOLDING_ROW = "What you're holding"
         const val STICKS_ROW = "My handheld has sticks"
         const val FIX_ROW = "Something not right?"
@@ -3022,12 +3141,19 @@ class SettingsActivity : Activity() {
         const val TOP_SNAP_DP = 72f         // closer to the top than this, a scroll goes right to it
         const val PICTURE_DEVICE_DP = 165f    // the Buttons tab's picture, with its caption below
         const val PICTURE_NARROW_DP = 150f
+        /** A two-screen handheld is half screens: a little taller, so what its upper one shows can be read. */
+        const val PICTURE_NARROW_DUAL_DP = 176f
         const val PICTURE_IN_DOOR_MIN_DP = 480
         const val CLOSE_DELAY_MS = 140L
         const val JUMP_DEDUPE_MS = 80L
         const val FIND_SETTLE_MS = 60L
         const val FIND_GLIDE_MS = 420L      // the page's glide to a found row: calm enough to follow with the eye     // after the page and the keyboard have moved, before Find's row is brought into view       // a trigger sent as a button and an axis counts once (the keyboard uses the same)
         /** The project's web page (e.g. on GitHub). Leave empty to hide the "Source code" row. */
+        const val WINDOWS_URL = "https://github.com/dakingeman/inlay-windows"
+        const val THIMBLE_URL = "https://github.com/dakingeman/thimble"
+        const val WINDOWS_ROW = "Inlay for Windows"
+        /** DRAFT, for the round's pictures only: 0 as today, 1 a door in Help, 2 a door in Look, 3 in About with Thimble. Goes when one is picked. */
+        internal var placeLook = 1
         const val SOURCE_URL = "https://github.com/dakingeman/inlay"
         private val HOLD_LABELS = listOf("Shortest", "Short", "Medium", "Long", "Longest")
         val STICK_LABELS = listOf("Slowest", "Slow", "Medium", "Fast", "Fastest")

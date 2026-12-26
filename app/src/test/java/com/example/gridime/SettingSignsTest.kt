@@ -58,12 +58,12 @@ class SettingSignsTest {
             for (p in 0 until 6) {
                 a.tabsForCheck(p); idle(if (System.getenv("SIGN_OUT") != null) 700 else 100)
                 val on = rows(a).filterNot(::plain)
-                on.filter { it.sign == null }.forEach { bad += "$kind, tab $p: \"${it.rowTitle}\" has no sign" }
+                on.filter { it.sign == null && it.appIcon == null }.forEach { bad += "$kind, tab $p: \"${it.rowTitle}\" has no sign" }
                 on.filter { it.sign != null }.groupBy { it.sign }.values.filter { it.size > 1 }.forEach { bad += "$kind, tab $p: ${it.map { r -> r.rowTitle }} share a sign" }
                 if (kind == "plain" || kind == "remote" && p == 1 || kind == "clear" && p == 2 || kind == "retro on" && p == 2 || kind == "two sticks" && p == 0) shot(a, "$shape-$kind-$p")
                 if (kind == "plain") for (d in a.doorsForCheck(p)) { a.tabsForCheck(p, d); idle(100); if (System.getenv("SIGN_OUT") != null) idle(700); val deep = rows(a)
                     // Help's own pages keep their signs (their rows only open things); every other page one step deeper has none
-                    if (p == 5) { shot(a, "$shape-help-${d.filter { it.isLetter() }}"); deep.filterNot(::plain).filter { it.sign == null }.forEach { bad += "$d: \"${it.rowTitle}\" has no sign" } }
+                    if (p == 5) { shot(a, "$shape-help-${d.filter { it.isLetter() }}"); deep.filterNot(::plain).filter { it.sign == null && it.appIcon == null }.forEach { bad += "$d: \"${it.rowTitle}\" has no sign" } }
                     else deep.filter { it.sign != null }.forEach { bad += "$d: \"${it.rowTitle}\" is one step deeper, it needs no sign" } }
             }
             places(tabs)          // draws the tabs, which is when they decide
@@ -98,7 +98,7 @@ class SettingSignsTest {
         val a = open(base); val all = a.findIndex()
         assertEquals(emptyList<String>(), all.filter { it.sign == null }.map { it.title })
         fun sign(title: String) = all.first { it.title == title }.sign
-        assertEquals(Sign.FONT, sign("Font")); assertEquals("behind a door: the door's", Sign.LANGUAGES, sign("Second language")); assertEquals(Sign.CONTROLLER, sign("Your controller"))
+        assertEquals(Sign.FONT, sign("Font")); assertEquals("behind a door: the door's", Sign.LANGUAGES, sign("Second language")); assertEquals(Sign.CONTROLLER, sign("Your controller")); assertEquals(Sign.BUTTON_LAYOUT, sign("Button layout"))
         val c = SettingsActivity::class.java
         c.getDeclaredMethod("openFind").apply { isAccessible = true }.invoke(a); idle(700); shot(a, "find-chips")
         for (q in listOf("", "size", "button")) {

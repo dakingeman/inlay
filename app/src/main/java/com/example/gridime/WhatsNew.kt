@@ -28,7 +28,10 @@ import android.os.SystemClock
  */
 object WhatsNew {
     /** The update these highlights belong to. Change it only when there's something to show. */
-    const val VERSION = "1.3.0"
+    const val VERSION = "1.4.0"
+
+    /** What's new also announces Inlay for Windows. Only true in a version that goes out AFTER the Windows app is public. */
+    const val WINDOWS = true
 
     fun shouldShow(settings: KeyboardSettings) = settings.tutorialDone && settings.whatsNewSeen != VERSION
     /** [seen] (a What's new version, like "1.2.0") is older than [major].[minor]. Empty (never seen) counts as older. */

@@ -94,7 +94,11 @@ class FullTestLandsTest {
         val a = Robolectric.buildActivity(SettingsActivity::class.java).setup().get(); idle(1000)
         a.tabsForCheck(call(a, "getButtonsIndex") as Int); idle(500)
         val small = field(a, "guidePicture") as DevicePictureView; val home = onScreen(small)
-        if (home != null) {
+        if (call(a, "getWideScreen") == false) {
+            // Too narrow for a test in the page (1.4): it fills the screen whatever was chosen, see the locked row
+            call(a, "startButtonTest"); frames(a, 300)
+            if ((field(a, "fullOverlay") as View).visibility != View.VISIBLE) problems += "$name: a narrow screen's test isn't full screen"
+        } else if (home != null) {
             call(a, "startButtonTest"); frames(a, 300).maxOf { off(it.at, home) }.let { if (it > 1f) problems += "$name, in the page: it moves $it px as the test starts" }
             call(a, "endButtonTest"); frames(a, 300).maxOf { off(it.at, home) }.let { if (it > 1f) problems += "$name, in the page: it moves $it px as the test ends" }
         }

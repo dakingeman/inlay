@@ -82,7 +82,7 @@ class Nov5Video {
         r.hold(1500)
         r.tap(KeyEvent.KEYCODE_BUTTON_R1, 900); r.tap(KeyEvent.KEYCODE_BUTTON_R1, 900); r.tap(KeyEvent.KEYCODE_BUTTON_L1, 900); r.tap(KeyEvent.KEYCODE_BUTTON_L1, 900)
         // Your buttons: A opens the setup; left, top, right, bottom, then Select and Close; then try one and finish
-        val row = rows().first { it.rowTitle == ButtonRoles.ROW }
+        val row = rows().first { it.rowTitle == ButtonRoles.SETUP }
         row.requestFocusFromTouch()
         val sv = SettingsActivity::class.java.getDeclaredField("scroll").apply { isAccessible = true }.get(a) as android.widget.ScrollView
         val box = android.graphics.Rect(); row.getDrawingRect(box); sv.offsetDescendantRectToMyCoords(row, box)

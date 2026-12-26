@@ -33,6 +33,7 @@ enum class PictureChoice(val label: String) {
     CONTROLLER("Controller"),
     HANDHELD("Handheld"),
     VERTICAL("Vertical"),
+    TWO_SCREENS("Two screens"),
     REMOTE("Remote")
 }
 
@@ -88,12 +89,20 @@ val UNUSED_PAD_KEYS = setOf(
     android.view.KeyEvent.KEYCODE_BUTTON_C, android.view.KeyEvent.KEYCODE_BUTTON_Z,
     android.view.KeyEvent.KEYCODE_BUTTON_MODE)
 
-/** The three kinds of drawing in the device kit. Each comes in Xbox, PlayStation and Switch style. */
-enum class DeviceKind(val file: String) {
-    CONTROLLER("controller"),
-    WIDE("wide"),
-    VERTICAL("vertical"),
-    REMOTE("remote")
+/** The kinds of drawing in the device kit. Each one with buttons comes in Xbox, PlayStation and Switch style. */
+enum class DeviceKind(val file: String, val screen: Screen) {
+    CONTROLLER("controller", Screen.BESIDE),
+    WIDE("wide", Screen.OWN),
+    VERTICAL("vertical", Screen.OWN_SMALL),
+    REMOTE("remote", Screen.BESIDE),
+    /** A clamshell with two screens. What a setting does is acted out on the upper one, the bigger of the two. */
+    DUAL("dual", Screen.OWN);
+
+    /**
+     * Where a setting is acted out (ScreenDemo). A new device has to say, or it doesn't compile: on its own screen; on its own
+     * small one, with fewer and bigger shapes; or, with no screen on it, on a small TV under the picture (DemoScreen).
+     */
+    enum class Screen { OWN, OWN_SMALL, BESIDE }
 }
 
 /**
@@ -113,6 +122,7 @@ object DevicePicture {
         PictureChoice.HANDHELD -> DeviceKind.WIDE
         PictureChoice.VERTICAL -> DeviceKind.VERTICAL
         PictureChoice.REMOTE -> DeviceKind.REMOTE
+        PictureChoice.TWO_SCREENS -> DeviceKind.DUAL
         PictureChoice.AUTO -> detect(context).first
     }
 
@@ -122,6 +132,7 @@ object DevicePicture {
         DeviceKind.WIDE -> "Handheld"
         DeviceKind.VERTICAL -> "Vertical"
         DeviceKind.REMOTE -> "Remote"
+        DeviceKind.DUAL -> "Two screens"
     }
 
     /** One line for the Controller tab: what Automatic chose and why, or that you chose. */
@@ -147,6 +158,9 @@ object DevicePicture {
         listOf("rg405v") to true, listOf("rg406v") to true   // Anbernic: two sticks below the buttons
     )
 
+    /** Handhelds with two screens by model: AYN Thor and Thor Max, AYANEO Pocket DS, Retroid Pocket Duo (its maker calls itself Moorechip, so the model decides). Others are told by a second screen in their body. */
+    private val DUALS = listOf(listOf("ayn", "thor"), listOf("pocket", "ds"), listOf("retroid", "duo"))
+
     /** What this device and its controllers call themselves: the text, and its lower-case words. */
     private fun identity(): Pair<String, Set<String>> {
         val parts = mutableListOf<String?>(android.os.Build.MANUFACTURER, android.os.Build.BRAND, android.os.Build.MODEL,
@@ -165,6 +179,7 @@ object DevicePicture {
         val (text, words) = identity()
         if (words.none { it in HANDHELD_MAKERS } && HANDHELD_PHRASES.none { it in text }) return null
         val name = android.os.Build.MODEL?.takeIf { it.isNotBlank() } ?: "your handheld"
+        if (twoScreens(context, words)) return Triple(DeviceKind.DUAL, true, name)      // before the shape: its lower screen is nearly square
         VERTICALS.firstOrNull { (need, _) -> need.all { it in words } }?.let { (_, sticks) ->
             return Triple(DeviceKind.VERTICAL, sticks, name)
         }
@@ -176,6 +191,8 @@ object DevicePicture {
             InputDevice.getDevice(id)?.supportsSource(InputDevice.SOURCE_GAMEPAD) == true }) > 1) null else knownHandheld(context)?.third
     /** For a check: how many controllers Android lists. */
     internal var padsForCheck: Int? = null
+
+    private fun twoScreens(context: Context, words: Set<String>) = DUALS.any { need -> need.all { it in words } } || TvDetect.secondInBody(context)
 
     private fun squarish(context: Context): Boolean {
         val m = context.resources.displayMetrics
@@ -199,8 +216,9 @@ object DevicePicture {
             else if (!builtIn && pads.isNotEmpty()) DeviceKind.CONTROLLER to "a controller is connected"
             else if (!builtIn) DeviceKind.CONTROLLER to "no built-in controls found"   // a phone: show a controller
             else {
+                if (TvDetect.secondInBody(context)) DeviceKind.DUAL to "built-in controls and two screens"
                 // 4:3 (1.33) and 16:9 are wide
-                if (squarish(context)) DeviceKind.VERTICAL to "built-in controls and a nearly square screen"
+                else if (squarish(context)) DeviceKind.VERTICAL to "built-in controls and a nearly square screen"
                 else DeviceKind.WIDE to "built-in controls and a wide screen"
             }
         }
@@ -261,7 +279,9 @@ object DevicePicture {
 
     /** The buttons in a hint like "{R2} + {L1} {R1}". */
     fun keysIn(hint: String): Set<String> {
-        val badges = HintText.parse(hint).filterIsInstance<HintPart.Badge>().map { keyFor(it.button) }.toSet()
+        val badges = HintText.parse(hint).mapNotNull { when (it) { is HintPart.Badge -> keyFor(it.button)
+            is HintPart.Dpad -> when (it.dir) { 'U' -> "Dup"; 'D' -> "Ddown"; 'L' -> "Dleft"; 'R' -> "Dright"; else -> null }          // (two sticks: the D-pad has the text cursor)
+            else -> null } }.toSet()
         if (badges.isNotEmpty()) return badges
         // The TV remote's rows are words, not badges: OK, Back, the ring
         return when {
@@ -322,13 +342,16 @@ object DevicePicture {
     }
 
     private val pictures = HashMap<String, Pair<SVG, JSONObject>>()
-    private val screens = HashMap<String, android.graphics.RectF?>()
+    private const val BARE_AIR = 22f
+    private val screens = HashMap<String, List<android.graphics.RectF>>()
 
     /** The device's screen in picture units: its largest visible rectangle. Null for pictures without one. */
-    fun screenBox(context: Context, kind: DeviceKind, style: ButtonStyle, sticks: Boolean = false): android.graphics.RectF? {
-        if (kind == DeviceKind.CONTROLLER || kind == DeviceKind.REMOTE) return null
+    fun screenBox(context: Context, kind: DeviceKind, style: ButtonStyle, sticks: Boolean = false): android.graphics.RectF? = screenBoxes(context, kind, style, sticks).firstOrNull()
+    /** All its screens, the largest first: a two-screen handheld has the lower one second. */
+    fun screenBoxes(context: Context, kind: DeviceKind, style: ButtonStyle, sticks: Boolean = false): List<android.graphics.RectF> {
+        if (kind == DeviceKind.CONTROLLER || kind == DeviceKind.REMOTE) return emptyList()
         val name = if (kind == DeviceKind.VERTICAL && sticks) "${kind.file}-sticks-${styleName(style)}" else "${kind.file}-${styleName(style)}"
-        if (screens.containsKey(name)) return screens[name]
+        screens[name]?.let { return it }
         val box = runCatching {
             val text = context.applicationContext.assets.open("devices/$name.svg").bufferedReader().use { it.readText() }
             fun attr(tag: String, a: String) = Regex("""\b$a="([-0-9.]+)"""").find(tag)?.groupValues?.get(1)?.toFloatOrNull()
@@ -336,14 +359,14 @@ object DevicePicture {
             Regex("<rect[^>]*>").findAll(text).map { it.value }.filter { "display=\"none\"" !in it && "transform" !in it && "fill=\"#0C0D11\"" in it }
                 .mapNotNull { t -> val x = attr(t, "x"); val y = attr(t, "y"); val w = attr(t, "width"); val h = attr(t, "height")
                     if (x == null || y == null || w == null || h == null) null else android.graphics.RectF(x, y, x + w, y + h) }
-                .maxByOrNull { it.width() * it.height() }
-        }.getOrNull()
+                .sortedByDescending { it.width() * it.height() }.toList()
+        }.getOrDefault(emptyList())
         screens[name] = box
         return box
     }
 
     /** [outlinePx]: the outline's thickness on screen (its strokes don't scale); bigger for the full-screen picture. */
-    fun load(context: Context, kind: DeviceKind, style: ButtonStyle, sticks: Boolean = false, outlinePx: Float = DevicePictureView.OUTLINE_PX): Pair<SVG, JSONObject>? {
+    fun load(context: Context, kind: DeviceKind, style: ButtonStyle, sticks: Boolean = false, outlinePx: Float = DevicePictureView.OUTLINE_PX, bare: Boolean = false): Pair<SVG, JSONObject>? {
         // The remote is the same for everyone; the others come in Xbox, PlayStation and Switch style,
         // and the vertical handheld also with sticks
         val name = when {
@@ -352,7 +375,7 @@ object DevicePicture {
             else -> "${kind.file}-${styleName(style)}"
         }
         val px = (outlinePx * 10).roundToInt() / 10f
-        val key = if (px == DevicePictureView.OUTLINE_PX) name else "$name@$px"
+        val key = (if (px == DevicePictureView.OUTLINE_PX) name else "$name@$px") + if (bare) "-bare" else ""
         pictures[key]?.let { return it }
         return runCatching {
             val assets = context.applicationContext.assets
@@ -362,6 +385,10 @@ object DevicePicture {
             svg.setDocumentWidth("100%")
             svg.setDocumentHeight("100%")
             val css = JSONObject(assets.open("devices/$name.json").bufferedReader().use { it.readText() })
+            // without its bumpers and triggers: the picture starts at the body, a line's width above it
+            val lb = css.optJSONObject("_geo")?.optJSONObject("LB")
+            if (bare && kind == DeviceKind.DUAL) svg.documentViewBox.let { b -> svg.setDocumentViewBox(b.left, b.left, b.width(), b.bottom - b.left) }      // the lid is all there is above: the same air on top as at the side
+            else if (bare && lb != null) svg.documentViewBox.let { b -> val top = (lb.getDouble("y") + lb.getDouble("h")).toFloat() + BARE_AIR; svg.setDocumentViewBox(b.left, top, b.width(), b.bottom - top) }
             (svg to css).also { pictures[key] = it }
         }.getOrNull()
     }
@@ -423,11 +450,32 @@ class DevicePictureView(context: Context) : View(context) {
         set(v) { if (field != v) { field = v; swayStart = SystemClock.uptimeMillis(); invalidate() } }
     private var swayStart = 0L
 
+    /** What the row you're on shows here (Settings): its buttons, and its demo on the pictured screen. The same answer again changes nothing. */
+    fun answer(a: OnPicture) {
+        held = a.lit; holding = a.holding; stickSway = a.sway; hinted = a.ring
+        if (demo === a.demo) return
+        demo = a.demo; demoStart = SystemClock.uptimeMillis(); stepped.run()
+    }
+    /** The small TV under a device without a screen: it shows the very step this picture draws, so the button and the screen are one. */
+    var tv: DemoScreen? = null
+    /** How often it drew, for the check that a picture at rest costs nothing. */
+    internal var draws = 0
+    internal val demoNow: ScreenDemo? get() = demo
+    internal fun stepNow(): ScreenDemo.Now? = demo?.now(if (animationsOn()) SystemClock.uptimeMillis() - demoStart else 0L)
+    /** The demo's one timer: a step is due, both draw again. Never more than one waiting, however often something else redraws the picture. */
+    private val stepped = Runnable { invalidate(); tv?.invalidate() }
+    private var demo: ScreenDemo? = null
+    private var demoStart = 0L
+
     private val flashes = HashMap<String, Long>()
 
     /** Tallest the picture may be; it keeps its own shape inside. */
     var maxHeightDp = 140f
         set(v) { field = v; requestLayout() }
+
+    /** Only the body: no bumpers and triggers above it, and no room for them (a page that doesn't use them). */
+    var bare = false
+        set(v) { if (field != v) { field = v; cacheKey = ""; shown?.let { (k, st, sk) -> show(k, st, sk) } } }
 
     /** Which drawing is showing. */
     var kind: DeviceKind = DeviceKind.CONTROLLER
@@ -437,8 +485,8 @@ class DevicePictureView(context: Context) : View(context) {
         this.kind = kind
         this.sticks = sticks
         shown = Triple(kind, style, sticks)
-        screenBox = DevicePicture.screenBox(context, kind, style, sticks)
-        val loaded = DevicePicture.load(context, kind, style, sticks, DevicePictureView.OUTLINE_PX * inkScale)
+        screenBoxes = DevicePicture.screenBoxes(context, kind, style, sticks)
+        val loaded = DevicePicture.load(context, kind, style, sticks, DevicePictureView.OUTLINE_PX * inkScale, bare)
         svg = loaded?.first
         css = loaded?.second
         tightest = css?.optJSONObject("_geo")?.let { DevicePicture.tightestGap(it) } ?: Float.MAX_VALUE
@@ -556,10 +604,10 @@ class DevicePictureView(context: Context) : View(context) {
         val sc = pictureScaleForTest()
         return ((width - box.width() * sc) / 2f - box.left * sc) to ((height - box.height() * sc) / 2f - box.top * sc)
     }
-    private var screenBox: android.graphics.RectF? = null
-    /** The device's own screen, in this view's pixels, as drawn (null for a controller or a remote). */
-    fun screenInView(): android.graphics.RectF? {
-        val sb = screenBox ?: return null; val b = svg?.documentViewBox ?: return null; val d = drawnRect() ?: return null
+    private var screenBoxes: List<android.graphics.RectF> = emptyList()
+    /** The device's own screen, in this view's pixels, as drawn (null for a controller or a remote). [which]: 1 is the lower one of two. */
+    fun screenInView(which: Int = 0): android.graphics.RectF? {
+        val sb = screenBoxes.getOrNull(which) ?: return null; val b = svg?.documentViewBox ?: return null; val d = drawnRect() ?: return null
         val sc = d.width() / b.width()
         return android.graphics.RectF(d.left + (sb.left - b.left) * sc, d.top + (sb.top - b.top) * sc, d.left + (sb.right - b.left) * sc, d.top + (sb.bottom - b.top) * sc)
     }
@@ -571,6 +619,11 @@ class DevicePictureView(context: Context) : View(context) {
         val l = (width - b.width() * sc) / 2f; val t = (height - b.height() * sc) / 2f
         return android.graphics.RectF(l, t, l + b.width() * sc, t + b.height() * sc)
     }
+    /** The part of the picture that is drawn on, as shares of its width and height. */
+    fun inkShare(): android.graphics.RectF = inks.getOrPut("$kind|${shown?.second}|$sticks|$bare") { val full = android.graphics.RectF(0f, 0f, 1f, 1f); val b = svg?.documentViewBox ?: return full
+        val w = 240; val h = (w * b.height() / b.width()).roundToInt().coerceAtLeast(1); val bmp = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888); svg!!.renderToCanvas(Canvas(bmp), RenderOptions.create().viewPort(0f, 0f, w.toFloat(), h.toFloat()))
+        val px = IntArray(w * h); bmp.getPixels(px, 0, w, 0, 0, w, h); bmp.recycle(); var l = w; var t = h; var r = -1; var e = -1; for (i in px.indices) if (px[i] ushr 24 > 60) { val x = i % w; val y = i / w; l = min(l, x); r = maxOf(r, x); t = min(t, y); e = maxOf(e, y) }
+        if (r < l) full else android.graphics.RectF(l / w.toFloat(), t / h.toFloat(), (r + 1f) / w, (e + 1f) / h) }
     internal fun pictureScaleForTest(): Float { val b = svg?.documentViewBox ?: return 1f; return min(width / b.width(), height / b.height()) }
 
     /** Told whenever what's lit changes. The consistency checks listen here. */
@@ -605,6 +658,7 @@ class DevicePictureView(context: Context) : View(context) {
 
 
     override fun onDraw(canvas: Canvas) {
+        draws++
         val m = morph
         if (m != null) {
             if (drawMorph(canvas, m, SystemClock.uptimeMillis())) { postInvalidateOnAnimation(); return }
@@ -622,7 +676,10 @@ class DevicePictureView(context: Context) : View(context) {
         val remote = kind == DeviceKind.REMOTE
         // A controller lights the button you really press (the typing button may be on the right: ButtonRoles)
         fun onThis(keys: Set<String>) = if (remote) keys.mapNotNull { DevicePicture.onRemote(it) }.toSet() else keys.map { ButtonRoles.position(it) }.toSet()
-        val lit = onThis(held + flashes.keys)
+        // Acted out on the pictured screen: the stick is pushed, or the arrow lit, only while the demo runs that way
+        val acts = demo; val step = acts?.now(if (animationsOn()) now - demoStart else 0L)
+        val arrow = acts != null && acts.by == "D-pad"
+        val lit = onThis((if (arrow && step!!.way != 0) setOf(if (step.way > 0) "Dright" else "Dleft") else if (arrow) emptySet() else held) + flashes.keys)
         val geo = css?.optJSONObject("_geo")
         // Sticks that move or click in are drawn by hand on top, so their own drawing steps aside
         val sticks = lit.filter { geo?.optJSONObject(it)?.has("stick") == true }
@@ -697,10 +754,15 @@ class DevicePictureView(context: Context) : View(context) {
         // A shoulder key's ring fades with its key
         fun fadeFor(k: String): Int? = shoulderAlpha[k]?.takeIf { shouldersWhenUsed && k in shoulderRect && it < 1f }?.let { (255 * Design.EASE_OUT.getInterpolation(it)).toInt() }
 
+        if (acts != null && step != null) {
+            screenInView()?.let { s -> MiniInlay.draw(canvas, acts, s, step, accent, dp, paint) }
+            removeCallbacks(stepped); if (animationsOn()) step.next?.let { postDelayed(stepped, it) }
+        }
+
         sticks.forEach { k ->
             val g = geo.getJSONObject(k)
-            val push = stickNow(k, now).also { if (stickSway.containsKey(k) && animationsOn()) animating = true }
-            drawStick(canvas, g, push, ox, oy, scale, moving = stickSway.containsKey(k) || stickPush.containsKey(k))
+            val push = if (acts != null && k == acts.by) step!!.way.toFloat().let { if (acts.what == ScreenDemo.What.ENDS) PointF(0f, it) else PointF(it, 0f) } else stickNow(k, now).also { if (stickSway.containsKey(k) && animationsOn()) animating = true }
+            drawStick(canvas, g, push, ox, oy, scale, moving = acts != null || stickSway.containsKey(k) || stickPush.containsKey(k))
         }
 
         val held = onThis(holding)
@@ -725,13 +787,18 @@ class DevicePictureView(context: Context) : View(context) {
         }
         // Pointed at, not pressed (the tour's caption naming a button the demo isn't using right now):
         // the ring alone, softer, never the fill, so it can't be mistaken for a press
-        val pointed = onThis(hinted) - lit
+        val pointed = onThis(if (arrow) held + hinted else hinted) - lit
         if (pointed.isNotEmpty()) {
             val layer = canvas.saveLayerAlpha(0f, 0f, width.toFloat(), height.toFloat(), Design.ALPHA_POINTED)
             pointed.forEach { k ->
                 val g = geo.optJSONObject(k) ?: return@forEach
                 if (g.has("ring")) drawRing(canvas, g, 0f, ox, oy, scale, null)
                 else if (k in DPAD_ARMS) drawArmRing(canvas, k, g, 0f, ox, oy, scale, null)
+                else g.optJSONObject("stick")?.let { st ->          // a stick has no ring of its own: one inside its well, round the cap
+                    val r = st.getDouble("r").toFloat() * scale; val well = st.optDouble("well", 0.0).toFloat() * scale
+                    val w = min(bandPx, if (well > 0f) (well - r) * 0.5f else bandPx).coerceAtLeast(dp)
+                    paint.style = Paint.Style.STROKE; paint.strokeWidth = w; paint.color = accent
+                    canvas.drawCircle(ox + (g.getDouble("x") + g.getDouble("w") / 2).toFloat() * scale, oy + (g.getDouble("y") + g.getDouble("h") / 2).toFloat() * scale, r + w / 2, paint) }
             }
             canvas.restoreToCount(layer)
         }
@@ -741,6 +808,7 @@ class DevicePictureView(context: Context) : View(context) {
 
     /** Buttons pointed at without being pressed: their ring shows, softer, without the fill. */
     var hinted: Set<String> = emptySet()
+        set(v) { if (field != v) { field = v; invalidate() } }
 
     /**
      * Shoulder buttons (bumpers and triggers) only while they're used (Emre, 30 Oct 2026, for the GitHub and Reddit
@@ -1051,6 +1119,7 @@ class DevicePictureView(context: Context) : View(context) {
     }
 
     internal companion object {
+        private val inks = HashMap<String, android.graphics.RectF>()
         const val FLASH_MS = Design.MOTION_FLASH
         const val TALL_BOOST = 1.45f
         const val OUTLINE_PX = 2.5f   // the outline's thickness in the drawings (stroke-width, non-scaling)

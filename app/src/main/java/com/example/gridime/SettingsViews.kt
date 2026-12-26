@@ -140,6 +140,9 @@ abstract class SettingRow(
     /** More words Find may match (a locked row shows how to unlock it as its hint, and keeps what it does here). */
     var findText: String = ""
 
+    /** What the device picture beside this row shows for it (OnPicture); null: nobody has said, and the checks fail on that. */
+    open var onPicture: (() -> OnPicture)? = null
+
     private var flashLook: RowFlash? = null
     /** Find went here: a short flash of your colour, so the eye lands on the row. */
     fun flash() { setWillNotDraw(false); (flashLook ?: RowFlash(this).also { flashLook = it }).start() }
@@ -163,7 +166,14 @@ abstract class SettingRow(
     var sign: Sign? = null
         set(v) { field = v; setWillNotDraw(false); textsView.setPadding(if (v == null) 0 else px(Design.SIGN_ROW_ROOM), 0, 0, 0); invalidate() }
     private val signPaint by lazy { Paint(Paint.ANTI_ALIAS_FLAG) }
+    /** Another app's own icon, in the sign's place (About's "From the same maker"): its real file, never redrawn. */
+    var appIcon: android.graphics.drawable.Drawable? = null
+        set(v) { field = v; setWillNotDraw(false); textsView.setPadding(if (v == null) 0 else px(Design.APP_ICON + Design.SPACE_L), 0, 0, 0); minimumHeight = px(Design.APP_ICON + 2 * Design.SPACE_M); invalidate() }
     private fun drawSign(canvas: Canvas) {
+        appIcon?.let { val y = textsView.top + (textsView.height - px(Design.APP_ICON)) / 2; it.setBounds(textsView.left, y, textsView.left + px(Design.APP_ICON), y + px(Design.APP_ICON)); it.draw(canvas)
+            // a hairline round it, or a dark icon melts into the row
+            signPaint.style = Paint.Style.STROKE; signPaint.strokeWidth = 2 * Design.STROKE_HAIRLINE * dp; signPaint.color = Design.EDGE_CARD; val r = Design.APP_ICON * dp * 0.235f
+            canvas.drawRoundRect(textsView.left.toFloat(), y.toFloat(), textsView.left + Design.APP_ICON * dp, y + Design.APP_ICON * dp, r, r, signPaint) }
         sign?.draw(canvas, textsView.left + (Design.SIGN_ROW + 0.5f) * dp, textsView.top + textsView.height / 2f, Design.SIGN_ROW * dp,
             Icons.line(signPaint, dp, if (isFocused) SettingsStyle.textPrimary else Contrast.withAlpha(SettingsStyle.textSecondary, Design.ALPHA_SIGN)))
     }
@@ -387,6 +397,8 @@ abstract class SettingRow(
 }
 
 /** The row with its sign: `ToggleRow(…) with Sign.VIBRATION`. */
+/** What the picture beside the page shows while you're on this row ([OnPicture]). Asked again after every change. */
+internal infix fun <R : SettingRow> R.shows(what: () -> OnPicture): R = apply { onPicture = what }
 internal infix fun <R : SettingRow> R.with(sign: Sign): R = apply { this.sign = sign }
 
 /** Pick one of a few options. Left/Right or A to change, or tap an option. */
@@ -399,11 +411,13 @@ class ChoiceRow(
     /** A does this instead of moving to the next option (a row that both picks how and starts something). */
     private val onActivate: (() -> Unit)? = null,
     icons: List<(Canvas, Float, Float, Int) -> Unit>? = null,
+    /** True when [onChange] makes its own sound. */
+    private val silent: Boolean = false,
     private val onChange: (Int) -> Unit
 ) : SettingRow(context, title, subtitle, stacked = options.size >= 3 || SettingsStyle.isNarrow(context)) {
 
     private val segments = SegmentedView(context, options, selected, icons) {
-        sounds?.key()
+        if (!silent) sounds?.key()
         onChange(it)
     }
     private val count = options.size
@@ -425,7 +439,7 @@ class ChoiceRow(
     private fun choose(index: Int) {
         if (index == segments.selectedIndex) return
         segments.select(index)
-        sounds?.key()
+        if (!silent) sounds?.key()
         onChange(index)
     }
 }
@@ -817,6 +831,7 @@ class GuideRow(
     val buttons: String
 ) : SettingRow(context, title, null) {
     override val interactive get() = false
+    override var onPicture: (() -> OnPicture)? = { OnPicture.hint(buttons) }
 
     init {
         minimumHeight = px(56f)       // a hint list is denser than a settings row (64), still on the grid

@@ -61,7 +61,7 @@ class SettingsFindTest {
         val a = open(base.copy(toneIndex = clear))
         val index = a.findIndex()
         val cases = listOf("bigger" to "Keyboard size", "transparent" to "Theme", "numbers" to "Number row", "r3" to "Take suggestion", "backspace" to "Delete",
-            "clipboard" to "Remember copied text", "haptics" to "Vibration", "nintendo" to "Your buttons", "split" to "How you type",
+            "clipboard" to "Remember copied text", "haptics" to "Vibration", "nintendo" to "Button layout", "split" to "How you type",
             "accents" to "Hold for accents", "obtainium" to "Get updates automatically", "test" to "Try your buttons",
             // slips and whole questions
             "vibraton" to "Vibration", "keybord size" to "Keyboard size", "how do i make the keys bigger" to "Keyboard size",

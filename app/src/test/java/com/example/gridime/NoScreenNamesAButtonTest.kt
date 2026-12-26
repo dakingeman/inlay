@@ -46,6 +46,15 @@ class NoScreenNamesAButtonTest {
         "JobHints.kt" to listOf(
             "const val RIGHT_STICK" to "the right stick's pushes aren't a job a button can take",
         ),
+        "Stage.kt" to listOf(
+            "val keys: List<String>" to "the welcome's and What's new's own A and B: next and back",
+            "val bar = ControlBar" to "the same, said for a TV remote",
+        ),
+        "StagePages.kt" to listOf(
+            "keys = listOf" to "the buttons at the foot of their pages: the pages' own (next, back, choose, skip, Change yours)",
+            "val switch = " to "the same: the page's own L1 and R1",
+            "val skip get()" to "the same: holding Start leaves a round, whatever Start does on the keyboard",
+        ),
         "ButtonSetupView.kt" to listOf(
             "Hold {START} Leave" to "the button setup's own Start: leaves it",
         ),

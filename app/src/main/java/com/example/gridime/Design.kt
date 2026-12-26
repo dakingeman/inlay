@@ -85,6 +85,11 @@ object Design {
     val SECRET_DIM: Int = Color.parseColor("#343640")          // far stars
     val SECRET_BODY: Int = Color.parseColor("#14151A")         // the lifted-out screen's bezel
     val SECRET_OUTLINE: Int = Color.parseColor("#A7AEBC")      // the bezel's outline: the device pictures' line colour
+    // The device pictures' own colours (the device kit's), for what is drawn on and beside them: the small keyboard, the small TV
+    val PICTURE_BODY: Int = Color.parseColor("#1C1F26")
+    val PICTURE_SCREEN: Int = Color.parseColor("#0C0D11")
+    val PICTURE_KEY: Int = Color.parseColor("#333844")
+    val PICTURE_KEY_QUIET: Int = Color.parseColor("#23272F")
     val SECRET_CARD_BG: Int = Color.parseColor("#101630")      // Memory card's save screen
     val SECRET_CARD_LINE: Int = Color.parseColor("#46548C")
     const val SECRET_DIM_ALPHA = 158                           // the page behind a lifted-out screen
@@ -137,6 +142,11 @@ object Design {
     val DPAD_REPEATS_MS = longArrayOf(140L, 105L, DPAD_REPEAT_MS, 62L, 48L)
     /** Hold for accents: how long nothing shows, by the player's own step (0 to 4). The tray then rises over MOTION_REVEAL; without animations that time is waited too, so the hold is the same length. */
     fun accentWait(step: Int, animated: Boolean) = MOTION_REVEAL_WAIT + 100L * step.coerceIn(0, 4) + if (animated) 0L else MOTION_REVEAL
+    /** The same for a stick pushed all the way, by Stick speed (0 to 4); Medium keeps the D-pad's pace. */
+    val STICK_DELAYS_MS = longArrayOf(330L, 280L, 230L, 200L, 170L)
+    val STICK_REPEATS_MS = longArrayOf(130L, 105L, 80L, 65L, 52L)
+    fun stickDelay(speed: Int) = STICK_DELAYS_MS[speed.coerceIn(0, STICK_DELAYS_MS.lastIndex)]
+    fun stickRepeat(speed: Int) = STICK_REPEATS_MS[speed.coerceIn(0, STICK_REPEATS_MS.lastIndex)]
     fun dpadDelay(speed: Int) = DPAD_REPEAT_DELAYS_MS[speed.coerceIn(0, DPAD_REPEAT_DELAYS_MS.lastIndex)]
     fun dpadRepeat(speed: Int) = DPAD_REPEATS_MS[speed.coerceIn(0, DPAD_REPEATS_MS.lastIndex)]
     const val RETRO_LIP_SHADE = 0x40   // the lip: the key's own colour, a quarter darker
@@ -221,6 +231,7 @@ object Design {
     // (Android TV's minimum), so text never shrinks below it to fit; layouts make room instead.
     // The signs of Settings (Sign.kt): half their size, and the room they take before the name
     const val SIGN_ROW = 9.5f
+    const val APP_ICON = 40f          // another app's icon at the start of its row
     const val SIGN_ROW_ROOM = 36f
     const val SIGN_TAB = 7.2f
     const val SIGN_TAB_ROOM = 22f
@@ -300,6 +311,12 @@ object Design {
     const val MOTION_MORPH = 420L      // the vertical handheld changing into its stick version (under 500: no drag)
     const val MOTION_HOLD_WAIT = 120L  // a held button: a tap is over before the hold mark starts
     const val MOTION_HOLD = 380L       //   then it sweeps round in this long (EASE_STANDARD)
+    // Hold Enter to send (U33). Sending can't be taken back, so it asks for more than any other hold: a relaxed press is over
+    // before anything shows, and the fill leaves half a second to change your mind
+    const val MOTION_SEND_WAIT = 200L  // nothing shows yet
+    const val MOTION_SEND = 500L       //   then the fill runs across, evenly
+    const val MOTION_SENT = 260L       // sent: stays this long, full, then MOTION_FADE
+    const val MOTION_PILL_IN = 170L    // Fewer keys: the pill starts to come in here, and is there when the fill sets off
     const val MOTION_LOOP_RESET = 260L // the tour's loop bar: the full bar fades as the next run begins
     const val MOTION_BLINK = 530L      // the demo text box's cursor: on, off (Android's own blink rate)
     const val MOTION_BLINK_HOLD = 400L //   and it stays lit this long after every change, like a real one
@@ -340,10 +357,71 @@ object Design {
     const val SOUND_MODIFIER = 1f
     const val SOUND_CONFIRM = 1f
     const val SOUND_GAIN_JITTER = 0.05f   // ±5 % loudness per play; pitch never moves
+    const val SOUND_LATE_MS = 150L        // a sound still loading when it's asked for plays within this, or not at all
     const val SOUND_STEP_DB = 2.0         // each volume step; the default 7 is 6 dB under the top
 
     // ---- Haptics -------------------------------------------------------------
     // Small vibration motors need a short full-power "kick" to spin up, or a
     // light pulse is never felt. Every pulse starts with this kick.
     const val HAPTIC_KICK_MS = 8L
+
+    // ---- The welcome and What's new (Stage.kt) ----------------------------------
+    val NEWS_NEW = Color.parseColor("#B79CFF")       // the three kinds of news, always with their word
+    val NEWS_BETTER = Color.parseColor("#7DB4FF")
+    val NEWS_FIXED = Color.parseColor("#6FD69A")
+    val STAGE_KEY_COLD = Color.parseColor("#24262D") // the cover's keys before they're lit
+    val STAGE_DARK = Color.parseColor("#050507")     // the page of the theme you have to find
+    val STAGE_FACE_OFF = Color.argb(165, 15, 16, 19) // over a button that isn't asked about
+    const val STAGE_CUE_LIT = 90                     // a button in the shortcut, held down (of 255)
+    const val STAGE_QUIET = 175                      // the quiet words, in a theme's own ink
+    const val STAGE_WORD_OFF = 62                    // the letters still to type
+    const val STROKE_STAGE = 3f                      // the ring round a button that just got a new job
+    const val STROKE_STAGE_TICK = 2.2f               // the ticks and plus signs
+    const val MOTION_STAGE = 150L                    // a new page: there at once at half light, full in this long
+    const val STAGE_FIRST = 0.5f
+    val STAGE_TILE = Color.parseColor("#131419")     // a tile, waiting its turn
+    val STAGE_TILE_ON = Color.parseColor("#1B1D24")  // the one moving now
+    const val STAGE_DEVICE_LINE = 1.2f               // the device pictures on these pages: 3 pixels instead of 2.5, so the line is even all round
+    val STAGE_TILE_KEY = Color.parseColor("#2A2C34") // a key on a tile
+    val STAGE_SCREEN_EDGE = Color.argb(38, 255, 255, 255) // the thin line round a pictured screen
+    val STAGE_TILE_EDGE = Color.parseColor("#2B2E36") // a tile's edge, solid
+    const val STAGE_SIGN_LINE = 0.17f                // a sign's line, as a share of half its size (24 wide: 2)
+    val STAGE_GLASS = Color.parseColor("#0F1115")    // a drawn device, as in the device pictures
+    val STAGE_FRAME = Color.parseColor("#A7AEBC")    // the line of a drawn device
+    val STAGE_RULE = Color.argb(22, 255, 255, 255)   // the thin line between two rows of the list
+    val STAGE_SHELF = Color.argb(14, 255, 255, 255)  // the PC's own bar, along the bottom of its screen
+    val STAGE_SHELF_ICON = Color.argb(60, 255, 255, 255)
+    const val STROKE_STAGE_DEVICE = 2.2f
+    const val STROKE_STAGE_SWATCH = 1.5f             // a theme's own little key, times its size
+    const val STAGE_FIELD_KEY = 120                  // the cover's quiet keys at their clearest (of 255)
+    const val STAGE_FIELD_EDGE = 16                  //   their edge
+    const val STAGE_FIELD_GLOW = 60                  //   and what the light adds to it, close by
+    const val STAGE_WAS = 90                         // the button a job had before (of 255)
+    val STAGE_SIGN_QUIET = Color.parseColor("#8F939D") //   and those that rest
+    val STAGE_SIGN_INK = Color.parseColor("#D5D8DF") // the signs beside the small news
+    val STAGE_LOGO_WORDS = Color.parseColor("#C9CCD3") // "for Windows", after the logo
+    const val STAGE_TRACK = 30                       // the track behind a page's switch, in its quiet ink (of 255)
+    /** Three wallpapers (sky from top to bottom, sun, the hills from far to near) and what Android makes of each: the theme's ground, its keys and its highlight. */
+    val STAGE_WALLPAPERS = listOf("#3A2A5E #F19A72 #FFE3BD #B8606B #7A3F5E #3E2648 #140A06 #442A22 #FFB59B", "#17505C #C6E3A8 #FFF8D8 #6FAE8C #37776B #174848 #060E08 #223526 #9CD49F", "#161C50 #8B8FE8 #F4F1FF #5D62BC #3A3F8E #1E2360 #0A0C14 #2C2F42 #BAC3FF").map { it.split(' ').map(Color::parseColor) }
+    // The desktop on the Inlay for Windows page: the Windows app's own approved pictures (P18)
+    val PC_WALL = Color.parseColor("#0C111C")
+    val PC_WALL_TEAL = Color.argb(150, 38, 92, 110)
+    val PC_WALL_BLUE = Color.argb(150, 52, 74, 134)
+    val PC_EDGE = Color.parseColor("#33363E")
+    val PC_LINE = Color.argb(34, 255, 255, 255)
+    val PC_WINDOW = Color.parseColor("#181A1F")
+    const val PC_KEY_SIDE = 13f / 40                 // Inlay's key beside the pointer: its share of the pointer's box,
+    const val PC_KEY_AT = 29f / 40                   //   and where its middle is, from the tip (the Windows app's own numbers)
+    const val PC_KEY_ROUND = .26f
+    val PC_WINDOW_TOP = Color.parseColor("#111317")
+    val PC_WELL = Color.parseColor("#0C0D10")
+    val PC_BAR = Color.parseColor("#1A1D26")
+    val PC_PILL = Color.argb(26, 255, 255, 255)
+    val PC_FOCUS = Color.parseColor("#4C8DF0")
+    val PC_START = Color.parseColor("#78B4F5")
+    val PC_ORANGE = Color.parseColor("#E1713A")
+    val PC_CARDS = listOf(Color.parseColor("#22879B") to Color.parseColor("#45AFC4"), Color.parseColor("#AD4463") to Color.parseColor("#D46C8A"), Color.parseColor("#B88A20") to Color.parseColor("#DCB24B"), Color.parseColor("#3F62B8") to Color.parseColor("#628ADC"))
+    val PC_APPS = intArrayOf(Color.parseColor("#E8B24A"), Color.parseColor("#3B86E8"), Color.parseColor("#E1713A"), Color.parseColor("#5E6CE4"), Color.parseColor("#7B50BC"))
+    const val STROKE_PC = 1.7f                       // its thin signs, times the picture's scale
+    const val STAGE_LETTER = 42L                     // one letter of a large word typing itself
 }

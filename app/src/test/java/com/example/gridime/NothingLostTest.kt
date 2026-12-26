@@ -109,7 +109,7 @@ class NothingLostTest {
 Device|Set up Inlay|CHPRV|moved|Keyboard|Set up Inlay
 Device|What you're holding|CHPRV|moved|Buttons|What you're holding
 Device|Button icons|CHPV|moved|Buttons|Button icons
-Device|Your buttons|CHPV|moved|Buttons|Your buttons
+Device|Your buttons|CHPV|moved|Buttons|Set up by pressing
 Device|Try your buttons|CHPRV|moved|Buttons|Try your buttons
 Device|Type button|CHPV|renamed|Buttons|Type
 Device|Close button|CHPV|renamed|Buttons|Close
@@ -196,7 +196,7 @@ About|Turn on Inlay|CHPRV|renamed|Help|Keyboard doesn't show up?
 About|Switch keyboard|CHPRV|renamed|Help|Keyboard doesn't show up?
 About|Keyboard doesn't show up?|CHPRV|same|Help|Keyboard doesn't show up?
 About|Replay the tour|CHPRV|same|Help|Replay the tour
-About|What's new in 1.3.0|CHPRV|same|Help|What's new in 1.3.0
+About|What's new in 1.3.0|CHPRV|same|Help|What's new in 1.4.0
 About|Back up your settings|CHPRV|renamed|Help|Back up settings
 About|Restore from a backup|CHPRV|renamed|Help|Restore from backup
 About|Full changelog|CHPRV|renamed|Help|Every change so far

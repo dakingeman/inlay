@@ -12,7 +12,7 @@ Trying a new pack without touching the app (see "NEW PACKS" below):
     python tools/soundcheck.py build/sound-lab --only mypack
     python tools/soundboard.py build/sound-lab --only mypack,soft    # opens nowhere: makes build/soundboard.html
 
-Every pack: the same ten cues + three extra letter takes (four letter sounds in all).
+Every pack: the same eleven cues + three extra letter takes (four letter sounds in all).
 Physical packs vary the letter takes in timbre only. Tonal packs rotate the letter through
 four notes of C major pentatonic (C D G A: open, never cute). Pitch never varies per play.
 """
@@ -26,7 +26,8 @@ OUT = os.path.join(os.path.dirname(__file__), "..", "app", "src", "main", "res",
 # Felt loudness targets (dB on the small-speaker meter below). Fixed order for every pack:
 # move < back < delete < letter = space < Enter = off < select all < on < lock
 LEVEL = {'move': -24, 'type': -16, 'space': -16, 'delete': -17, 'on': -14.5, 'off': -15.5,
-         'lock': -13.5, 'select_all': -15, 'confirm': -15.5, 'back': -18}
+         'lock': -13.5, 'select_all': -15, 'confirm': -15.5, 'back': -18,
+         'send': -15}                      # 1.4: Enter held until it sends
 CUES = list(LEVEL)
 
 # ---------------------------------------------------------------- notes (pure ratios)
@@ -239,7 +240,7 @@ def blip(f, ms, *, glide=0.0, harm=7, decay=None, click=0.15, seed=1):
 # ---------------------------------------------------------------- NEW PACKS
 # How to add a pack that's as polished as the rest:
 #  1. Copy TEMPLATE below, rename it (e.g. WOOD), and change only the recipe function and its knobs.
-#     Keep all ten cues and three letter takes, the weight order (move lightest, lock heaviest)
+#     Keep all eleven cues (send is in SEND) and three letter takes, the weight order (move lightest, lock heaviest)
 #     and, for tonal packs, notes from note() in C D E G A only (letters rotate C, D, G, A).
 #  2. Add it to LAB (not PACKS) and try it:  --only wood --out build/sound-lab, then soundcheck
 #     and soundboard. Mastering, the speaker fix and the loudness targets are applied for you.
@@ -270,8 +271,9 @@ def SOFT():
         return press(seed=seed, thud=weight, thud_f=body, thud_decay=decay, click_f=click, click=cl,
                      glint_f=glint, glint=0.25 if glint else 0, glint_decay=5, air=0.03, ms=ms)
     cues = {
-        'move': press(seed=1, thud=0.14, thud_f=(400, 860), thud_decay=1.2, click_f=(1350, 2000),
-                      click_decay=(1.3, 0.9), air=0.0, ms=24),
+        # U35: rounder than any other Soft sound, because it's the one heard most (it had become the pack's sharpest)
+        'move': lp(press(seed=1, thud=0.42, thud_f=(380, 780), thud_decay=1.5, click_f=(900, 1350), click=0.55,
+                         click_decay=(1.4, 1.0), air=0.0, ms=28), 2600),
         'type': key(2, 0.95),
         'space': key(3, 1.3, (190, 600), (1400, 2150), 0.75, decay=3.1),
         'delete': key(4, 1.1, (200, 620), (1300, 1950), 0.75),
@@ -316,16 +318,24 @@ def FELT():
     takes = [pad(50 + i, f=(140 * (1 + 0.025 * (i - 1)), 430)) for i in range(3)]
     return cues, takes
 
+def soft_blip(f, ms, *, glide=0.0, harm=7, decay=None, click=0.10, seed=1, tilt=1.9, top=4400):
+    """U35: the same band-limited square, its overtones fading faster going up ([tilt]) and no edge above [top]."""
+    d = decay or ms * 0.35; ms = max(ms, 5 * d + 18); t = T(ms)
+    bend = bend_curve(t, f, glide, 0.010); ph = 2 * np.pi * np.cumsum(f * bend) / SR
+    s = sum(np.sin(k * ph) / k ** tilt for k in range(1, harm + 1, 2)) * rise(t, 1.5) * np.exp(-t / (d / 1000))
+    s += click * bp(noise(seed, len(t)), 2200, 1.0) * np.exp(-t / 0.0006)
+    return hp(lp(s, top, 4), 140)
+
 def RETRO():
-    """Retro, brighter and squarer: the letters an octave up with more harmonics, like a handheld's menu blips."""
-    b = lambda f, ms, **kw: blip(f, ms, **kw)
+    """Retro: short 8-bit blips, the letters an octave above Chime. U35: same notes and lengths, the edge taken off."""
+    b = soft_blip
     cues = {
-        'move': b(note("C", 7), 12, harm=3, decay=3.5, click=0.04),
+        'move': b(note("C", 6), 12, harm=3, decay=3.5, click=0.04),       # an octave under what it was
         'type': b(note("C", 6), 24, harm=9, decay=8), 'space': b(note("G", 5), 32, harm=9, decay=11),
         'delete': b(note("A", 5), 28, glide=-5, harm=9, decay=9),
         'on': b(note("C", 6), 44, glide=7, harm=9, decay=15), 'off': b(note("G", 6), 44, glide=-7, harm=9, decay=15),
-        'lock': b(note("C", 6), 70, glide=12, harm=11, decay=26),   # bends up the octave onto C6
-        'select_all': b(note("A", 6), 52, glide=5, harm=9, decay=18),
+        'lock': b(note("C", 6), 70, glide=12, harm=9, decay=26),
+        'select_all': b(note("A", 6), 52, glide=5, harm=5, decay=18),
         'confirm': b(note("G", 5), 66, glide=5, harm=9, decay=24), 'back': b(note("C", 6), 48, glide=-12, harm=9, decay=15),
     }
     takes = [b(note(n, 6), 24, harm=9, decay=8, seed=30 + i) for i, n in enumerate(["D", "G", "A"])]
@@ -1086,6 +1096,29 @@ PACKS += [("brick", PSX_BIOS, 0.0),                 # Grey brick: BIOS, clean   
           ("jewel", XBOX_TAKE(False), 0.0)]         # Black jewel: Take 3, clean | on_tv(XBOX_TAKE(False), TV_ERA["xbox"], 2)
 CLEAN = {"brick": "psx_bios", "indigo": "cube_ipl", "jewel": "xbox_take3"}   # each shipping retro pack's clean recipe (LAB)
 
+# ---------------------------------------------------------------- SEND (1.4, U35): Enter held until it sends
+# Enter has just played its landing sound half a second before. This is the same key coming up: the pack's own Enter,
+# lighter and higher. Notes: Enter is home with its fifth (C + G), send is that fifth with home above it (G + C).
+def _send():
+    thock2 = lambda f, w, top, seed: thock_key(seed, f=f, weight=w, top=top, topamt=0.7, ms=92, dec=11, knockf=2100)
+    return {
+        "soft": lambda: press(seed=12, thud=1.0, thud_f=(330, 1000), thud_decay=3.4, click_f=(2000, 2900), click=0.7,
+                              click_decay=(2.4, 1.5), glint_f=2640, glint=0.5, glint_decay=11, air=0.0, ms=100),
+        "thock": lambda: thock2(392, 1.0, 1570, 12) + 0.8 * thock2(784, 0.9, 2350, 13),
+        "tactile": lambda: tclick(12, body=0.75, f=(1650, 2500), dec=(2.4, 1.3), bodyf=900, bdec=3.2, ms=52),
+        "typewriter": lambda: both(tw_strike(29, weight=1.6, bright=0.7), 0.42 * lp(bell(note("C", 7), 200), 3000)[:int(SR * 0.19)] * np.exp(-T(190) / 0.09), 1.0),
+        "felt": lambda: lp(press(seed=31, thud=1.4, thud_f=(260, 760), thud_decay=3.8, click_f=(900, 1250), click=0.10,
+                                 click_decay=(1.6, 1.1), air=0.0, ms=74), 1900),
+        "chime": lambda: mallet(note("G", 5), 36, ms=196) + 0.6 * mallet(note("C", 6), 32, ms=196, seed=3),
+        "glass": lambda: glass(note("G", 6), 196, 34, tick=0.15) + 0.5 * glass(note("C", 7), 196, 28, tick=0.1, seed=3),
+        "pop": lambda: pop(note("G", 5), 165, 24, 1.25, 4, up=True) + 0.9 * pop(note("C", 6), 165, 26, 1.25, 4, up=True),
+        "retro": lambda: soft_blip(note("G", 6), 60, glide=5, harm=5, decay=20),
+        "brick": lambda: both(0.6 * bios_pad(note("G", 5), 196, 40, close=(4600, 1200)), bios_bell(note("C", 6), 190, 30, wet=0.08), 1.0),
+        "indigo": lambda: both(ipl_pluck(note("G", 5), 190, 32), ipl_pluck(note("C", 6), 190, 26, seed=3, high=0.5), 0.5),
+        "jewel": lambda: buzz3(note("A", 4), 190, 12, top=2400, hold=0.3),
+    }
+SEND = _send()
+
 def find(names):
     """Packs by name from PACKS and LAB; all shipping packs when names is empty."""
     if not names: return PACKS
@@ -1121,7 +1154,7 @@ def presence(x):
     return sosfilt(_sos('bandpass', [650, 2200]), np.tanh(4 * g)) * np.max(np.abs(x))
 def speakerproof(sounds):
     """No sound may lose much more on a phone speaker than the rest of its pack."""
-    drops = {k: felt(phone(s)) - felt(s) for k, s in sounds.items()}
+    drops = {k: felt(phone(s)) - felt(s) for k, s in sounds.items() if k != "send"}   # (send never moves the others)
     ref = max(np.median(list(drops.values())), -3.0)
     out = {}
     for k, s in sounds.items():
@@ -1140,7 +1173,9 @@ def build(out=OUT, packs=None):
     os.makedirs(out, exist_ok=True)
     for name, make, offset in (packs or PACKS):
         cues, takes = make()
-        allc = dict(cues); allc.update({f'type{i}': s for i, s in enumerate(takes, 1)})
+        allc = dict(cues)
+        if name in SEND: allc['send'] = SEND[name]()
+        allc.update({f'type{i}': s for i, s in enumerate(takes, 1)})
         allc = speakerproof(allc)
         for k, s in allc.items():
             base = 'type' if k.startswith('type') else k

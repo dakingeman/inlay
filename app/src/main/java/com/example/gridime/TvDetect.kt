@@ -68,6 +68,11 @@ object TvDetect {
             .map { Screen(typeOf(it), connectionOf(it)) }
     }.getOrDefault(emptyList())
 
+    /** A second screen in the device's own body (AYN Thor, AYANEO Pocket DS). Unsure is false. [screens] is only given by the checks. */
+    fun secondInBody(context: Context, screens: List<Screen> = screensForCheck ?: readScreens(context)): Boolean =
+        screens.any { it.type == TYPE_INTERNAL || it.connection == CONNECTION_BUILT_IN }
+    internal var screensForCheck: List<Screen>? = null
+
     private fun typeOf(d: Display): Int? = runCatching { Display::class.java.getMethod("getType").invoke(d) as? Int }.getOrNull()
 
     private fun connectionOf(d: Display): Int? {

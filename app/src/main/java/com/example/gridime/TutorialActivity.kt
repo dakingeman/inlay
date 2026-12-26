@@ -1842,7 +1842,7 @@ class TutorialActivity : Activity(), KeyGridView.Listener {
             Demo.DEVICES -> {
                 // Your own device first, then the other two kinds, while the keyboard moves (lighting the D-pad)
                 val yours = DevicePicture.resolve(this, settings.picture)
-                val kinds = listOf(yours) + DeviceKind.values().filter { it != yours }
+                val kinds = listOf(yours) + DeviceKind.values().filter { it != yours && it != DeviceKind.DUAL }
                 var shown = 0
                 val run = 700L * 4 * kinds.size
                 every(700, 700L + run, { if (step % (4 * kinds.size) == 0) run else null }) {
@@ -2421,6 +2421,8 @@ class TutorialActivity : Activity(), KeyGridView.Listener {
     // =====================================================================
     /** Face buttons by position, before the tour sees them (FaceButtons). */
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        // A let-go counts too: ending a hold is often the answer to a turn
+        if (event.repeatCount == 0) feedback.pressed()
         if (setup != null) return setupKey(event)                // the setup reads presses as they arrive
         return super.dispatchKeyEvent(FaceButtons.event(event))
     }
@@ -2781,7 +2783,7 @@ class TutorialActivity : Activity(), KeyGridView.Listener {
         val l = lesson ?: return
         lessonBusy = true
         dots.removeCallbacks(stuck)
-        feedback.confirm()
+        feedback.done()
         learnt += l.title to (slips == 0 && !helped); learntLesson[l.title] = l
         val tip = if (usedKey && l.tip != null) l.tip else null
         note(if (l.close) "Closed. Any text box brings it back." else if (tip != null) "Nice. $tip" else "Done.", good = true)
@@ -3135,7 +3137,7 @@ class TutorialActivity : Activity(), KeyGridView.Listener {
         val t = turn
         val next = t?.then
         if (next != null && next.headline.isNotEmpty()) {     // a turn done, the next one after a breath
-            feedback.confirm()
+            feedback.done()
             turnDone = true                       // the guide stays until the next one: the keys' small badges don't flicker back
             say("", "Done.")
             handler.postDelayed({
@@ -3149,7 +3151,7 @@ class TutorialActivity : Activity(), KeyGridView.Listener {
             return
         }
         if (next != null) {                       // a step within a turn: the next one, straight away
-            feedback.confirm()
+            feedback.done()
             turn = next
             showStep(next)
             say(next.ask, "Good.")
@@ -3161,7 +3163,7 @@ class TutorialActivity : Activity(), KeyGridView.Listener {
         }
         turnDone = true
         dots.removeCallbacks(hint)
-        feedback.confirm()
+        feedback.done()
         demo.guide = null
         picture.held = emptySet(); picture.holding = emptySet()
         picture.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(Design.MOTION_FADE).start()

@@ -42,16 +42,16 @@ class YourButtonsTest {
     private fun openSettings(s: KeyboardSettings = KeyboardSettings(tutorialDone = true, whatsNewSeen = WhatsNew.VERSION)): SettingsActivity {
         s.save(context)
         val a = Robolectric.buildActivity(SettingsActivity::class.java).setup().get(); idle(600)
-        a.rowForCheck(ButtonRoles.ROW); idle(600)
+        a.rowForCheck(ButtonRoles.SETUP); idle(600)
         @Suppress("UNCHECKED_CAST")
         val rows = SettingsActivity::class.java.getDeclaredField("focusableRows").apply { isAccessible = true }.get(a) as List<View>
-        rows.first { (it as? SettingRow)?.rowTitle == ButtonRoles.ROW }.requestFocusFromTouch(); idle(200)
+        rows.first { (it as? SettingRow)?.rowTitle == ButtonRoles.SETUP }.requestFocusFromTouch(); idle(200)
         return a
     }
 
     @Test fun settingsSetsItUpAndEverythingFollows() {
         val a = openSettings()
-        assertTrue("the old rows are gone", a.findIndex().none { it.title in listOf("Type with", "Button check", "Button layout", "Typing button") || it.title.startsWith("Swap A/B") })
+        assertTrue("the old rows are gone", a.findIndex().none { it.title in listOf("Button check", "Typing button", "Your buttons") || it.title.startsWith("Swap A/B") })
         a.press(A, 400)
         assertTrue("A opens the setup", a.setupForCheck != null)
         listOf(Y, X, A, B).forEach { a.press(it) }                      // a handheld that sends them swapped

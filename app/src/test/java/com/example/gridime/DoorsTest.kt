@@ -71,7 +71,7 @@ class DoorsTest {
     /** A setting that rebuilds the page keeps you behind the door, on the row you're on. */
     @Test fun changingASettingKeepsYouBehindTheDoor() {
         val a = open(base)
-        for ((row, d) in listOf("Second language" to "More languages", "TV mode" to "Keys and layout", "Button icons" to "Your controller", "Custom colour" to "Your own colour")) {
+        for ((row, d) in listOf("Second language" to "More languages", "TV mode" to "Keys and layout", "Button icons" to "Button layout", "Custom colour" to "Your own colour")) {
             a.rowForCheck(row); idle(300); assertEquals(d, door(a))
             press(a, KeyEvent.KEYCODE_DPAD_RIGHT)
             assertEquals("$row changed: still behind $d", d, door(a)); assertEquals(row, focused(a))
@@ -110,7 +110,7 @@ class DoorsTest {
         fun value(d: String): String { a.rowForCheck(d); idle(100); val r = rows(a).first { it.rowTitle == d }
             fun words(v: android.view.View): List<String> = (v as? android.widget.TextView)?.let { listOf(it.text.toString()) } ?: (v as? android.view.ViewGroup)?.let { g -> (0 until g.childCount).flatMap { words(g.getChildAt(it)) } }.orEmpty()
             return words(r).last() }
-        assertEquals("Handheld, Xbox", value("Your controller")); assertEquals("2 moved", value("What each button does"))
+        assertEquals("Handheld", value("Your controller")); assertEquals("A types", value("Button layout")); assertEquals("2 moved", value("What each button does"))
         assertEquals("Medium", value("Sticks and D-pad")); assertEquals("Deutsch", value("More languages")); assertEquals("2 off", value("Writing help"))
         a.finish(); idle(200)
     }

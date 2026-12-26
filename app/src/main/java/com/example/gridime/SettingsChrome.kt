@@ -245,7 +245,8 @@ class TabBar(
     private val findRect = RectF()
     /** Small screens: the Find pill keeps its button and loses the word, so the tabs keep their room (5 Nov audit). */
     private val findWord get() = width >= FIND_WORD_MIN_DP * dp
-    private fun findWidth() = if (!findKey || remote) 0f else if (!findWord) tabPad * 0.6f * 2 + painter.width(ControllerButton.START) + Design.SPACE_S * dp + 16f * dp else
+    private fun findWidth() = if (!findKey || remote) 0f else if (findLook == 1) tabHeight * 1.25f else if (findLook == 3) tabHeight * 1.25f + Design.SPACE_S * dp + painter.width(ControllerButton.START)
+        else if (findLook == 2 || !findWord) tabPad * 0.6f * 2 + painter.width(ControllerButton.START) + Design.SPACE_S * dp + 16f * dp else
         tabPad * 0.75f + painter.width(ControllerButton.START) + Design.SPACE_S * dp + text.measureText(FIND) + tabPad
     /** The slot the focus is on: a tab, or titles.size for the keyboard key. */
     private var focusSlot = 0
@@ -533,6 +534,13 @@ class TabBar(
             fade.shader = android.graphics.LinearGradient(x1 - 2f * dp - fw, 0f, x1 - 2f * dp, 0f, clear, bg, android.graphics.Shader.TileMode.CLAMP)
             canvas.drawRect(x1 - 2f * dp - fw, 0f, x1, height.toFloat(), fade)
         }
+        // A new-spark on a tab that's out of view (small screens): it waits by the button that goes there
+        if (chrome > 0f) for (m in marks) if (m in tabRects.indices && sign(m) > 0f) {
+            val at = tabRects[m].right - tabPad
+            val rb = width - Design.SPACE_L * dp - (if (findKey) findWidth() + Design.SPACE_L * dp else 0f); val lb = Design.SPACE_L * dp + painter.width(ControllerButton.L1)
+            val x = if (at > clipRight) rb else if (at < clipLeft) lb else continue          // on the badge's own corner, clear of the tabs
+            PixelSpark.draw(canvas, x, height / 2f - 11f * dp, SIGN_PX_DP * dp, SettingsStyle.accent, sign(m) * chrome * (1f - stepIn), signPaint)
+        }
         if (layer >= 0) canvas.restoreToCount(layer)
     }
 
@@ -557,16 +565,24 @@ class TabBar(
                 painter.draw(canvas, ControllerButton.R1, width - Design.SPACE_L * dp - fw - painter.width(ControllerButton.R1), cy)
                 if (shoulders >= 0) canvas.restoreToCount(shoulders)
             }
-            if (findKey) {
+            if (findKey && (findLook == 1 || findLook == 3)) {
+                // Find: a magnifier in a round key. Its button is named in the bar below (1), or stands beside it like the shoulder badges (3)
+                val right = width - Design.SPACE_L * dp
+                findRect.set(right - findWidth(), tabRects[0].top, right, tabRects[0].bottom)
+                val key = RectF(findRect).apply { this.right = left + tabHeight * 1.25f }
+                fill.color = SettingsStyle.surface; canvas.drawRoundRect(key, tabHeight / 2f, tabHeight / 2f, fill)
+                Icons.magnifier(canvas, key.centerX(), cy, 6f * dp, Icons.line(ring, dp, SettingsStyle.textPrimary))
+                if (findLook == 3) painter.draw(canvas, ControllerButton.START, key.right + Design.SPACE_S * dp, cy)
+            } else if (findKey) {
                 // Find: a quiet pill like a tab, its button first, then the word
                 val right = width - Design.SPACE_L * dp
                 findRect.set(right - findWidth(), tabRects[0].top, right, tabRects[0].bottom)
                 fill.color = SettingsStyle.surface
                 canvas.drawRoundRect(findRect, tabHeight / 2f, tabHeight / 2f, fill)
-                val bx = findRect.left + tabPad * (if (findWord) 0.75f else 0.6f)
+                val bx = findRect.left + tabPad * (if (findLook != 2 && findWord) 0.75f else 0.6f)
                 val end = painter.draw(canvas, ControllerButton.START, bx, cy)
-                if (!findWord) Icons.magnifier(canvas, end + Design.SPACE_S * dp + 7f * dp, cy, 5.5f * dp, Icons.line(ring, dp, SettingsStyle.textPrimary))
-                if (findWord) {
+                if (findLook == 2 || !findWord) Icons.magnifier(canvas, end + Design.SPACE_S * dp + 7f * dp, cy, 5.5f * dp, Icons.line(ring, dp, SettingsStyle.textPrimary))
+                if (findLook != 2 && findWord) {
                     text.color = SettingsStyle.textPrimary
                     text.textAlign = Paint.Align.LEFT
                     canvas.drawText(FIND, end + Design.SPACE_S * dp, cy - (text.descent() + text.ascent()) / 2f, text)
@@ -587,6 +603,8 @@ class TabBar(
 
     companion object {
         const val FIND = "Find"
+        /** Draft (U33): 0 as today, 1 magnifier, 2 button and magnifier, 3 magnifier with its button beside it. */
+        var findLook = 2
         const val FIND_WORD_MIN_DP = 700f   // narrower than this, Find shows only its button
         const val FOLDED_DP = 16f       // the folded line: what still shows of the tabs with the keyboard up
         const val FOLD_BAR_DP = 4f      // each bar's thickness when folded

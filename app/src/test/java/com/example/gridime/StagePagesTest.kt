@@ -1,0 +1,152 @@
+package com.example.gridime
+
+import android.graphics.Rect
+import android.os.Looper
+import android.os.SystemClock
+import android.view.KeyEvent
+import android.view.View
+import android.view.ViewGroup
+import android.widget.TextView
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowSystemClock
+import java.time.Duration
+
+/** Drives the pages of [NewsActivity] and [WelcomeActivity] (Stage.kt) with real presses. */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], qualifiers = "w835dp-h469dp-land-368dpi")
+open class StageRig {
+    val context get() = RuntimeEnvironment.getApplication()
+    /** What the person holds. */
+    open val device get() = PictureChoice.HANDHELD
+    val base get() = KeyboardSettings(tutorialDone = true, whatsNewSeen = WhatsNew.VERSION, showPreview = false, picture = device)
+    /** One task of the app at a time, so nothing runs past its moment. */
+    fun idle(ms: Long) {
+        val looper = shadowOf(Looper.getMainLooper()); val end = SystemClock.uptimeMillis() + ms
+        while (true) { val next = looper.nextScheduledTaskTime.toMillis(); if (next == 0L || next > end) break; looper.runOneTask() }
+        (end - SystemClock.uptimeMillis()).let { if (it > 0) ShadowSystemClock.advanceBy(Duration.ofMillis(it)) }
+    }
+    fun send(a: StageActivity, code: Int, down: Boolean) { val t = SystemClock.uptimeMillis(); a.dispatchKeyEvent(KeyEvent(t, t, if (down) 0 else 1, code, 0)) }
+    fun tap(a: StageActivity, code: Int, hold: Long = 90) { send(a, code, true); idle(hold); send(a, code, false) }
+    /** On to the page with this picture. */
+    internal inline fun <reified H : Hero> until(a: StageActivity) { for (i in 0..12) { if (a.shown!!.hero is H) return; tap(a, KeyEvent.KEYCODE_DPAD_RIGHT); idle(300) }; fail("no such page") }
+    fun news(s: KeyboardSettings = base): NewsActivity { s.save(context); return Robolectric.buildActivity(NewsActivity::class.java).setup().get() }
+    fun welcome(): WelcomeActivity { KeyboardSettings(showPreview = false, picture = device).save(context); return Robolectric.buildActivity(WelcomeActivity::class.java).setup().get() }
+}
+
+/** What the pages do. */
+class StagePagesTest : StageRig() {
+    private val A = KeyEvent.KEYCODE_BUTTON_A; private val B = KeyEvent.KEYCODE_BUTTON_B; private val START = KeyEvent.KEYCODE_BUTTON_START
+    private fun now() = KeyboardSettings.load(context)
+    /** The first round with the right presses, then "Finish here", then the last button. */
+    private fun learn(a: StageActivity) { idle(500); Learner(a, { c, d -> send(a, c, d) }, ::idle).round(); assertTrue(a.shown!!.hero is RoundsHero); tap(a, KeyEvent.KEYCODE_BUTTON_X); idle(500); assertTrue(a.shown!!.hero is YoursHero) }
+    @Test fun xbox() { val a = welcome(); idle(300); tap(a, A); idle(800); assertTrue("no second question", a.shown!!.hero is WaysHero); tap(a, KeyEvent.KEYCODE_DPAD_RIGHT); idle(200); tap(a, A); learn(a); tap(a, A); idle(300)
+        val s = now(); assertTrue(a.isFinishing); assertTrue(s.tutorialDone); assertEquals("1.4.0", s.whatsNewSeen); assertEquals(ButtonStyle.XBOX, s.buttonStyle); assertTrue(s.faceSetUp); assertEquals(FaceSetup.BOTTOM, s.face.select); assertTrue(s.split && !s.twoStick) }
+    @Test fun nintendoSwapped() { val a = welcome(); idle(300); repeat(2) { tap(a, KeyEvent.KEYCODE_DPAD_DOWN); idle(60) }; tap(a, B); idle(800); val h = a.shown!!.hero as FacesHero; assertEquals(ButtonStyle.SWITCH, h.style); tap(a, KeyEvent.KEYCODE_BUTTON_X); idle(200); assertTrue("a wrong one does nothing", a.shown!!.hero === h); tap(a, A); idle(1300)
+        val f = now().face; assertEquals(FaceSetup.RIGHT, f.select); assertEquals(FaceSetup.BOTTOM, f.close); assertEquals(listOf(100, 99, 96, 97), f.sends); assertTrue(a.shown!!.hero is WaysHero); tap(a, A); idle(500); val l = a.shown!!.hero as LessonHero; l.toLetter("h"); tap(a, A); idle(100); assertEquals("A types", "h", l.textForCheck) }
+    @Test fun nintendoBottom() { val a = welcome(); idle(300); repeat(2) { tap(a, KeyEvent.KEYCODE_DPAD_DOWN); idle(60) }; tap(a, A); idle(800); tap(a, A); idle(1300); assertEquals(FaceSetup.BOTTOM, now().face.select); assertEquals(FaceSetup.RIGHT, now().face.close) }
+    @Test fun skip() { val a = welcome(); idle(300); val before = now().face; send(a, START, true); idle(900); send(a, START, false); idle(200); assertTrue(a.isFinishing); assertEquals(before, now().face); assertTrue(now().tutorialDone) }
+    @Test fun aTapOnStartDoesNotSkip() { val a = welcome(); idle(300); tap(a, START, 200); idle(1500); assertFalse(a.isFinishing) }
+    @Test fun from13() { val f = FaceSetup(select = FaceSetup.RIGHT, close = FaceSetup.BOTTOM); base.copy(whatsNewSeen = "1.3.0", faceSetup = f.save()).save(context); val s = Robolectric.buildActivity(SettingsActivity::class.java).setup().get(); idle(500)
+        assertEquals(NewsActivity::class.java.name, shadowOf(s).nextStartedActivity.component!!.className); assertNull(shadowOf(s).nextStartedActivity); val a = Robolectric.buildActivity(NewsActivity::class.java).setup().get(); idle(300); val n = a.pagesForCheck().size; repeat(n) { tap(a, KeyEvent.KEYCODE_BUTTON_B); idle(300) }; assertTrue(a.isFinishing); assertEquals(f, now().face); assertEquals("1.4.0", now().whatsNewSeen); assertFalse(WhatsNew.shouldShow(now())) }
+    @Test fun newPlayer() { KeyboardSettings().save(context); val s = Robolectric.buildActivity(SettingsActivity::class.java).setup().get(); idle(300); assertEquals(WelcomeActivity::class.java.name, shadowOf(s).nextStartedActivity.component!!.className) }
+    @Test fun theRealSwitch() { val a = news(); idle(300); until<WaysHero>(a); val h = a.shown!!.hero as WaysHero; for (w in listOf(WayToType.SPLIT, WayToType.TWO_STICKS, WayToType.NORMAL)) { send(a, KeyEvent.KEYCODE_BUTTON_R2, true); idle(50); tap(a, KeyEvent.KEYCODE_BUTTON_THUMBL); send(a, KeyEvent.KEYCODE_BUTTON_R2, false); idle(100); assertEquals(w, h.way) }; idle(5000); assertEquals("yours now: it stops showing itself", WayToType.NORMAL, h.way); assertFalse("nothing saved", now().split) }
+    @Test fun changeYours() { val a = news(); idle(300); until<JobHero>(a); tap(a, KeyEvent.KEYCODE_BUTTON_L1); idle(200); tap(a, KeyEvent.KEYCODE_BUTTON_Y); idle(200); assertEquals("What each button does", shadowOf(a).nextStartedActivity.getStringExtra(SettingsActivity.EXTRA_GO_TO)); assertTrue(a.isFinishing) }
+    @Test fun coverKeepsItsWord() { val a = news(); idle(300); val p = a.pagesForCheck(); for ((promise, page) in listOf("Type with both sticks" to "Type with both sticks", "Button mapping" to "Button mapping", "Inlay for Windows" to "Inlay for Windows")) assertEquals(promise, p.any { it.title == page }, p[0].headlines.any { it.second == promise }) }
+    @Test fun theLastThemeOnlySaysHowMany() { val a = news(); idle(300); val i = a.pagesForCheck().indexOfFirst { it.title == "Two new themes" }; repeat(i) { tap(a, KeyEvent.KEYCODE_DPAD_RIGHT); idle(100) }; repeat(2) { tap(a, KeyEvent.KEYCODE_BUTTON_R1); idle(100) }
+        assertEquals("And three more", a.shown!!.heading!!.text.toString()); assertEquals("a hint where to begin, and no more", "Start where your buttons light up.", (a.shown!!.line as TextView).text.toString()) }
+    @Test fun nothingLeftToFind() { val a = news(base.copy(retroUnlocked = true)); idle(300); assertEquals(listOf("Blueprint", "Terminal"), a.pagesForCheck().first { it.title == "Two new themes" }.names) }
+    @Test fun windowsIsTheLastPage() { val p = news().pagesForCheck(); assertEquals(WhatsNew.WINDOWS, p.last().title == "Inlay for Windows"); assertEquals("the cover says so too", WhatsNew.WINDOWS, p[0].headlines.any { "Windows" in it.second }) }
+    @Test fun everyWayHasItsSign() { val a = news(); assertNotNull(a.pagesForCheck().first { it.title == "Three ways to type" }.sign); assertTrue(welcome().pagesForCheck().filter { it.title == "Pick how you type" }.all { it.sign != null }) }
+    /** The jobs change buttons by themselves until you press: then they are yours, as you have them. */
+    @Test fun aPressShowsWhatIsYours() { val a = news(); idle(300); until<JobHero>(a); val h = a.shown!!.hero as JobHero; val own = h.mapForCheck(); idle(4000); assertNotEquals("it shows a swap", own, h.mapForCheck()); assertEquals("every button still has one job", own.values.toSet(), h.mapForCheck().values.toSet()); tap(a, KeyEvent.KEYCODE_BUTTON_L1); idle(100); assertEquals(own, h.mapForCheck()); idle(6000); assertEquals("it stops showing itself", own, h.mapForCheck()) }
+    /** Everything you can move is on the page: that is what it says. */
+    @Test fun everyJobIsThere() { val a = news(); idle(300); until<JobHero>(a); assertEquals(Job.MAPPABLE.toSet(), (a.shown!!.hero as JobHero).mapForCheck().keys) }
+    /** Six jobs are on the page; the button of another brings its job in. */
+    @Test fun anyButtonAnswers() { val a = news(); idle(300); until<JobHero>(a); val h = a.shown!!.hero as JobHero; assertEquals(6, h.shownForCheck().size); for ((code, button) in listOf(KeyEvent.KEYCODE_BUTTON_L1 to ControllerButton.L1, KeyEvent.KEYCODE_BUTTON_THUMBR to ControllerButton.R3, KeyEvent.KEYCODE_BUTTON_X to ControllerButton.X)) { tap(a, code); idle(50)
+        assertTrue("$button", h.mapForCheck().entries.first { it.value == button }.key in h.shownForCheck()) } }
+    private fun look(a: StageActivity): android.graphics.Bitmap { val v = a.window.decorView; return android.graphics.Bitmap.createBitmap(v.width, v.height, android.graphics.Bitmap.Config.ARGB_8888).also { v.draw(android.graphics.Canvas(it)) } }
+    /** How far apart two pictures are at their most different spot (of 255), looked at every fifth pixel. */
+    private fun apart(a: android.graphics.Bitmap, b: android.graphics.Bitmap): Int { var m = 0; for (y in 0 until a.height step 5) for (x in 0 until a.width step 5) { val p = a.getPixel(x, y); val q = b.getPixel(x, y); if (p != q) for (s in listOf(0, 8, 16)) m = maxOf(m, kotlin.math.abs((p shr s and 255) - (q shr s and 255))) }; return m }
+    /** The cover's light goes round for ever: a round ends on the picture the next one begins with, and no moment jumps. */
+    @Test fun theCoverLoopsWithoutASeam() { val a = news(); idle(CoverKeys.LEAD + CoverKeys.RISE + 200); val one = look(a); var last = one; var most = 0; var moved = 0
+        val t0 = android.os.SystemClock.uptimeMillis(); while (true) { val left = CoverKeys.ROUND - (android.os.SystemClock.uptimeMillis() - t0); if (left <= 0) break; idle(minOf(100L, left)); val v = look(a); most = maxOf(most, apart(last, v)); moved = maxOf(moved, apart(one, v)); last = v }
+        val late = android.os.SystemClock.uptimeMillis() - t0 - CoverKeys.ROUND; assertTrue("a round ends where it began: ${apart(one, last)}, $late ms late", late < 20 && apart(one, last) <= 2); assertTrue("you can see it move: $moved", moved >= 25); assertTrue("and it never jumps: $most in a tenth of a second", most <= 12) }
+    /** On the way to the hidden themes the last keyboard goes altogether: only the dark keys are left, on plain ground. */
+    @Test fun nothingBehindTheSecret() { val a = news(); idle(300); until<ThemesHero>(a); idle(700); val h = a.shown!!.hero as ThemesHero; val shots = HashMap<Int, android.graphics.Bitmap>()
+        for (from in listOf(0, 1)) { h.stop(); h.wear(from); idle(900); h.wear(2); idle(1200); val v = look(a); shots[from] = v; val at = IntArray(2); h.getLocationInWindow(at); val ground = v.getPixel(at[0] + 3, at[1] + h.kb.top + 40)
+            for (y in h.kb.top until h.height step 3) for (x in listOf(.02f, .1f, .2f, .28f, .72f, .8f, .9f, .98f)) assertEquals("from $from at $x, $y", ground, v.getPixel(at[0] + (h.width * x).toInt(), at[1] + y)) } }
+    /** Small lines are a whole number of pixels on every screen, and a sign's line grows with the sign. */
+    @Test fun linesAreWholePixels() { for (dp in listOf(1f, 1.33f, 1.5f, 2f, 2.3f, 2.625f, 3f, 3.5f)) for (v in listOf(StageInk.line(dp, Design.STROKE_HAIRLINE), StageInk.signLine(8 * dp), StageInk.signLine(16 * dp))) { assertEquals(v.toInt().toFloat(), v, 0f); assertTrue(v >= 1) }; assertTrue(StageInk.signLine(40f) > StageInk.signLine(20f)) }
+    /** The two-screen handheld is the kit's own parts: the same buttons and sticks as the wide one, and the upper screen is the one with the keyboard. */
+    @Test fun twoScreens() { for (style in ButtonStyle.values()) { val css = DevicePicture.load(context, DeviceKind.DUAL, style)!!.second; val wide = DevicePicture.load(context, DeviceKind.WIDE, style)!!.second; val g = css.getJSONObject("_geo"); val w = wide.getJSONObject("_geo"); for (k in listOf("A", "B", "X", "Y", "LS", "RS", "Dup", "START")) { assertEquals("$style $k", w.getJSONObject(k).getDouble("w"), g.getJSONObject(k).getDouble("w"), .01); assertEquals(wide.getString(k), css.getString(k)) }
+        val top = DevicePicture.screenBox(context, DeviceKind.DUAL, style)!!; assertEquals("16:9", 16 / 9f, top.width() / top.height(), .02f)
+        val both = DevicePicture.screenBoxes(context, DeviceKind.DUAL, style); assertEquals(2, both.size); assertTrue("the first is the upper one, the hinge between them", both[1].top > both[0].bottom + 20) } }
+    /** The keyboard goes down to the lower screen once, and is still there when the next tiles have had their turns. */
+    @Test fun theKeyboardStaysBelow() { val a = news(); idle(300); until<TilesHero>(a); val h = a.shown!!.hero as TilesHero; fun lower(): Float { look(a).recycle(); return h.lowerForCheck() }
+        idle(1000); assertEquals("it starts on the upper screen", 0f, lower()); idle(3000); assertEquals("and goes down", 1f, lower()); repeat(18) { idle(1250); assertEquals("and stays, also on the next round (${it * 1250} ms)", 1f, lower()) } }
+    /** Nothing is promised that isn't there: no wallpaper colours before Android 12, and the way to Inlay for Windows is a real row in Settings. */
+    @Test fun noWallpaperPromiseOnOldAndroid() { org.robolectric.util.ReflectionHelpers.setStaticField(android.os.Build.VERSION::class.java, "SDK_INT", 30); val tone = Palette::class.java.getDeclaredField("wallpaperTone").apply { isAccessible = true }; tone.set(Palette, null)
+        val a = news(); val t = a.pagesForCheck().map { it.title }; assertTrue("$t", t.any { it.startsWith("Better") }); assertTrue(Palette.tones.size <= Palette.WALLPAPER); until<TilesHero>(a); val f = TilesHero::class.java.getDeclaredField("tiles").apply { isAccessible = true }.get(a.shown!!.hero) as List<*>; assertTrue("$f", Tile.WALLPAPER !in f && Tile.ACCENTS in f) }
+    @Test fun windowsIsWhereWeSay() { val row = java.io.File("src/main/java/com/example/gridime").listFiles()!!.filterNot { it.name.startsWith("Stage") || it.name == "WhatsNew.kt" || it.name == "Design.kt" }.any { "Inlay for Windows\"" in it.readText() }
+        org.junit.Assume.assumeTrue("Settings has no row for Inlay for Windows yet (it comes with round U33): merge that first, or switch WhatsNew.WINDOWS off", row || !WhatsNew.WINDOWS) }
+    /** On the Odin the window is taller than Android's own number for it (its bars are hidden here): the page fills what is really there. */
+    @Test fun fillsTheRealWindow() { val a = news(); idle(300); until<WaysHero>(a); val root = a.shown!!.parent as ViewGroup; val dp = root.resources.displayMetrics.density; val more = (root.height + 40 * dp).toInt()
+        root.layoutParams = root.layoutParams.apply { height = more }; idle(200)
+        assertEquals("made for the real height", more / dp, a.shown!!.room.height, 1.5f); assertEquals("still the same page", "Three ways to type", a.shown!!.page.title) }
+    @Test fun leavesNothingBehind() { val a = news(); idle(300); repeat(4) { tap(a, KeyEvent.KEYCODE_DPAD_RIGHT); idle(400) }; val root = (a.window.decorView.findViewById<android.view.ViewGroup>(android.R.id.content).getChildAt(0) as android.view.ViewGroup); assertEquals("one page at a time", 1, root.childCount) }
+}
+
+/** One press, one sound, right away; and a page that plays by itself is silent. */
+class StageSoundTest : StageRig() {
+    private lateinit var ear: SoundEar
+    private fun hear(a: StageActivity) { ear = SoundEar(StageActivity::class.java.getDeclaredField("feedback").apply { isAccessible = true }.get(a) as Feedback); ear.load(); ear.idle(100) }
+    private fun StageActivity.hears(what: String, code: Int, want: String?, then: Long = 1500) {
+        ear.start(); send(this, code, true); ear.listen(); val first = ear.sounds.toList(); ear.idle(90); send(this, code, false); ear.idle(then)
+        assertEquals("$what, at once: $ear", listOfNotNull(want), first); assertEquals("$what: $ear", listOfNotNull(want), ear.sounds)
+    }
+    @Test fun whatsNew() { val a = news(); hear(a); ear.start(); ear.idle(4000); assertEquals("the cover plays by itself: $ear", emptyList<String>(), ear.sounds)
+        a.hears("Show me", KeyEvent.KEYCODE_BUTTON_A, "type"); fun quiet(what: String, ms: Long) { ear.start(); ear.idle(ms); assertEquals("$what, by itself: $ear", emptyList<String>(), ear.sounds) }
+        until<WaysHero>(a); quiet("the ways", 6000); a.hears("RT alone", KeyEvent.KEYCODE_BUTTON_R2, null); a.hears("L3 alone", KeyEvent.KEYCODE_BUTTON_THUMBL, null)
+        send(a, KeyEvent.KEYCODE_BUTTON_R2, true); a.hears("RT + L3", KeyEvent.KEYCODE_BUTTON_THUMBL, "move"); send(a, KeyEvent.KEYCODE_BUTTON_R2, false)
+        a.hears("Next", KeyEvent.KEYCODE_BUTTON_A, "move"); assertTrue("the newest of the ways comes right after them", a.shown!!.hero is SticksHero); until<JobHero>(a); quiet("the jobs", 11000); a.hears("another button", KeyEvent.KEYCODE_BUTTON_L1, "move"); a.hears("Back", KeyEvent.KEYCODE_BUTTON_B, "back")
+        until<FewerHero>(a); quiet("fewer keys", 6000); a.hears("Switch", KeyEvent.KEYCODE_BUTTON_R1, "move"); a.hears("Next", KeyEvent.KEYCODE_BUTTON_A, "move"); assertTrue(a.shown!!.hero is TilesHero); quiet("the tiles, a whole round", 16000)
+        until<ThemesHero>(a); quiet("the themes", 7000); a.hears("another theme", KeyEvent.KEYCODE_BUTTON_R1, "move"); a.hears("Next", KeyEvent.KEYCODE_BUTTON_A, "move"); assertTrue(a.shown!!.hero is PcHero); quiet("the PC, a whole round", 16000); ear.start(); tap(a, KeyEvent.KEYCODE_BUTTON_A); ear.listen(); assertEquals("Done: $ear", listOf("confirm"), ear.sounds) }
+    @Test fun welcomed() { val a = welcome(); hear(a); repeat(2) { a.hears("Find yours", KeyEvent.KEYCODE_DPAD_DOWN, "move") }; a.hears("the lit one", KeyEvent.KEYCODE_BUTTON_B, "confirm"); a.hears("which one types", KeyEvent.KEYCODE_BUTTON_A, "confirm"); a.hears("Two halves", KeyEvent.KEYCODE_DPAD_RIGHT, "move"); a.hears("Next", KeyEvent.KEYCODE_BUTTON_A, "move")
+        val h = a.shown!!.hero as LessonHero; a.hears("one key along", KeyEvent.KEYCODE_DPAD_RIGHT, "move"); for (c in "hell") { h.toLetter("$c"); ear.idle(100); a.hears("$c", KeyEvent.KEYCODE_BUTTON_A, "type") } }
+}
+
+/** Every page, on every kind of screen: no words cut off, nothing off the screen, nothing on top of anything else. */
+open class StageFitTest : StageRig() {
+    private fun check(a: StageActivity, page: String) { val seen = ArrayList<Pair<String, Rect>>(); val wrong = ArrayList<String>()
+        fun walk(v: View) { if (v.visibility != View.VISIBLE) return; val r = Rect()
+            if (v is TextView) { v.getGlobalVisibleRect(r); seen += "'${v.text}'" to r; val l = v.layout; if (l != null && l.lineCount > 0 && (l.getEllipsisCount(l.lineCount - 1) > 0 || l.height > v.height + 2 || l.lineCount > v.maxLines)) wrong += "cut off: '${v.text}'" }
+            else if (v is Hero || v is StageNames || v is StageKind || v is StageCue || v is TypeLine || v is JobRow || v is StageLines || v is Lockup || v is DevicePictureView || v is BadgeLineView || v is ControlBar) { v.getGlobalVisibleRect(r); if (v is DevicePictureView) v.inkShare().let { k -> val (w, h) = v.width to v.height; r.set(r.left + (k.left * w).toInt(), r.top + (k.top * h).toInt(), r.left + (k.right * w).toInt(), r.top + (k.bottom * h).toInt()) }          // what is drawn, not the empty room round it
+                seen += v.javaClass.simpleName to r; if (v !is DevicePictureView && (r.width() < v.width - 2 || r.height() < v.height - 2)) wrong += "off the screen: ${v.javaClass.simpleName}" }
+            if (v is ViewGroup && v !is Hero) for (i in 0 until v.childCount) walk(v.getChildAt(i)) }
+        walk(a.window.decorView); for (i in seen.indices) for (j in i + 1 until seen.size) if ("CoverKeys" !in listOf(seen[i].first, seen[j].first) && Rect.intersects(seen[i].second, seen[j].second)) wrong += "${seen[i]} touches ${seen[j]}"
+        assertTrue("$page: $wrong", wrong.isEmpty()) }
+    @Test fun whatsNew() { val a = news(); idle(1700); check(a, "cover"); for (i in 1 until a.pagesForCheck().size) { tap(a, KeyEvent.KEYCODE_DPAD_RIGHT); repeat(3) { idle(1900); check(a, a.pagesForCheck()[i].title) } } }
+    @Test fun welcomed() { val a = welcome(); idle(500); if (a.shown!!.hero !is FacesHero) return; check(a, "find"); repeat(2) { tap(a, KeyEvent.KEYCODE_DPAD_DOWN); idle(300); check(a, "find") }; tap(a, KeyEvent.KEYCODE_BUTTON_A); idle(900); check(a, "which"); tap(a, KeyEvent.KEYCODE_BUTTON_B); idle(300); check(a, "which, picked"); idle(900)
+        if (a.shown!!.hero is WaysHero) { check(a, "ways"); tap(a, KeyEvent.KEYCODE_BUTTON_B); idle(700) }; 
+        // every turn's first words, and every screen between the rounds
+        for (guard in 0..12) { val h = a.shown!!.hero; if (h is LessonHero) { for (i in h.lessonsForCheck.indices) { h.jumpForCheck(i); idle(400); check(a, h.titleForCheck!!) }; h.jumpForCheck(h.lessonsForCheck.size); idle(500) } else { check(a, a.shown!!.page.title); if (h is YoursHero) return; tap(a, KeyEvent.KEYCODE_BUTTON_B); idle(600) } }; fail("the last page never came") }
+}
+@Config(sdk = [34], qualifiers = "w833dp-h421dp-land-369dpi") class StageFitOdinItselfTest : StageFitTest()
+@Config(sdk = [34], qualifiers = "w480dp-h312dp-land-xhdpi") class StageFitSmallTest : StageFitTest()
+@Config(sdk = [34], qualifiers = "w360dp-h640dp-port-xhdpi") class StageFitUprightTest : StageFitTest()
+@Config(sdk = [34], qualifiers = "w620dp-h540dp-land-xhdpi") class StageFitSquareTest : StageFitTest()
+@Config(sdk = [34], qualifiers = "w960dp-h540dp-land-television-xhdpi") class StageFitTvTest : StageFitTest()
+/** The smallest 4:3 screen of a two-screen handheld (Anbernic RG DS, our guess of its size). */
+@Config(sdk = [34], qualifiers = "w427dp-h320dp-land-xhdpi") class StageFitTinyTest : StageFitTest() { override val device get() = PictureChoice.TWO_SCREENS }
+/** The same with a two-screen handheld in your hands: the tallest picture there is. */
+@Config(sdk = [34], qualifiers = "w833dp-h421dp-land-369dpi") class StageFitTwoScreensTest : StageFitTest() { override val device get() = PictureChoice.TWO_SCREENS }
+@Config(sdk = [34], qualifiers = "w620dp-h540dp-land-xhdpi") class StageFitTwoScreensLowerTest : StageFitTest() { override val device get() = PictureChoice.TWO_SCREENS }

@@ -164,7 +164,7 @@ Inlay is a keyboard: it should never show up in a battery list. Every change kee
 
 The full sound kit (every pack, cue, target and check) is in [docs/brand/SOUND.md](docs/brand/SOUND.md). The short version:
 
-Nine **sound packs** share the same ten cues and the same meanings, so switching packs never changes what a sound tells you.
+Nine **sound packs** share the same eleven cues and the same meanings, so switching packs never changes what a sound tells you.
 
 | Pack | Character |
 |---|---|

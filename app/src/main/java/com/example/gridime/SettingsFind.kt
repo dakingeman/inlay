@@ -28,9 +28,11 @@ object SettingsFind {
      * looking for that thing. A row renamed here without its words is caught by SettingsFindTest.
      */
     private val EVERYDAY: Map<String, String> = mapOf(
-        "What you're holding" to "device picture handheld controller gamepad remote vertical",
+        "What you're holding" to "two screens dual screen second screen device picture handheld controller gamepad remote vertical",
         "Button icons" to "xbox playstation switch symbols badges labels nintendo",
-        "Your buttons" to "nintendo swap remap a b x y layout swapped wrong button retroid thor reversed opposite confirm select close back which button types right bottom typing button set up setup",
+        ButtonRoles.ROW to "nintendo layout abxy swap swapped a b x y wrong button retroid thor xbox playstation reversed reverse opposite invert inverted flip flipped wrong way round around confirm ok accept select close closes back cancel which button types right bottom typing japanese cross circle letters icons don't match backwards calibrate set up setup new controller",
+        SettingsActivity.WHAT_BUTTONS_DO to "remap rebind reassign map mapping move jobs controls bindings",
+        ButtonRoles.SETUP to "calibrate detect learn buttons set up setup again controller setup",
         "Try your buttons" to "test controller gamepad check buttons full screen what does button guide",
         "Stick speed" to "joystick fast slow move speed",
         "Right stick moves the text cursor" to "cursor caret joystick right stick fix typo mistake correct",
@@ -71,6 +73,9 @@ object SettingsFind {
         SettingsActivity.KEYBOARD_HELP to "turn on inlay enable activate install set up setup make inlay my your default keyboard switch keyboard change picker gboard every app",
         "Every change so far" to "changelog history versions",
         "Still stuck? Report it" to "report a problem bug issue broken contact feedback",
+        "Inlay for Windows" to "pc computer laptop desktop windows copy look theme code connect sync transfer steam",
+        "Thimble" to "browser web internet app maker",
+        "Send the link to your PC" to "download get install windows share",
         "About Inlay" to "licence license credits version thanks fonts",
         "Suggest an idea" to "feature request feedback contact",
         "Search settings" to "find search look up lookup where is",
@@ -152,7 +157,19 @@ object SettingsFind {
      * Nothing typed yet: the [POPULAR] rows.
      */
     fun search(entries: List<Entry>, query: String, max: Int = 4): List<Entry> {
-        val q = words(query).filter { it !in FILLER }.ifEmpty { words(query) }
+        val all = words(query).filter { it !in FILLER }.ifEmpty { words(query) }
+        find(entries, all, max).let { if (it.isNotEmpty() || all.size < 2) return it }
+        // Nothing has every word: leave out the words Settings doesn't know, then the ones that don't go with the rest
+        val known = all.filter { find(entries, listOf(it), 1).isNotEmpty() }.take(MOST_WORDS)
+        for (n in known.size downTo 1) (0 until (1 shl known.size)).filter { Integer.bitCount(it) == n }
+            .firstNotNullOfOrNull { m -> find(entries, known.filterIndexed { i, _ -> m shr i and 1 == 1 }, max).ifEmpty { null } }?.let { return it }
+        return emptyList()
+    }
+    /** Doors people look for by themselves: they rank like a setting. */
+    private val OWN_DOORS = setOf(ButtonRoles.ROW, SettingsActivity.WHAT_BUTTONS_DO)
+    /** Longer questions than this are cut: every mix of words is tried. */
+    private const val MOST_WORDS = 6
+    private fun find(entries: List<Entry>, q: List<String>, max: Int): List<Entry> {
         if (q.isEmpty()) return POPULAR.mapNotNull { p -> entries.firstOrNull { it.title.substringBefore(" · ") == p } }.take(max)
         // A job on the Buttons tab can share its name with the setting itself (Keyboard size): on a tie, the setting comes first
         val shared = entries.groupingBy { it.title.substringBefore(" · ") }.eachCount().filterValues { it > 1 }.keys
@@ -177,7 +194,8 @@ object SettingsFind {
                     else -> return@mapNotNull null
                 }
             }
-            if (e.isDoor) score /= 2                        // the setting itself before the door it (or a neighbour) is behind
+            if (title == q) score += 8                      // its whole name, word for word
+            if (e.isDoor && name !in OWN_DOORS) score /= 2                        // the setting itself before the door it (or a neighbour) is behind
             if (name in POPULAR) score += 1                 // on a tie, the one people look for most
             e to score
         }.sortedWith(compareByDescending<Pair<Entry, Int>> { it.second }

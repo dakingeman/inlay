@@ -18,6 +18,12 @@ import java.io.File
 class DeviceAssetsTest {
     private val dir = File("src/main/assets/devices")
 
+    /** A traced outline is hundreds of tiny pieces, and showed as small bends on a big picture (Emre, 26 Dec 2026): smooth-outlines.py makes it one calm line. */
+    @Test fun theTracedOutlinesAreCalm() { for (n in listOf("controller-xbox", "controller-switch", "wide-xbox", "wide-ps", "wide-switch")) { val d = Regex(" d=\"([^\"]+)\"").findAll(File(dir, "$n.svg").readText()).map { it.groupValues[1] }.maxByOrNull { it.length }!!
+        val v = Regex("-?[0-9.]+").findAll(d).map { it.value.toFloat() }.toList(); val p = (0 until (v.size - 2) / 6).map { v[6 + it * 6] to v[7 + it * 6] }; assertTrue("$n: still in ${p.size} pieces (run smooth-outlines.py)", p.size in 100..269)
+        val turn = p.indices.map { i -> val a = p[(i + p.size - 1) % p.size]; val b = p[i]; val c = p[(i + 1) % p.size]; val t = Math.toDegrees((kotlin.math.atan2(c.second - b.second, c.first - b.first) - kotlin.math.atan2(b.second - a.second, b.first - a.first)).toDouble()); (t + 540) % 360 - 180 }
+        val jump = turn.indices.maxOf { kotlin.math.abs(turn[it] - turn[(it + 1) % turn.size]) }; assertTrue("$n: the line bends by $jump degrees more from one piece to the next", jump < 12) } }
+
     @Test fun everyPictureHasItsMeasurements() {
         val files = dir.listFiles { f -> f.name.endsWith(".json") }!!.sortedBy { it.name }
         assertTrue("no device pictures found in $dir", files.size >= 13)

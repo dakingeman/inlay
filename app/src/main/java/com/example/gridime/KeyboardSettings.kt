@@ -13,7 +13,7 @@ import kotlin.math.roundToInt
 enum class ButtonStyle(val label: String) {
     XBOX("Xbox"),
     PLAYSTATION("PlayStation"),
-    SWITCH("Switch")
+    SWITCH("Nintendo")
 }
 
 /** Letter font choices. The first two ship inside the app (res/font). */
@@ -771,7 +771,7 @@ data class KeyboardSettings(
                 jobMaps = p.str(K_JOB_MAPS) ?: d.jobMaps,
                 languagePerApp = p.bool(K_LANG_PER_APP, d.languagePerApp),
                 voiceKey = p.bool(K_VOICE_KEY, d.voiceKey),
-                fullHeight = p.bool(K_FULL_HEIGHT, d.fullHeight),
+                fullHeight = p.bool(K_FULL_HEIGHT, d.fullHeight && !FullHeight.isThor()),          // a Thor keeps the strip until told otherwise: its button for the other screen is in it
                 appLanguages = p.str(K_APP_LANGUAGES) ?: d.appLanguages,
                 testFullScreen = p.bool(K_TEST_FULL, d.testFullScreen),
                 labBuzzStrength = p.int(K_LAB_BUZZ, d.labBuzzStrength),

@@ -824,7 +824,7 @@ class KeyGridView(context: Context) : View(context) {
         aHeld = true; heldBy = by; heldFocus = at
         val a = accents
         if (a != null && a.open) {
-            if (a.sticky || other) closeAccents(keep = true)
+            if (a.sticky || other) closeAccents(keep = true, heard = other)       // (the other hand's letter sounds next)
             if (!other) return
         }
         if (other) { removeCallbacks(toolHold); heldTool = null }
@@ -874,7 +874,8 @@ class KeyGridView(context: Context) : View(context) {
                 remote && !a.moved -> { a.sticky = true; invalidate() }
                 // Let go: whatever you're on is kept, the first accent included (é for Pokémon: Emre, 6 Nov). The plain
                 // letter is the tray's first cell, so it's one move away
-                else -> closeAccents(keep = true, letGo = true)
+                // It sounded as it opened, so letting go right there adds nothing; one you moved to is typed now
+                else -> closeAccents(keep = true, heard = !a.moved)
             }
         } else fadeAccentsOut()
     }
@@ -882,9 +883,9 @@ class KeyGridView(context: Context) : View(context) {
     /** B while the accents are open: back to the plain letter. */
     fun cancelAccents() = closeAccents(keep = false)
 
-    /** Another button while the accents are open: keep what's showing and carry on. */
+    /** Another button while the accents are open: keep what's showing and carry on. That button makes the sound. */
     fun commitAccents() {
-        if (isAccentsOpen()) closeAccents(keep = true)
+        if (isAccentsOpen()) closeAccents(keep = true, heard = true)
     }
 
     /** Silently forget the accents (new text box, keyboard hidden, settings changed). */
@@ -945,24 +946,25 @@ class KeyGridView(context: Context) : View(context) {
         animateFocus(snap = true)
     }
 
-    private fun chooseAccent(index: Int) {
+    private fun chooseAccent(index: Int, heard: Boolean = false) {
         val a = accents ?: return
         if (!a.open || index == a.index || index !in a.list.indices) return
         if (listener?.onReplaceLast(a.list[a.index], a.list[index]) != true) return resetAccents().also { animateFocus() }
         a.index = index
         if (aHeld) a.moved = true
-        feedback?.move()
+        if (!heard) feedback?.move()
         animateFocus()
     }
 
-    private fun closeAccents(keep: Boolean, letGo: Boolean = false) {
+    /** [heard]: no sound of its own, because the accent has had it or the press that closes them is about to. */
+    private fun closeAccents(keep: Boolean, heard: Boolean = false) {
         accents?.let { a -> if (keep && a.open && !quiet) truthCheck?.let { report ->
             if (!cellRect(a, a.index).contains(focusRect.centerX(), focusRect.centerY()))
                 report("the accent \"${a.list.getOrNull(a.index)}\" was kept while the highlight showed somewhere else") } }
         val a = accents ?: return
         if (!a.open) return resetAccents()
         if (!keep && a.index != 0) listener?.onReplaceLast(a.list[a.index], a.list[0])
-        if (keep || letGo) feedback?.key() else feedback?.back()   // letting go isn't a cancel: no back sound
+        if (!heard) { if (keep) feedback?.key() else feedback?.back() }
         a.open = false
         a.sticky = false
         pulse()
@@ -3687,7 +3689,7 @@ class KeyGridView(context: Context) : View(context) {
 
     /** Hold Enter to send: the key fills from its left edge, under the icon and inside the key's own shape (the highlight's, when it's lit). */
     private fun drawEnterHold(canvas: Canvas, rows: List<List<Key>>, lit: List<Focus>) {
-        val hold = enterHold ?: return
+        val hold = enterHold?.takeIf { hasEnterKey } ?: return       // Fewer keys: the pill shows it, and the keyboard has nothing to redraw
         when (val wait = hold.nextIn()) { -1L -> return; 0L -> postInvalidateOnAnimation(); else -> postInvalidateDelayed(wait) }
         val m = hold.mark()?.takeIf { it.fill > 0f } ?: return
         rows.forEachIndexed { r, row -> row.forEachIndexed { c, key ->
@@ -3768,7 +3770,7 @@ class KeyGridView(context: Context) : View(context) {
                 e.x >= rc.left - gap / 2 && e.x <= rc.right + gap / 2 && e.y >= rc.top - gap && e.y <= rc.bottom + gap / 2
             }
             if (hit != null) {
-                chooseAccent(hit)
+                chooseAccent(hit, heard = true)
                 closeAccents(keep = true)
             } else closeAccents(keep = false)
             return true

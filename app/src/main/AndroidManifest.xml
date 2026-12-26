@@ -52,5 +52,21 @@
             android:excludeFromRecents="true"
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />
+
+        <!-- Setting up, and What's new: one page system for both (Stage.kt). -->
+        <activity
+            android:name=".WelcomeActivity"
+            android:label="@string/app_name"
+            android:process=":settings"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
+        <activity
+            android:name=".NewsActivity"
+            android:label="@string/app_name"
+            android:process=":settings"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
     </application>
 </manifest>

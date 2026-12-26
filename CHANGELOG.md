@@ -14,9 +14,12 @@
 - **Ten little lights in Try your buttons.** They come on when you're on to something, and never say what's next.
 - **"? ? ?" at the end of the themes.** Press A on it for a clue to something hidden.
 - **Hold Enter to send.** In chats where Enter makes a new line, hold it: the key fills and turns into Send. A tap is still a new line. It works where the app offers Send to keyboards.
+- **Send has a sound of its own.** Hold Enter until it sends and you hear it leave, in every sound pack.
 - **Enter shows what it will do.** In a search box it's a magnifying glass, and it changes for Go, Send, Next and Done. In a normal box it's still the new line arrow.
+- **Two screens is now a device of its own.** Settings → Buttons → Your controller can show a two-screen handheld, drawn for Xbox, PlayStation and Nintendo buttons, and Automatic finds one by itself: by name (AYN Thor, AYANEO Pocket DS, Retroid Pocket Duo) or because it has two built-in screens. Which screen the keyboard is on makes no difference: both sticks stay, so do Two sticks and your button mapping. Android and the handheld decide which screen the keyboard opens on.
 
 **Changed**
+- **Button layout has its own page, first under Buttons.** The labels printed on your buttons, which button types and which one closes, and setting them up by pressing are together now, in place of three rows in three spots. Find knows more everyday words for them, such as "A and B are swapped".
 - **Settings is calmer.** Each tab keeps the few settings you use most. The rest sits one step deeper, behind a row that says what's set there, and B goes back a step, to the very row you left. One step in, the top of the screen says where you are and where back leads. Nothing was taken out.
 - **Fewer keys says where the missing keys went.** The first few times, the row above the keys names the buttons for Space, Delete, Enter, ?123 and Shift.
 - **Settings has icons.** Every tab and every setting on it has a small one beside its name, and so do the matches in Find.
@@ -25,12 +28,15 @@
 - **The top row lines up with the letters.** Each tool, word and icon stands above a column of keys, in Split too, and its icons are redrawn as one even family.
 - **The Wallpaper theme takes after your wallpaper.** It used to be close to grey whatever the wallpaper. Now the keys carry its colour, deep and dark, and the highlight can match it. If you use this theme it will look different; a highlight colour you picked stays. Android 12 and newer.
 - **Holding RT shows three tips instead of five**: Jump word, Undo and how to change the way you type (and Language, when you have more than one). They wait a moment, so a quick capital never flashes them. RT + A and RT + Y work as before, and holding RT just to read them no longer switches capitals on.
+- **Sounds say more.** Changing how you type or the keyboard size rises with each step and falls when you're back to normal, and undo sounds like a step back. Retro is softer on the ears, and so is the tick you hear most in Soft.
 - **The space bar says less.** With one language it's just its line. With more it shows a short code such as DE (in Split, on the right half only), and the whole name for a moment after you switch.
 - **Calmer, smoother movement.** Letters light up as the keyboard opens, the symbols light up from ?123, and a new theme spreads out from your highlight. Themes with chunky keys really press down, and stay down while you hold. Nothing bounces, and any press ends it at once, so typing never waits. The new theme's edge carries a soft light in your highlight colour, and a device too slow to show it smoothly gets the new theme at once. All of it is off with Android's Remove animations; with Highlight motion on Instant, the key press and the theme change stay.
 - **Lighter on memory.** Each redraw uses about a fifth of the memory it did, and Split about a tenth.
 - **Private copies stay private.** When an app marks a copy as private, as password managers do, Paste shows a lock and six dots instead of the start of it. Copies that aren't marked still show, passwords included.
 
 **Fixes**
+- **One press, one sound.** Some presses played two at once: opening and closing Find, jumping between groups in Settings with LT and RT, letting go after picking an accent, and short Settings pages, where Android added a click of its own. Now each press makes one sound, right away, and none come in late.
+- **A slow pull on LT no longer flips the symbols on and off again** on controllers that send a trigger twice.
 - **No double space after a suggested word.** Taking a word adds a space, and pressing Space out of habit added a second one. That one press is now ignored.
 - **On small phones, words fit again.** The tour's title no longer loses its top, and long choices no longer spill out of their button.
 - **No job lands on a button your controller doesn't have.** On a controller without stick clicks, moving Change size or Take suggestion could leave another job, such as Space, on a button that isn't there. Those two rows now stay quiet and say why, a mapping brought over from another controller is put right, and Fewer keys keeps the key of any job without a button.

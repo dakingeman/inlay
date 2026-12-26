@@ -32,7 +32,7 @@ class HelpFixesTest {
     private fun fixes(a: SettingsActivity) { a.tabsForCheck(5, SettingsActivity.FIX_ROW); idle(400) }
 
     @Test fun everyAnswerLandsAndComesBack() {
-        val to = mapOf("The wrong button types or closes" to ButtonRoles.ROW, "The keyboard is small and floats" to "TV mode",
+        val to = mapOf("The wrong button types or closes" to ButtonRoles.SETUP, "The keyboard is small and floats" to "TV mode",
             "Too much buzzing" to "Vibration", "How do I fix a typo?" to Job.CURSOR_LEFT.label)
         for ((kind, s) in mapOf("plain" to base, "two sticks" to base.copy(split = true, twoStick = true), "split" to base.copy(split = true), "tv mode" to base.copy(tvMode = TvMode.ON),
             "upright" to base.copy(picture = PictureChoice.VERTICAL, verticalSticks = false), "fewer keys" to base.copy(leanKeys = true), "phone" to base.copy(picture = PictureChoice.AUTO))) {

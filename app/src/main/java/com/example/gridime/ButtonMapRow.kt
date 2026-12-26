@@ -28,6 +28,7 @@ class ButtonMapRow(
 
     /** The button it's on now, as a hint badge: the device picture lights it while this row has the focus. */
     val buttons: String = ButtonRemap.badge(button)
+    override var onPicture: (() -> OnPicture)? = { OnPicture.hint(buttons) }
 
     init { if (line == null) minimumHeight = px(48f) else setLine(line); showButton() }
 
@@ -71,6 +72,7 @@ class ButtonMapRow(
  */
 class BorrowedRow(context: Context, title: String, note: String?, val buttons: String, val says: List<String>, private val go: (() -> Unit)?) :
     SettingRow(context, title, note) {
+    override var onPicture: (() -> OnPicture)? = { OnPicture.hint(buttons) }
     init {
         if (note == null) minimumHeight = px(48f)
         if (go == null) quietTitle()

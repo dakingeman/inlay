@@ -24,9 +24,9 @@ Physical packs sound like real keys and have no notes. Tonal packs play short no
 
 Soft Deep (1.0–1.1) became Thock in 1.2. A saved Soft Deep choice opens as Thock.
 
-## The ten cues
+## The eleven cues
 
-Every pack has the same ten cues with the same meanings, so switching packs never changes what a sound tells you.
+Every pack has the same eleven cues with the same meanings, so switching packs never changes what a sound tells you.
 
 | Cue | Plays when | Weight | Felt loudness | Tonal packs |
 |---|---|---|---|---|
@@ -35,15 +35,25 @@ Every pack has the same ten cues with the same meanings, so switching packs neve
 | space | Space; switching Settings section | Bigger key | −16 | Lower note |
 | delete | Delete (held delete plays it at 60 %) | Bigger key | −17 | A step down, or a small fall |
 | on | Shift, symbols, select mode, clipboard, a switch on | Latch | −14.5 | Up a fifth |
-| off | The same things switching off | Latch | −15.5 | Down a fifth, or back home |
+| off | The same things switching off, and back to Normal (how you type, keyboard size) | Latch | −15.5 | Down a fifth, or back home |
 | lock | Caps lock | Heaviest | −13.5 | Up an octave, longest |
 | select_all | Select all | Latch + glint | −15 | A bright note |
 | confirm | Enter, paste, picking a clipboard item, opening in Settings | Landing | −15.5 | Home note with its fifth (a soft chord) |
-| back | B leaves a mode or closes a screen | Soft | −18 | A small fall |
+| send | Enter held until it sends: Enter's own key, coming up | Lift | −15 | The fifth with home above it |
+| back | B leaves a mode or closes a screen, and undo | Soft | −18 | A small fall |
 
-The loudness order is fixed in every pack: **move < back < delete < letter = space < Enter = off < select all < on < lock**. Felt is mastered 3 dB lower and Retro 1 dB lower, in the same order.
+The loudness order is fixed in every pack: **move < back < delete < letter = space < Enter = off < select all = send < on < lock**. Felt is mastered 3 dB lower and Retro 1 dB lower, in the same order.
 
 Each pack also has `type1`–`type3`: with `type` that's **four letter sounds**, rotated so the same one never plays twice in a row. Physical packs vary the timbre a little. Tonal packs rotate four notes. Pitch never varies per play; only loudness does (±5 %).
+
+## One press, one sound, right away
+
+- **One press makes one sound.** When a press does two things (a trigger jumps a group and the highlight moves; Find opens and the keyboard with it), the bigger one sounds and the other stays silent. Held accents sound when they open; letting go adds nothing.
+- **Each part of the app says who has the sound.** `Feedback.pressed()` marks a new press, `followed()` ticks only when that press hasn't been heard, and `togglePreview(heard = true)` and friends stay silent inside something bigger. `once` drops a second sound at the same moment, as a safety net only.
+- **The sound is asked for before the work.** Before the keyboard is laid out again or a setting is saved, and before the vibration.
+- **Never late.** A sound still loading plays within `Design.SOUND_LATE_MS` or not at all, and only the last one asked for.
+- **Android stays quiet.** Its own click when the D-pad moves the highlight can't be muted per view, so Settings moves the highlight itself (`moveHighlight`).
+- `OneSoundTest` presses every button, by name and at random, on the keyboard, in Settings and in the tour, and fails on any double.
 
 ## What makes a sound satisfying (the eight ingredients)
 
@@ -72,14 +82,14 @@ Why these: sound must be obviously caused by the press and agree with the vibrat
 
 ## Files
 
-- `app/src/main/res/raw/<pack>_<cue>.wav` and `<pack>_type1..3.wav`: 13 per pack, 117 in all.
+- `app/src/main/res/raw/<pack>_<cue>.wav` and `<pack>_type1..3.wav`: 14 per pack.
 - Mono WAV, 48 kHz (what most Android phones play at, so nothing is converted), 16-bit. Each starts on its first sample, ends with a 6 ms fade into true silence.
 - `SoundPacksTest` fails if a pack misses a file, a file belongs to no pack, or the code points at the wrong file.
 
 ## Making and checking
 
 1. `pip install numpy scipy mosqito` (mosqito only for the sharpness check).
-2. `python tools/sounds.py` writes all 117 files into `res/raw`.
+2. `python tools/sounds.py` writes every file into `res/raw`.
 3. `python tools/soundcheck.py` must end with **ALL PASS**. `--json report.json` saves every measurement.
 4. `python tools/soundboard.py` makes `build/soundboard.html`: every sound on a button, a fast-typing button and a speaker switch. Open it on the Odin (speaker and headphones) before shipping.
 
@@ -87,7 +97,7 @@ Why these: sound must be obviously caused by the press and agree with the vibrat
 
 New packs start in the **lab** and only reach the app once they pass everything.
 
-1. In `tools/sounds.py`, copy `TEMPLATE()` (the Soft recipe with every knob named), rename it, and change only its recipe. Keep all ten cues and three letter takes, the weight order (move lightest, lock heaviest), and for tonal packs notes from `note()` in C D E G A only, with letters rotating C, D, G and A. Bends (`glide`) settle on the nearest scale note automatically.
+1. In `tools/sounds.py`, copy `TEMPLATE()` (the Soft recipe with every knob named), rename it, and change only its recipe. Keep all eleven cues (the send sound is in `SEND`) and three letter takes, the weight order (move lightest, lock heaviest), and for tonal packs notes from `note()` in C D E G A only, with letters rotating C, D, G and A. Bends (`glide`) settle on the nearest scale note automatically.
 2. Add it to `LAB`, then try it:
    - `python tools/sounds.py --only wood --out build/sound-lab`
    - `python tools/soundcheck.py build/sound-lab --only wood`

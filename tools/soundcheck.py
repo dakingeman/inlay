@@ -20,9 +20,9 @@ warnings.filterwarnings("ignore")
 RAW = os.path.join(os.path.dirname(__file__), "..", "app", "src", "main", "res", "raw")
 TONAL_BASE = {"chime", "glass", "pop", "retro", "brick", "indigo", "jewel", "brick_disc", "indigo_bounce", "indigo_tine", "white_breeze", "psx_memory", "psx_crystal", "cube_bubble", "cube_toybox", "wii_cursor", "wii_piano", "psx_spu", "psx_sweep", "cube_menu", "cube_chime", "wii_plaza", "xbox_glow", "psx_bios", "cube_ipl", "xbox_take3", "xbox_take4"}
 TONAL = TONAL_BASE | {n + s for n in TONAL_BASE for s in ("_aged", "_tv", "_tv2", "_tv3", "_tv4", "_valve", "_tape", "_crunch", "_hot")}
-BIG = {"lock", "confirm", "select_all"}
+BIG = {"lock", "confirm", "select_all", "send"}
 MAX_MS = {"move": 60, "type": 160, "space": 160, "delete": 160, "back": 160,
-          "on": 200, "off": 200, "select_all": 200, "lock": 300, "confirm": 300}
+          "on": 200, "off": 200, "select_all": 200, "lock": 300, "confirm": 300, "send": 200}
 OFFSET = {name: off for name, _, off in S.PACKS}
 try:
     from mosqito.sq_metrics import sharpness_din_st
@@ -90,7 +90,7 @@ def check(raw=RAW, packs=None):
             if "sharp" in m and m["sharp"] > (2.0 if base in BIG else 1.75): fails.append(f"{cue}: sharp {m['sharp']:.2f} acum")
             if np.abs(x[0]) > 0.05 * np.max(np.abs(x)): fails.append(f"{cue}: starts with a click")
             if name in TONAL and in_key(x) > 15: fails.append(f"{cue}: out of key ({in_key(x):.0f} cents)")
-        if len(meas) == 13:
+        if len(meas) == 14:
             takes = [meas[k]["felt"] for k in ("type", "type1", "type2", "type3")]
             if max(takes) - min(takes) > 0.5: fails.append(f"letter takes differ by {max(takes) - min(takes):.1f} dB")
             spectra = []
@@ -105,6 +105,7 @@ def check(raw=RAW, packs=None):
                 g = lambda c: meas[c]["felt_" + spk]
                 if g("lock") - g("type") < 0.5: fails.append(f"{spk}: caps lock not above a letter")
                 if g("type") - g("move") < 3: fails.append(f"{spk}: move too close to a letter")
+                if g("send") < g("confirm"): fails.append(f"{spk}: send quieter than Enter")
                 if g("confirm") - g("back") < 0.5: fails.append(f"{spk}: Enter not above back")
         report[name] = {"fails": fails, "files": {k: {a: round(float(b), 2) for a, b in v.items()} for k, v in meas.items()}}
         ok_all &= not fails

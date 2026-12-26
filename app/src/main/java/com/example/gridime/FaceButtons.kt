@@ -46,7 +46,9 @@ object FaceButtons {
  */
 object ButtonRoles {
     /** The Settings row (Buttons tab). */
-    const val ROW = "Your buttons"
+    const val ROW = "Button layout"
+    /** Inside it: the setup itself. */
+    const val SETUP = "Set up by pressing"
 
     /** The setup in use now (the last controller pressed): what the badges, the picture and Konami follow. */
     @Volatile var current: FaceSetup = FaceSetup()

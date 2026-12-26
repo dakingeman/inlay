@@ -17,7 +17,7 @@ import org.robolectric.annotation.Config
 @Config(sdk = [34])
 class SoundPacksTest {
 
-    private val cues = listOf("move", "type", "space", "delete", "on", "off", "lock", "select_all", "confirm", "back")
+    private val cues = listOf("move", "type", "space", "delete", "on", "off", "lock", "select_all", "confirm", "back", "send")
     private val takes = listOf("type1", "type2", "type3")
     private val raw: Map<String, Int> = R.raw::class.java.fields.associate { it.name to it.getInt(null) }
 
@@ -36,7 +36,7 @@ class SoundPacksTest {
     @Test fun codePlaysEachPacksOwnFiles() {
         for (p in SoundPack.values()) {
             val expected = cues.map { raw.getValue("${p.file}_$it") }
-            assertEquals("${p.label}: the ten cues point at the wrong files", expected, Feedback.resourcesFor(p).toList())
+            assertEquals("${p.label}: the eleven cues point at the wrong files", expected, Feedback.resourcesFor(p).toList())
             assertEquals("${p.label}: the letter takes point at the wrong files",
                 takes.map { raw.getValue("${p.file}_$it") }, Feedback.takesFor(p).toList())
         }
