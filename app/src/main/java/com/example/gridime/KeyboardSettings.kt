@@ -344,7 +344,8 @@ data class KeyboardSettings(
     val faceSetup: String = "",           // the last setup made (any controller without its own uses it)
     val voiceKey: Boolean = true,         // 1.3: the microphone in the top row (with no voice app, it says how to get one)
     val fullHeight: Boolean = !FullHeight.isThor(),   // 1.3: Android 13+: no empty system strip under the keyboard (idea from Odin KB). The Thor keeps its pin button there
-    val languagePerApp: Boolean = false,  // 1.3: each app gets back the language you last used in it (HeliBoard's idea; off by default)
+    val languagePerApp: Boolean = false,  // 1.3: each app gets back the language you last used in it (HeliBoard's idea). 1.4: comes on with a second language, see [withLanguages]
+    val languagePerAppChosen: Boolean = false,  // 1.4: it came on by itself once, or was switched by hand: from then on it's left alone
     val appLanguages: String = "",        // "package=LANGUAGE|…", the newest first, at most APP_LANGUAGES_MAX
     val faceSetups: String = "",          // each controller's own: "descriptor=setup|descriptor=setup" (a few at most)
     val buttonRemap: String = "",         // the old global mapping, "button:job,..." (ButtonRemap.kt); empty = none. Every controller starts from it
@@ -437,6 +438,15 @@ data class KeyboardSettings(
 
     val languages: List<Language> get() = listOfNotNull(language1, language2, language3).distinct()
 
+    /**
+     * Your second and third language. The first time there's more than one, each app starts remembering its own (Emre, 26 Dec 2026).
+     * Only that once: switched off, it stays off, whatever happens to the languages.
+     */
+    fun withLanguages(second: Language?, third: Language?): KeyboardSettings {
+        val now = copy(language2 = second, language3 = third, activeLanguage = 0)
+        return if (languagePerAppChosen || languages.size > 1 || now.languages.size < 2) now else now.copy(languagePerApp = true, languagePerAppChosen = true)
+    }
+
     /** The language last used in [app], if it's still one of yours (a language since turned off is ignored). */
     fun languageFor(app: String?): Int? {
         if (!languagePerApp || app.isNullOrEmpty()) return null
@@ -510,6 +520,7 @@ data class KeyboardSettings(
             .put(K_BUTTON_REMAP, buttonRemap)
             .put(K_JOB_MAPS, jobMaps)
             .put(K_LANG_PER_APP, languagePerApp)
+            .put(K_LANG_PER_APP_CHOSEN, languagePerAppChosen)
             .put(K_VOICE_KEY, voiceKey)
             .put(K_FULL_HEIGHT, fullHeight)
             .put(K_APP_LANGUAGES, appLanguages)
@@ -606,6 +617,7 @@ data class KeyboardSettings(
         private const val K_BUTTON_REMAP = "button_remap"
         private const val K_JOB_MAPS = "job_maps"
         private const val K_LANG_PER_APP = "language_per_app"
+        private const val K_LANG_PER_APP_CHOSEN = "language_per_app_chosen"
         private const val K_VOICE_KEY = "voice_key"
         private const val K_FULL_HEIGHT = "full_height"
         private const val K_APP_LANGUAGES = "app_languages"
@@ -770,6 +782,8 @@ data class KeyboardSettings(
                 buttonRemap = p.str(K_BUTTON_REMAP) ?: d.buttonRemap,
                 jobMaps = p.str(K_JOB_MAPS) ?: d.jobMaps,
                 languagePerApp = p.bool(K_LANG_PER_APP, d.languagePerApp),
+                // Saved before 1.4 with more languages already: it's as they want it, so it's never switched for them
+                languagePerAppChosen = p.bool(K_LANG_PER_APP_CHOSEN, listOf(K_LANGUAGE2, K_LANGUAGE3).any { (p.str(it) ?: NONE) != NONE } || p.bool(K_LANG_PER_APP, false)),
                 voiceKey = p.bool(K_VOICE_KEY, d.voiceKey),
                 fullHeight = if (toneMoved) p.bool(K_FULL_HEIGHT, true) && d.fullHeight else p.bool(K_FULL_HEIGHT, d.fullHeight),     // (up to 1.3 it was on for a Thor too, hiding its pin button)
                 appLanguages = p.str(K_APP_LANGUAGES) ?: d.appLanguages,

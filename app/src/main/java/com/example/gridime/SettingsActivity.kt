@@ -1828,17 +1828,17 @@ class SettingsActivity : Activity() {
             StepperRow(this, "Second language", say("Switch: hold ${t(Job.SHIFT)} and press ${t(Job.SYMBOLS)}",
                     remote = "Optional. Needs a controller to switch"),
                 extraLanguageOptions(), extraIndex(settings.language2)) {
-                update(settings.copy(language2 = extraFrom(it), activeLanguage = 0))
+                update(settings.withLanguages(extraFrom(it), settings.language3))
             },
             StepperRow(this, "Third language", "Optional. Switching goes through them in turn",
                 extraLanguageOptions(), extraIndex(settings.language3)) {
-                update(settings.copy(language3 = extraFrom(it), activeLanguage = 0))
+                update(settings.withLanguages(settings.language2, extraFrom(it)))
             },
             if (settings.languages.size < 2) locked("Remember each app's language", "Each app reopens in its last language",
                 "Add a second language first", "Second language")
             else ToggleRow(this, "Remember each app's language",
                 "Each app reopens in its last language", settings.languagePerApp) {
-                update(settings.copy(languagePerApp = it, appLanguages = if (it) settings.appLanguages else ""))
+                update(settings.copy(languagePerApp = it, languagePerAppChosen = true, appLanguages = if (it) settings.appLanguages else ""))
             },
             ToggleRow(this, "Language on the space bar", "With two or more languages. Off, it only shows after a switch",
                 settings.showLanguageLabel) {
