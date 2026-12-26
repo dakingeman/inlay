@@ -4,10 +4,12 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.ComposeShader
 import android.graphics.Paint
 import android.graphics.Matrix
 import android.graphics.Path
 import android.graphics.PointF
+import android.graphics.PorterDuff
 import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
@@ -29,7 +31,7 @@ import kotlin.math.sin
  */
 class CoverKeys(context: Context, private val version: String) : Hero(context) {
     private var t0 = 0L; private var still = false
-    private var lights: Pair<Float, Array<RadialGradient>>? = null; private val move = Matrix(); private val g = Paint(Paint.ANTI_ALIAS_FLAG or Paint.DITHER_FLAG)
+    private var lights: Lamps? = null; private val move = Matrix(); private val g = Paint(Paint.ANTI_ALIAS_FLAG or Paint.DITHER_FLAG)
     private val t = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = SettingsStyle.medium; textAlign = Paint.Align.CENTER }
     override fun start(still: Boolean) { this.still = still; t0 = now; invalidate() }
     override fun onDraw(c: Canvas) { val n = version.length; val e = if (still || t0 == 0L) (if (still) LEAD + RISE else 0L) else now - t0
@@ -41,24 +43,34 @@ class CoverKeys(context: Context, private val version: String) : Hero(context) {
         val gone = (e - LEAD).coerceAtLeast(0).toFloat().let { if (it < SET_OFF) it * it / (2 * SET_OFF) else it - SET_OFF / 2f }
         val turn = if (still) 0.0 else gone % ROUND / ROUND.toDouble() * 2 * PI; val wide = (n - 1) / 2f * pitch + pitch * .35f; val lx = mid + wide * cos(turn).toFloat(); val ly = cy - pitch * .95f * sin(turn).toFloat()
         // One round light that slides over the keys, not a colour for each key: a colour changes in whole steps, and on a large dark key you see them
-        val reach = REACH * pitch; val lamps = lights?.takeIf { it.first == reach } ?: (reach to Array(2) { RadialGradient(0f, 0f, reach, IntArray(STOPS + 1) { i -> val v = 1 - i / STOPS.toFloat(); Contrast.withAlpha(SettingsStyle.accent, (255 * v * v * (3 - 2 * v)).roundToInt()) }, null, Shader.TileMode.CLAMP) }).also { lights = it }
-        move.setTranslate(lx, ly); lamps.second[0].setLocalMatrix(move); move.setTranslate(lamp, cy); lamps.second[1].setLocalMatrix(move)
-        fun light(q: RectF, round: Float, much: Float, line: Float = 0f) { for (i in 0..1) { val gx = if (i == 0) lx else lamp; val gy = if (i == 0) ly else cy; if (hypot(q.centerX() - gx, q.centerY() - gy) > reach + k) continue
-            g.shader = lamps.second[i]; g.alpha = (much * f * (if (i == 0) 1f else LAMP)).roundToInt(); g.style = if (line > 0) Paint.Style.STROKE else Paint.Style.FILL; g.strokeWidth = line; c.drawRoundRect(q, round, round, g) } }
+        val lamps = lights?.takeIf { it.reach == REACH * pitch } ?: Lamps(REACH * pitch).also { lights = it }
+        move.setTranslate(lx, ly); lamps.goes.setLocalMatrix(move); move.setTranslate(lamp, cy); lamps.stays.setLocalMatrix(move)
+        fun light(q: RectF, round: Float, much: Float, line: Float = 0f) { g.shader = lamps.both; g.alpha = (much * f / ROOM).roundToInt(); g.style = if (line > 0) Paint.Style.STROKE else Paint.Style.FILL; g.strokeWidth = line; c.drawRoundRect(q, round, round, g) }
         val rows = (height / pitch).toInt() + 1; val cols = (width / pitch).toInt() + 1; val from = if (tall) height * .4f else width * .4f; val clear = if (tall) height * .52f else width * .56f
         for (row in -rows..rows) for (col in -cols..cols) { if (row == 0 && abs(col) <= (n - 1) / 2) continue
             val x = mid + (col + if (row % 2 == 0) 0f else .5f) * pitch; val y = cy + row * pitch; if (x < -k || x > width + k || y < -k || y > height + k) continue
             val near = if (tall) 1 - ((y - from) / (clear - from)).coerceIn(0f, 1f) else ((x - k / 2 - from) / (clear - from)).coerceIn(0f, 1f); val a = min(near, ((height - y) / (height * .22f)).coerceIn(0f, 1f)); if (a <= 0f) continue
             val q = StageInk.snap(RectF(x - k / 2, y - k / 2, x + k / 2, y + k / 2))
             p.style = Paint.Style.FILL; p.color = Contrast.withAlpha(Design.STAGE_KEY_COLD, (Design.STAGE_FIELD_KEY * a).roundToInt()); c.drawRoundRect(q, r, r, p); light(q, r, Design.STAGE_FIELD_KEY * a * .3f)
-            q.inset(hair / 2, hair / 2); p.style = Paint.Style.STROKE; p.strokeWidth = hair; p.color = Contrast.withAlpha(Color.WHITE, (Design.STAGE_FIELD_EDGE * a).roundToInt()); c.drawRoundRect(q, r - hair / 2, r - hair / 2, p); light(q, r - hair / 2, Design.STAGE_FIELD_GLOW * a * 1.15f, hair) }
+            val hit = if (presses && !still) pressed(row, col, gone % ROUND) * a else 0f; if (hit > 0) { p.color = Contrast.withAlpha(SettingsStyle.accent, (PRESS_FACE * hit).roundToInt()); c.drawRoundRect(q, r, r, p) }
+            q.inset(hair / 2, hair / 2); p.style = Paint.Style.STROKE; p.strokeWidth = hair; p.color = Contrast.withAlpha(Color.WHITE, (Design.STAGE_FIELD_EDGE * a).roundToInt()); c.drawRoundRect(q, r - hair / 2, r - hair / 2, p); light(q, r - hair / 2, Design.STAGE_FIELD_GLOW * a * 1.15f, hair); if (hit > 0) { p.color = Contrast.withAlpha(SettingsStyle.accent, (PRESS_EDGE * hit).roundToInt()); c.drawRoundRect(q, r - hair / 2, r - hair / 2, p) } }
         version.forEachIndexed { i, ch -> val last = i == n - 1; val x = mid + (i - (n - 1) / 2f) * pitch; val lit = if (last) f else 0f; val lip = StageInk.line(dp, LIP); val top = cy - k / 2
             val face = mix(Design.STAGE_TILE_KEY, SettingsStyle.accent, lit); p.style = Paint.Style.FILL
             p.color = mix(face, Color.BLACK, .42f); c.drawRoundRect(x - k / 2, top, x + k / 2, top + k, r, r, p); p.color = face; c.drawRoundRect(x - k / 2, top, x + k / 2, top + k - lip, r, r, p); if (!last) light(RectF(x - k / 2, top, x + k / 2, top + k - lip), r, 255 * .12f)
             t.textSize = k * .56f; t.color = mix(Design.SHOWCASE_KEY_INK, Design.INK_DARK, ((lit - .15f) / .6f).coerceIn(0f, 1f)); val base = top + (k - lip) / 2 + t.textSize * .335f
             if (ch == '.') c.drawCircle(x, base - t.textSize * .075f, t.textSize * .082f, t) else c.drawText("$ch", x, base, t) }
         if (!still) again() }
-    companion object { const val LEAD = 350L; const val RISE = 1100L; /** Once round the version: slow enough to notice only when you look. */ const val ROUND = 8000L; private const val LIP = 5f; private const val EDGE = 40f; private const val REACH = 2.3f; private const val SET_OFF = 1200f; private const val STOPS = 12; /** What stays on round the lit key. */ private const val LAMP = .3f }
+    /**
+     * Both lights as one, each with its grain in the same stroke ([Backdrop.grain]): laid on so thinly they are only a few shades strong,
+     * and without it you see the edge of every shade. Laid on that thinly, about three shades of the grain are left.
+     */
+    private class Lamps(val reach: Float) { private fun lamp(most: Float) = RadialGradient(0f, 0f, reach, IntArray(STOPS + 1) { i -> val v = 1 - i / STOPS.toFloat(); Contrast.withAlpha(SettingsStyle.accent, (255 * most * v * v * (3 - 2 * v)).roundToInt()) }, null, Shader.TileMode.CLAMP)
+        val goes = lamp(ROOM); val stays = lamp(LAMP * ROOM); val both = ComposeShader(ComposeShader(goes, stays, PorterDuff.Mode.ADD), Backdrop.grain(18), PorterDuff.Mode.ADD) }
+    /** How lit this key is by a quiet press: quickly there, slowly gone, always at the same moments of a round, so the round still ends where it began. */
+    private fun pressed(row: Int, col: Int, at: Float): Float { val since = PRESSES.firstOrNull { it[1] == row && it[2] == col }?.let { at - it[0] } ?: return 0f; return if (since < 0) 0f else if (since < 90) since / 90 else (1 - (since - 90) / 750).coerceAtLeast(0f).let { it * it } }
+    companion object { /** Keys pressed now and then on the cover (Emre's idea of 26 Dec 2026, "I don't know"): off until he has seen both. */ internal var presses = false
+        /** When in the round, which row, which key: on the side the light isn't. */ private val PRESSES = listOf(intArrayOf(1000, 1, 0), intArrayOf(1420, 1, -1), intArrayOf(3300, 1, 1), intArrayOf(5300, -1, -1), intArrayOf(5680, -1, 0)); private const val PRESS_FACE = 46; private const val PRESS_EDGE = 110
+        const val LEAD = 350L; const val RISE = 1100L; /** Once round the version: slow enough to notice only when you look. */ const val ROUND = 8000L; private const val LIP = 5f; private const val EDGE = 40f; private const val REACH = 2.3f; private const val SET_OFF = 1200f; private const val STOPS = 12; /** What stays on round the lit key. */ private const val LAMP = .3f; /** How strong the light is in its picture, so both of them and the grain fit in it together: past full, blue turns green. */ private const val ROOM = .7f }
 }
 
 /** The keyboard itself, at the size you type on it. */
@@ -304,12 +316,12 @@ class ListHero(context: Context, private val groups: List<Pair<News, List<Small>
 }
 
 /** New themes: the page itself wears them. After the last, everything goes dark but a question. */
-class ThemesHero(context: Context, private val own: KeyboardSettings, private val themes: List<String>, private val hidden: Int) : BoardHero(context, own) {
-    private var i = -1; private var mine = false; private val count get() = themes.size + if (hidden > 0) 1 else 0
+class ThemesHero(context: Context, private val own: KeyboardSettings, private val themes: List<String>, private val hidden: Int, private val found: Boolean = false) : BoardHero(context, own) {
+    private var i = -1; private var mine = false; private val count get() = themes.size + 1
     private fun tone(n: String) = (0..60).first { runCatching { Palette.toneAt(it).name == n }.getOrDefault(false) }
     fun wear(n: Int) { i = n; val at = spot(); page.names?.show(n)
         if (n < themes.size) { val t = tone(themes[n]); page.say(page.page.title, page.page.line); hush = 0L; dress(own.copy(toneIndex = t)); edge = Palette.toneAt(t).edge; page.wear(Palette.toneAt(t), at.x, at.y)}
-        else { if (hush == 0L) hush = now; edge = edge; page.wear(DARK, at.x, at.y); page.say("And ${listOf("one", "two", "three", "four")[hidden - 1]} more", HINT) }; invalidate() }
+        else { if (hush == 0L) hush = now; edge = edge; page.wear(DARK, at.x, at.y); val n3 = listOf("one", "two", "three", "four")[hidden - 1]; if (found) page.say("And the $n3 you found", THANKS) else page.say("And $n3 more", HINT) }; invalidate() }
     private var hush = 0L
     /** The keyboard you were looking at goes out as it is, and altogether, before the first dark key comes up. */
     override fun drawChild(c: Canvas, v: View, t: Long): Boolean { if (hush == 0L) return super.drawChild(c, v, t); val f = eased(hush, GONE); again(); if (f >= 1f) return false; val s = c.saveLayerAlpha(0f, 0f, width.toFloat(), height.toFloat(), (255 * (1 - f)).roundToInt()); val m = super.drawChild(c, v, t); c.restoreToCount(s); return m }
@@ -317,17 +329,19 @@ class ThemesHero(context: Context, private val own: KeyboardSettings, private va
     /** The ones you have to find: a dark key each, and a question that goes from one to the next. */
     override fun dispatchDraw(c: Canvas) { super.dispatchDraw(c); if (hush == 0L) return; val f = eased(hush + GONE, 320); if (f <= 0f) return again()
         val top = kb.top.toFloat(); val k0 = min((height - top) * .44f, 76 * dp); val pitch = k0 * 1.3f; val cy = top + (height - top) / 2; val r = k0 * .2f; val turn = (now - hush - GONE) / 900f
-        for (i in 0 until hidden) { val x = width / 2f + (i - (hidden - 1) / 2f) * pitch; val far = (turn - i).mod(hidden + .6f); val l = if (motion && turn > 0) min(far / .3f, (1.4f - far) / 1.1f).coerceIn(0f, 1f).let { it * it * (3 - 2 * it) } else 0f; val q = RectF(x - k0 / 2, cy - k0 / 2, x + k0 / 2, cy + k0 / 2)
+        for (i in 0 until hidden) { val x = width / 2f + (i - (hidden - 1) / 2f) * pitch; val far = (turn - i).mod(hidden + .6f); val l = if (found) (if (motion) eased(hush + GONE + 200 + i * 220L, 420) else 1f) else if (motion && turn > 0) min(far / .3f, (1.4f - far) / 1.1f).coerceIn(0f, 1f).let { it * it * (3 - 2 * it) } else 0f; val q = RectF(x - k0 / 2, cy - k0 / 2, x + k0 / 2, cy + k0 / 2)
             p.style = Paint.Style.FILL; p.color = Contrast.withAlpha(mix(Design.STAGE_TILE, SettingsStyle.accent, l * .22f), (255 * f).roundToInt()); c.drawRoundRect(q, r, r, p); q.inset(dp / 2, dp / 2); p.style = Paint.Style.STROKE; p.strokeWidth = Design.STROKE_HAIRLINE * dp; p.color = Contrast.withAlpha(mix(Design.TRACK, SettingsStyle.accent, l), (255 * f).roundToInt()); c.drawRoundRect(q, r, r, p)
-            mark.textSize = k0 * .5f; mark.color = Contrast.withAlpha(mix(Design.TEXT_SECONDARY, SettingsStyle.accent, l), (255 * f).roundToInt()); c.drawText("?", x, cy + mark.textSize * .35f, mark) }
-        if (motion || f < 1) again() }
-    private var motion = false
+            mark.textSize = k0 * .5f; mark.color = Contrast.withAlpha(mix(Design.TEXT_SECONDARY, SettingsStyle.accent, l), (255 * f).roundToInt()); if (!found) c.drawText("?", x, cy + mark.textSize * .35f, mark) else { p.strokeWidth = Design.STROKE_FOCUS * 1.4f * dp; p.strokeCap = Paint.Cap.ROUND; p.strokeJoin = Paint.Join.ROUND; p.color = mark.color; val u = k0 * .13f; tick.rewind(); tick.moveTo(x - 1.25f * u, cy + .1f * u); tick.lineTo(x - .35f * u, cy + u); tick.lineTo(x + 1.35f * u, cy - .95f * u); c.drawPath(tick, p) } }
+        if (f < 1 || motion && (!found || turn < 3)) again() }
+    private val tick = Path(); private var motion = false
     override fun start(still: Boolean) { motion = !still; toLetter("g"); if (still) return wear(0); after(500) { wear(0) }; after(500) { run() } }
     private fun run() { after(2100) { wear(i + 1); if (i < count - 1) run() } }          // it stops on the last: that one stays with you
     override fun button(code: Int, down: Boolean): Boolean { val d = when (code) { KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_DPAD_UP -> -1; KeyEvent.KEYCODE_BUTTON_R1, KeyEvent.KEYCODE_DPAD_DOWN -> 1; else -> return false }; if (down) { stop(); wear((i.coerceAtLeast(0) + d + count) % count) }; return true }
     companion object { /** How long the last keyboard takes to go. */ const val GONE = 260L
         /** Where to begin, and no more than that. */
         private const val HINT = "Start where your buttons light up."
+        /** For whoever found them already: thanks, and still not a name. */
+        private const val THANKS = "Nobody told you. Nicely done."
         /** Each name's own little key: its ground, its edge and its light. */
         fun swatch(names: List<String>): Mark { val p = Paint(Paint.ANTI_ALIAS_FLAG); return { c, i, cx, cy, u, _ -> val t = names.getOrNull(i)?.let { n -> (0..60).firstNotNullOf { k -> runCatching { Palette.toneAt(k) }.getOrNull()?.takeIf { it.name == n } } } ?: DARK; val q = RectF(cx - 12 * u, cy - 8 * u, cx + 12 * u, cy + 8 * u)
             p.style = Paint.Style.FILL; p.color = t.background; c.drawRoundRect(q, 5 * u, 5 * u, p); q.inset(.75f * u, .75f * u); p.style = Paint.Style.STROKE; p.strokeWidth = Design.STROKE_STAGE_SWATCH * u; p.color = if (t === DARK) Design.STAGE_FRAME else t.ownHighlight ?: t.edge; c.drawRoundRect(q, 4.3f * u, 4.3f * u, p)

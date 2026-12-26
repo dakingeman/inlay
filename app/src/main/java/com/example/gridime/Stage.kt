@@ -63,7 +63,7 @@ class StagePage(
     val count: String? = null,
     /** A quiet last word at the foot of the words. */
     val foot: String? = null,
-    val keys: List<String> = listOf("{A} Next", "{B} Back"),
+    var keys: List<String> = listOf("{A} Next", "{B} Back"),
     val hero: (Context, KeyboardSettings) -> Hero,
 )
 
@@ -445,7 +445,18 @@ abstract class StageActivity : Activity() {
         return taken || super.onGenericMotionEvent(e) }
     /** A press before any setup has been applied to it (the welcome learns from it). */
     protected open fun raw(e: KeyEvent): Boolean = false
-    override fun dispatchKeyEvent(e: KeyEvent): Boolean { if (raw(e)) return true
+    protected val remote get() = Controls.of(this, settings).remote
+    protected val skip get() = if (remote) "Hold Back to skip" else "Hold {START} to skip"
+    private var held = false
+    private val leave = Runnable { held = true; skipped() }
+    /** Held long enough: out, and it counts as seen. */
+    protected open fun skipped() = done()
+    /** Skipping: hold Start, or Back on a remote. A tap still does what it always does. */
+    private fun skips(e: KeyEvent): Boolean { val c = e.keyCode; if (c != (if (remote) KeyEvent.KEYCODE_BACK else KeyEvent.KEYCODE_BUTTON_START)) return false; val root = window.decorView
+        if (e.action == KeyEvent.ACTION_DOWN) { if (e.repeatCount == 0) { held = false; root.postDelayed(leave, Design.SETUP_LEAVE_HOLD_MS) }; return true }
+        root.removeCallbacks(leave); if (!held && shown?.hero !is FacesHero) tap(if (remote) KeyEvent.KEYCODE_BUTTON_B else c); return true }
+    private fun tap(code: Int) { val hero = shown?.hero; if (hero?.button(code, true) == true) { when (hero.sound(code)) { Hero.Sound.KEY -> feedback.key(); Hero.Sound.MOVE -> feedback.move(); else -> Unit }; hero.button(code, false) } else press(code) }
+    override fun dispatchKeyEvent(e: KeyEvent): Boolean { if (skips(e) || raw(e)) return true
         val k = FaceButtons.event(e); val code = when (k.keyCode) { KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> KeyEvent.KEYCODE_BUTTON_A; KeyEvent.KEYCODE_BACK -> KeyEvent.KEYCODE_BUTTON_B; else -> k.keyCode }
         if (code != KeyEvent.KEYCODE_BUTTON_A && code != KeyEvent.KEYCODE_BUTTON_B && code !in PAD) return super.dispatchKeyEvent(e)
         if (k.action == KeyEvent.ACTION_UP) { shown?.hero?.button(code, false); return true }
@@ -456,7 +467,7 @@ abstract class StageActivity : Activity() {
     override fun onSaveInstanceState(o: Bundle) { super.onSaveInstanceState(o); o.putInt(KEY, at) }
     override fun onStop() { shown?.hero?.stop(); super.onStop() }
     override fun onRestart() { super.onRestart(); shown?.hero?.start(!WhatsNew.motionAllowed()) }
-    override fun onDestroy() { shown?.hero?.stop(); feedback.release(); super.onDestroy() }
+    override fun onDestroy() { window.decorView.removeCallbacks(leave); shown?.hero?.stop(); feedback.release(); super.onDestroy() }
     override fun onUserLeaveHint() { super.onUserLeaveHint(); if (leaveCloses) finishAndRemoveTask() }
     protected var leaveCloses = true
     override fun onWindowFocusChanged(has: Boolean) { super.onWindowFocusChanged(has); if (has) hideBars() }

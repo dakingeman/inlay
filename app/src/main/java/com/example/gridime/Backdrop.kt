@@ -112,11 +112,13 @@ object AccentLight {
  */
 class Backdrop(private val accent: Int, private val whatsNew: Boolean) : Drawable() {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { isDither = true }
-    private val blit = Paint(Paint.FILTER_BITMAP_FLAG or Paint.DITHER_FLAG)
+    private val blit = Paint(Paint.FILTER_BITMAP_FLAG)
+    private var lit: android.graphics.BitmapShader? = null; private val place = android.graphics.Matrix()
     /**
-     * The light is painted once into a picture at half the screen's size and reused for every frame:
+     * The light is painted once into a picture a quarter of the screen's size and reused for every frame:
      * one image instead of five full-screen gradients each time anything on top moves (the tour's demos
      * redraw many times a second). Soft gradients look the same scaled up. Made again only for a new size.
+     * It keeps the shades between two screen colours (16 bits a channel), so the grain can hide where one becomes the next.
      */
     private var cache: android.graphics.Bitmap? = null
     /** Where the light stands, when it wanders (null: where the page is). The grain never moves: that would shimmer. */
@@ -125,20 +127,15 @@ class Backdrop(private val accent: Int, private val whatsNew: Boolean) : Drawabl
     override fun draw(canvas: Canvas) {
         val b = bounds
         if (b.width() <= 0 || b.height() <= 0) return
-        val cw = (b.width() / 2).coerceAtLeast(1); val ch = (b.height() / 2).coerceAtLeast(1)
-        val c = cache?.takeIf { it.width == cw && it.height == ch } ?: android.graphics.Bitmap.createBitmap(cw, ch, android.graphics.Bitmap.Config.ARGB_8888).also {
-            cache?.recycle(); cache = it; paintLight(Canvas(it), cw.toFloat(), ch.toFloat())
+        val cw = (b.width() / 4).coerceAtLeast(1); val ch = (b.height() / 4).coerceAtLeast(1)
+        val c = cache?.takeIf { it.width == cw && it.height == ch } ?: android.graphics.Bitmap.createBitmap(cw, ch, android.graphics.Bitmap.Config.RGBA_F16).also {
+            cache = it; paintLight(Canvas(it), cw.toFloat(), ch.toFloat())
+            lit = android.graphics.BitmapShader(it, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP); blit.shader = android.graphics.ComposeShader(lit!!, grain(Design.BACKDROP_GRAIN), android.graphics.PorterDuff.Mode.ADD)
         }
-        val at = light
-        if (at == null) canvas.drawBitmap(c, null, b, blit) else { val s = canvas.save(); canvas.clipRect(b); canvas.drawBitmap(c, null, at, blit); canvas.restoreToCount(s) }
-        // Fine grain on top, at the screen's own resolution: dark gradients on OLED otherwise show faint
-        // rings where one shade steps to the next (the soft light is painted at half size, which smooths
-        // its own dithering away). A small random tile, repeated: one more texture, no extra memory to speak of.
-        canvas.drawRect(b, grain)
-    }
-
-    private val grain = Paint().apply {
-        shader = android.graphics.BitmapShader(grainTile, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT)
+        // Light and grain in one stroke. Grain laid over it afterwards comes too late: the light has been rounded to whole
+        // shades by then, and on a dark OLED you see where one ends (Emre, 26 Dec 2026: "I still see some banding")
+        val at = light; place.setScale((at?.width() ?: b.width().toFloat()) / c.width, (at?.height() ?: b.height().toFloat()) / c.height); place.postTranslate(at?.left ?: b.left.toFloat(), at?.top ?: b.top.toFloat())
+        lit!!.setLocalMatrix(place); canvas.drawRect(b, blit)
     }
 
     private fun paintLight(canvas: Canvas, w: Float, h: Float) {
@@ -157,33 +154,37 @@ class Backdrop(private val accent: Int, private val whatsNew: Boolean) : Drawabl
         // 4. one soft neutral light from above
         wash(canvas, Color.WHITE, .04f, w * .5f, -short * .2f, long * .9f, short * .9f)
         // 5. a light vignette
-        paint.shader = RadialGradient(w / 2, h * .46f, hypot(w, h) * .55f, intArrayOf(Color.TRANSPARENT, Color.TRANSPARENT, Design.BACKDROP_VIGNETTE shl 24),
-            floatArrayOf(0f, .62f, 1f), Shader.TileMode.CLAMP)
+        paint.shader = RadialGradient(w / 2, h * .46f, hypot(w, h) * .55f, IntArray(STOPS + 1) { i -> (Design.BACKDROP_VIGNETTE * soft(((i / STOPS.toFloat()) - .5f) / .5f)).roundToInt() shl 24 }, null, Shader.TileMode.CLAMP)
         canvas.drawRect(0f, 0f, w, h, paint)
         paint.shader = null
     }
 
-    /** One soft elliptical wash of [color] at [strength], centred on (cx, cy), fading out at 70 % of its radii. */
+    /** One soft elliptical wash of [color] at [strength], centred on (cx, cy), easing out to nothing at three quarters of its radii: no ring where it ends. */
     private fun wash(canvas: Canvas, color: Int, strength: Float, cx: Float, cy: Float, rx: Float, ry: Float) {
         val a = (255 * strength).roundToInt().coerceIn(0, 255)
-        val c0 = (color and 0x00FFFFFF) or (a shl 24); val c1 = color and 0x00FFFFFF
-        paint.shader = RadialGradient(cx, cy, rx, intArrayOf(c0, (c0 and 0x00FFFFFF) or ((a * .45f).roundToInt() shl 24), c1),
-            floatArrayOf(0f, .38f, .7f), Shader.TileMode.CLAMP)
+        paint.alpha = a
+        paint.shader = RadialGradient(cx, cy, rx * .74f, IntArray(STOPS + 1) { i -> Contrast.withAlpha(color, (255 * soft(1 - i / STOPS.toFloat())).roundToInt()) }, null, Shader.TileMode.CLAMP)
         canvas.save(); canvas.scale(1f, max(.01f, ry / rx), cx, cy)
         canvas.drawCircle(cx, cy, rx, paint)
-        canvas.restore()
+        canvas.restore(); paint.alpha = 255
     }
 
     companion object {
+        private const val STOPS = 16
+        /** 0 to 1 with a soft start and a soft end. */
+        private fun soft(v: Float) = v.coerceIn(0f, 1f).let { it * it * (3 - 2 * it) }
+
         /**
-         * The grain: white at 0 to [Design.BACKDROP_GRAIN] alpha, random per pixel (a fixed seed, so it's the same
-         * every time). It lifts each pixel by at most a step or two of brightness, enough to break up banding,
-         * never enough to see as noise.
+         * Grain: white at 0 to [most] shades, random per pixel (a fixed seed, so it's the same every time) and never whole
+         * shades only. Added to a light in the same stroke ([android.graphics.ComposeShader]) it decides pixel by pixel which
+         * way a shade in between is rounded: no edge is left to see. Never enough to see as noise.
          */
-        private val grainTile: android.graphics.Bitmap by lazy {
+        fun grain(most: Int): Shader { val n = 128
+            val fine = android.graphics.Bitmap.createBitmap(n, n, android.graphics.Bitmap.Config.RGBA_F16); Canvas(fine).drawBitmap(noise, 0f, 0f, Paint().apply { alpha = most })
+            return android.graphics.BitmapShader(fine, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT) }
+        private val noise: android.graphics.Bitmap by lazy {
             val n = 128; val rnd = java.util.Random(7)
-            val px = IntArray(n * n) { val a = (rnd.nextInt(Design.BACKDROP_GRAIN + 1) + rnd.nextInt(Design.BACKDROP_GRAIN + 1)) / 2; (a shl 24) or 0xFFFFFF }
-            android.graphics.Bitmap.createBitmap(px, n, n, android.graphics.Bitmap.Config.ARGB_8888)
+            android.graphics.Bitmap.createBitmap(IntArray(n * n) { val a = (rnd.nextInt(256) + rnd.nextInt(256)) / 2; (a shl 24) or 0xFFFFFF }, n, n, android.graphics.Bitmap.Config.ARGB_8888)
         }
 
         /**
