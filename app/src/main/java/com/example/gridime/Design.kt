@@ -303,6 +303,7 @@ object Design {
     const val MOTION_GUIDE = 240L      // the key and the button a lesson asks for light up
     const val STAGE_DRIFT_MS = 24_000L // the light behind the welcome wanders once round in this long
     const val STAGE_DRIFT = .06f       //   this far, as a share of the page
+    const val STAGE_DRIFT_STEP = 33L                //   a step this often: it goes about a pixel a step, more often costs and shows nothing
     const val MOTION_PAGE = 160L       // settings page change (the new page comes up from 40 %, never from blank)
     const val MOTION_PANEL = 260L      // keyboard preview sliding in and out
     const val MOTION_REVEAL_WAIT = 150L // the accent tray waits this long (a tap never opens it), then

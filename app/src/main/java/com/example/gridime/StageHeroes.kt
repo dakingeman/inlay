@@ -92,7 +92,8 @@ open class BoardHero(context: Context, protected var s: KeyboardSettings) : Hero
         if (edged && v.alpha > 0f) { p.style = Paint.Style.STROKE; p.strokeWidth = dp; p.color = mix(edgeWas, edge, page.ground.part).let { e -> if (v.alpha < 1f) Contrast.withAlpha(e, (android.graphics.Color.alpha(e) * v.alpha).roundToInt()) else e }; b.inset(dp / 2, dp / 2); c.drawRoundRect(b, r, r, p) }; return m }
     /** It stands in a panel someone else draws (the PC's keyboard window): no corners or edge of its own. */
     var inPanel = false
-    protected var edged = true; private var edgeWas = Design.TRACK; protected var edge = Design.TRACK; set(v) { edgeWas = field; field = v }
+    var edged = true; protected set
+    private var edgeWas = Design.TRACK; protected var edge = Design.TRACK; set(v) { edgeWas = field; field = v }
     /** Another keyboard in its place: there in the first frame, and up to full light in a moment. */
     protected fun relight() { turned = now; invalidate() }
     private var turned = 0L

@@ -209,10 +209,12 @@ class StageGround(context: Context, whatsNew: Boolean) : View(context) {
     private val p = Paint(Paint.ANTI_ALIAS_FLAG); private val cut = Paint(Paint.ANTI_ALIAS_FLAG).apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN) }
     private val dp = resources.displayMetrics.density
     private var tone: Tone? = null; private var was: Tone? = null; private var since = 0L; private var ox = 0f; private var oy = 0f
+    val plain get() = tone == null
     val part get() = if (since == 0L) 1f else ((SystemClock.uptimeMillis() - since) / Design.LIGHT_WAVE.toFloat()).coerceIn(0f, 1f)
     fun take(t: Tone?, x: Float, y: Float, at: Long = SystemClock.uptimeMillis()) { if (t === tone) return; was = tone; tone = t; ox = x; oy = y; since = at; invalidate() }
     override fun onSizeChanged(w: Int, h: Int, a: Int, b: Int) = base.setBounds(0, 0, w, h)
     /** Inlay's own light wanders, slowly, by the clock: the next page goes on where this one was. One picture, moved: nothing is painted again. */
+    private val onward = Runnable { invalidate() }
     private val roams = WhatsNew.motionAllowed()
     private val place = RectF()
     private fun drift() { if (!roams || !drifts) return; val a = SystemClock.uptimeMillis() % Design.STAGE_DRIFT_MS / Design.STAGE_DRIFT_MS.toDouble() * 2 * Math.PI; val mx = width * Design.STAGE_DRIFT; val my = height * Design.STAGE_DRIFT
@@ -223,7 +225,7 @@ class StageGround(context: Context, whatsNew: Boolean) : View(context) {
         if (t.look?.pattern == RetroLook.Pattern.GRID) { p.color = t.look.patternColour; val g = GRID * dp; var x = g / 2; while (x < width) { c.drawRect(x, 0f, x + dp, height.toFloat(), p); x += g }; var y = g / 2; while (y < height) { c.drawRect(0f, y, width.toFloat(), y + dp, p); y += g } }
     }
     override fun onDraw(c: Canvas) {
-        val f = part; if (f >= 1f) { fill(c, tone); if (tone == null && roams && drifts) postInvalidateOnAnimation(); return }
+        val f = part; if (f >= 1f) { fill(c, tone); if (tone == null && roams && drifts) { removeCallbacks(onward); postDelayed(onward, Design.STAGE_DRIFT_STEP) }; return }
         fill(c, was)
         val soft = SOFT * dp; val r = (hypot(maxOf(ox, width - ox), maxOf(oy, height - oy)) + soft) * f
         val s = c.saveLayer(0f, 0f, width.toFloat(), height.toFloat(), null); fill(c, tone)
@@ -271,9 +273,13 @@ class StageView(val host: Activity, val page: StagePage, at: Int, of: Int, val s
 
     // ---- Lighting up: the page's own things come up to full light. What stays the same (the ground and the buttons below) doesn't blink.
     private var lit = 0L
-    fun light() { lit = SystemClock.uptimeMillis(); invalidate() }
+    /** Where the last page had its keyboard: the same one in the same place just stays, it doesn't go dark and come back. */
+    private var stays: android.graphics.Rect? = null
+    fun light(from: StageView) { lit = SystemClock.uptimeMillis(); stays = from.keyboard().takeIf { from.ground.plain && ground.plain }; invalidate() }
+    private fun stayed(): Boolean { val a = stays ?: return false; val b = keyboard() ?: return false; return maxOf(kotlin.math.abs(a.left - b.left), kotlin.math.abs(a.top - b.top), kotlin.math.abs(a.right - b.right), kotlin.math.abs(a.bottom - b.bottom)) <= 2 }          // (a pixel of rounding is the same place)
+    private fun keyboard() = (hero as? BoardHero)?.takeIf { it.edged && it.width > 0 }?.let { h -> android.graphics.Rect(0, 0, h.kb.width, h.kb.height).apply { offset(h.left + h.kb.left, h.top + h.kb.top) } }
     override fun drawChild(c: Canvas, v: View, time: Long): Boolean {
-        if (lit == 0L || v === ground || v === bar) return super.drawChild(c, v, time)
+        if (lit == 0L || v === ground || v === bar || v === hero && stayed()) return super.drawChild(c, v, time)
         val f = (SystemClock.uptimeMillis() - lit) / Design.MOTION_STAGE.toFloat(); if (f >= 1f) { lit = 0L; return super.drawChild(c, v, time) }
         val s = c.saveLayerAlpha(0f, 0f, width.toFloat(), height.toFloat(), (255 * (Design.STAGE_FIRST + (1 - Design.STAGE_FIRST) * f)).roundToInt()); val more = super.drawChild(c, v, time); c.restoreToCount(s); postInvalidateOnAnimation(); return more
     }
@@ -402,7 +408,7 @@ abstract class StageActivity : Activity() {
     /** The next page is there in the first frame and lights up ([StageView.light]); two pages are never on top of each other. */
     protected fun show(i: Int, light: Boolean = true) { at = i; val old = shown; old?.hero?.stop()
         val v = StageView(this, pages[i], counts(i), counted, settings, whatsNew, room()); shown = v; v.names?.show(v.hero.first, now = true)
-        val still = !WhatsNew.motionAllowed(); if (light && old != null && !still) v.light()
+        val still = !WhatsNew.motionAllowed(); if (light && old != null && !still) v.light(old)
         // The first page with your buttons shows the whole two-screen handheld for a moment and goes in to them, once; from then on it's there already
         v.hero.hands?.takeIf { it.kind == DeviceKind.DUAL }?.let { if (it.close && !near && !still) { it.goClose(false); it.goClose(true, glide = true, rest = LOOK); v.hero.lead = it.glideLeft + 200 }; near = it.close }
         root.removeAllViews(); root.addView(v, ViewGroup.LayoutParams(-1, -1))
