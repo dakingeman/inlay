@@ -6,7 +6,7 @@ import android.graphics.Path
 import android.graphics.RectF
 
 /**
- * The signs of Settings (1.4): one beside the name of every tab and of every row on a tab, in the line icons' own stroke
+ * The signs of Settings (1.4): one beside the name of every tab, of every row on a tab and of every row behind Help, in the line icons' own stroke
  * ([Icons.line]). Each fills one shared box with at most three shapes: wide ones reach 1.0 each side of the centre, tall ones
  * 0.95, round ones 0.93, so they look equally big. Always beside a word, never instead of it, and no loose letters.
  *
@@ -63,7 +63,18 @@ enum class Sign(private val shape: SignPen.() -> Unit, private val dx: Float = 0
     TROUBLE({ box(-1.0, -.7, 1.0, .7, .3); dot(.56, -.24, .125); line(-.56, .29, -.2, .29)
         inFront({ moveTo(x - 1.1f * s, y - .72f * s); lineTo(x - .62f * s, y - 1.2f * s); lineTo(x + 1.1f * s, y + .72f * s); lineTo(x + .62f * s, y + 1.2f * s); close() }) { line(-.82, -.92, .82, .92) } }),
     BACKUP({ line(.2, -.95, -.7, -.95, -.7, .95, .7, .95, .7, -.45, .2, -.95); whole.close(); line(0.0, -.35, 0.0, .5); line(-.32, .2, 0.0, .52, .32, .2) }),
-    ABOUT({ box(-.86, -.86, .86, .86, .34); dot(0.0, -.4, .14); line(0.0, -.03, 0.0, .45) });
+    ABOUT({ box(-.86, -.86, .86, .86, .34); dot(0.0, -.4, .14); line(0.0, -.03, 0.0, .45) }),
+    FIX({ ring(0.0, 0.0, .93); ring(0.0, 0.0, .38); line(-.63, -.63, -.3, -.3); line(.63, -.63, .3, -.3); line(-.63, .63, -.3, .3); line(.63, .63, .3, .3) }),
+    // the pages behind Help
+    SWAP({ line(-.9, -.42, .9, -.42); line(.5, -.85, .92, -.42, .5, 0.0); line(.9, .5, -.9, .5); line(-.5, .08, -.92, .5, -.5, .93) }),
+    FLOATS({ box(-1.0, -.8, 1.0, .8, .28); box(-.52, .08, .52, .46, .12, true) }),
+    POINTER({ line(-.66, -.9, -.66, .62, -.22, .24, .1, .92, .4, .78, .1, .12, .68, .06, -.66, -.9); whole.close() }, dx = .06f),
+    REPORT({ box(-.98, -.72, .98, .72, .26); line(-.62, -.3, 0.0, .16, .62, -.3) }),
+    BACK_UP({ line(-.9, .35, -.9, .88, .9, .88, .9, .35); line(0.0, .4, 0.0, -.88); line(-.45, -.45, 0.0, -.9, .45, -.45) }, dy = -.1f),
+    RESTORE({ line(-.9, .35, -.9, .88, .9, .88, .9, .35); line(0.0, -.9, 0.0, .38); line(-.45, -.05, 0.0, .4, .45, -.05) }, dy = -.1f),
+    UPDATES({ arc(0.0, 0.0, .82, 195.0, 125.0); arc(0.0, 0.0, .82, 15.0, 125.0); line(.72, -.98, .68, -.5, .2, -.54); line(-.72, .98, -.68, .5, -.2, .54) }),
+    CHANGES({ dot(-.8, -.62, .15); line(-.35, -.62, .92, -.62); dot(-.8, 0.0, .15); line(-.35, 0.0, .92, 0.0); dot(-.8, .62, .15); line(-.35, .62, .5, .62) }),
+    SOURCE({ box(-1.0, -.8, 1.0, .8, .28); line(-.3, -.34, -.62, 0.0, -.3, .34); line(.3, -.34, .62, 0.0, .3, .34) });
 
     /** Centred on [cx], [cy], reaching [s] each side; [line] is an [Icons.line] paint. */
     fun draw(c: Canvas, cx: Float, cy: Float, s: Float, line: Paint) = SignPen(c, cx + dx * s, cy + dy * s, s, line).run { shape(); done() }

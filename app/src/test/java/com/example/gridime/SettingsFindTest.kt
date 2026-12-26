@@ -75,7 +75,7 @@ class SettingsFindTest {
 
     @Test fun factsAndTestRowsStayOut() {
         val index = open(base).findIndex().map { it.title }
-        for (t in listOf("Version", "Licence and credits")) assertTrue("\"$t\" shouldn't be a Find result", t !in index)
+        for (t in listOf("Fonts", "Drawings", "Ideas")) assertTrue("\"$t\" shouldn't be a Find result", t !in index)
         assertTrue("test build rows shouldn't be Find results", index.none { it.startsWith("Test build") })
         val popular = SettingsFind.search(open(base).findIndex(), "", 6).map { it.title }
         assertEquals("before typing, the popular rows", SettingsFind.POPULAR, popular)

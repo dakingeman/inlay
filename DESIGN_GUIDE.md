@@ -78,7 +78,7 @@ When adding anything new, check it against these rules first.
 
 `Sign.kt` holds them all; a row carries its own (`ChoiceRow(…) with Sign.FONT`).
 
-1. **Every setting on a tab has a sign beside its name; pages one step deeper have none.** Never a sign without its word. The tabs carry theirs where all six still fit. Find's list shows the sign of the setting, or of the page it's on; its chips stay words.
+1. **Every setting on a tab has a sign beside its name; pages one step deeper have none, but the ones behind Help do: their rows only open things.** Never a sign without its word. The tabs carry theirs where all six still fit. Find's list shows the sign of the setting, or of the page it's on; its chips stay words.
 2. **A new setting gets its sign in the same change.** A setting that changes what it does gets its sign looked at again.
 3. **One idea per sign, the thing itself before a symbol for it.** Understood at 19 dp in one second, or redrawn.
 4. **No loose letters.** A letter or mark only inside a closed shape, never standing free beside the name.

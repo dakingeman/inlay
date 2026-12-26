@@ -111,7 +111,7 @@ class SettingsActivity : Activity() {
     private fun px(v: Float) = (v * dp).roundToInt()
 
     /** A group of rows under a small label. An empty [title] is a group with no label (the page's last row, Reset this controller). */
-    private class Section(val title: String, val rows: List<SettingRow>)
+    private class Section(val title: String, val rows: List<SettingRow>, /** Above the card, read and never picked (About's logo and version). */ val top: View? = null)
     private class Page(val title: String, val sign: Sign, val build: () -> List<Section>)
 
     /**
@@ -943,7 +943,8 @@ class SettingsActivity : Activity() {
         val rows = mutableListOf<SettingRow>()
         val starts = mutableListOf<Int>()
         sections.forEach { section ->
-            if (section.title.isNotEmpty()) content.addView(SectionHeader(this, section.title))
+            if (section.top != null) content.addView(section.top, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            else if (section.title.isNotEmpty()) content.addView(SectionHeader(this, section.title))
             else content.addView(View(this), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(Design.SPACE_XL)))
             starts += rows.size
             val card = SettingsCard(this)
@@ -1561,9 +1562,13 @@ class SettingsActivity : Activity() {
     private fun locked(title: String, hint: String, note: String, unlock: String?) =
         LockedRow(this, title, note, hint, unlock?.let { u -> { jumpToRow(u) } })
 
-    /** A goes to the setting that unlocks a quiet row: its tab, the page glides there, the row flashes (like Find). */
-    private fun jumpToRow(title: String) {
-        findIndex().firstOrNull { it.title.substringBefore(" · ") == title }?.let { goTo(it) }
+    /**
+     * A goes to the setting that unlocks a quiet row, or that Help names: its tab, the page glides there, the row flashes
+     * (like Find). [back]: the tab, door and row that B returns to.
+     */
+    private fun jumpToRow(title: String, back: Triple<Int, String?, String>? = null) {
+        goTo(findIndex().firstOrNull { it.title.substringBefore(" · ") == title } ?: return)
+        if (back != null) { cameFrom = back; refreshControlBar() }
     }
 
     private fun lookPage(): List<Section> {
@@ -2137,7 +2142,7 @@ class SettingsActivity : Activity() {
         return listOf(
             Section("", if (!two) emptyList() else listOf(BorrowedRow(this, HALVES_ROW, "Two sticks borrows these two", "${t(Job.TYPE_LEFT_HALF)} ${t(Job.TYPE_RIGHT_HALF)}",
                 listOf(Job.TYPE_LEFT_HALF to "left", Job.TYPE_RIGHT_HALF to "right").map { (j, side) -> "${JobHints.name(j)} types the $side half" }) {
-                jumpToRow(TWO_STICK_BUTTONS_ROW); cameFrom = Triple(buttonsIndex, WHAT_BUTTONS_DO, HALVES_ROW); refreshControlBar() })),
+                jumpToRow(TWO_STICK_BUTTONS_ROW, Triple(buttonsIndex, WHAT_BUTTONS_DO, HALVES_ROW)) })),
             Section(PICK_SECTION, listOf(Job.TYPE, Job.SPACE, Job.DELETE, Job.ENTER, Job.SHIFT, Job.SYMBOLS, Job.CURSOR_LEFT, Job.CURSOR_RIGHT,
                 Job.TAKE_SUGGESTION, Job.SELECT_TEXT, Job.KEYBOARD_SIZE, Job.CLOSE).map(::job)),
             Section("", listOf(
@@ -2852,78 +2857,104 @@ class SettingsActivity : Activity() {
     private fun isAyn(): Boolean = listOf(android.os.Build.MANUFACTURER, android.os.Build.BRAND, android.os.Build.MODEL)
         .any { it?.lowercase()?.let { v -> "ayn" in v.split(' ', '_', '-') || v.startsWith("odin") } == true }
 
+    /** Help in three cards (U32): stuck first, then learning Inlay, then keeping it. */
     private fun helpPage() = listOf(
         Section("", listOfNotNull(
+            // Says it when the keyboard isn't on yet: that is why most people open Help
+            DoorRow(FIX_ROW, Sign.FIX, when (keyboardState()) {
+                KeyboardState.OFF -> "Inlay is off. Turn it on here"
+                KeyboardState.OTHER -> "Another keyboard is on. Pick Inlay here"
+                KeyboardState.READY -> if (controls.remote) "The keyboard doesn't show, or report a problem" else "The keyboard, wrong buttons, buzzing, typos"
+            }, null, this::fixPage),
+            // Find sits on every tab (top right, or in the bottom bar with the keyboard up), but on a small screen it is only
+            // a button with no word, and someone looking here for "search" would find nothing: so the Help tab says it too
+            if (controls.remote) null else ActionRow(this, "Search settings", "Press {START} on any tab, then type what you want") {
+                openFind()
+            } with Sign.SEARCH
+        )),
+        Section("", listOf(
             ActionRow(this, "Replay the tour", "A one-minute walk through, and the first tips again") {
                 FirstTips.ALL.forEach { java.io.File(filesDir, it).delete() }          // the keyboard's own first tips too
                 startActivity(Intent(this, TutorialActivity::class.java))
             } with Sign.TOUR,
             ActionRow(this, "What's new in ${WhatsNew.VERSION}", "The highlights of this update, acted out") {
                 startActivity(Intent(this, TutorialActivity::class.java).putExtra(TutorialActivity.EXTRA_WHATS_NEW, true))
-            } with Sign.WHATS_NEW,
-            // Find sits on every tab (top right, or in the bottom bar with the keyboard up), but on a small screen it is only
-            // a button with no word, and someone looking here for "search" would find nothing: so the Help tab says it too
-            if (controls.remote) null else ActionRow(this, "Search settings", "Press {START} on any tab, then type what you want") {
-                openFind()
-            } with Sign.SEARCH,
-            // "The keyboard doesn't show up" (1.3): it says what's actually wrong, and the fixes are behind it
-            DoorRow(KEYBOARD_HELP, Sign.TROUBLE, when (keyboardState()) {
-                KeyboardState.OFF -> "Inlay is off. Turn it on here"
-                KeyboardState.OTHER -> "Another keyboard is on. Pick Inlay here"
-                KeyboardState.READY -> "Inlay is on. Still hidden? Look in here"
-            }, null, this::notShowingPage),
+            } with Sign.WHATS_NEW
+        )),
+        Section("", listOf(
             DoorRow("Back up and restore", Sign.BACKUP, "Your settings and learnt words, in one file", null, this::backupPage),
-            DoorRow("About Inlay", Sign.ABOUT, "Version, updates, source code, report a problem", null, this::aboutPage)
+            DoorRow("About Inlay", Sign.ABOUT, "Updates, changes, ideas and credits", appVersion(), this::aboutPage)
         ))
     )
 
-    private fun notShowingPage() = listOf(Section("", listOfNotNull(
-            ActionRow(this, "Turn on Inlay", "Opens Android's list of keyboards") {
-                startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
-            },
-            ActionRow(this, "Make Inlay your keyboard", "Pick it once, every app uses it") {
-                getSystemService(InputMethodManager::class.java)?.showInputMethodPicker()
-            },
+    /**
+     * What people really got stuck on (Reddit and GitHub, Oct to Dec 2026), in their words. Each row says the answer, and A
+     * goes to the setting that fixes it; B comes back to the same row.
+     */
+    private fun fixPage(): List<Section> {
+        fun fix(title: String, sign: Sign, answer: String, to: String) = if (controls.remote) null else
+            ActionRow(this, title, answer) { jumpToRow(to, Triple(helpIndex, FIX_ROW, title)) } with sign
+        return listOf(Section("", listOfNotNull(
+            // One row that always does the next thing: turn it on, pick it, or see which one is picked
+            ActionRow(this, KEYBOARD_HELP, when (keyboardState()) {
+                KeyboardState.OFF -> "Turn Inlay on in the list that opens"
+                KeyboardState.OTHER -> "Pick Inlay in the list that opens. Once is enough"
+                KeyboardState.READY -> "Inlay is on. Games with their own keyboard can't use it"
+            }) {
+                if (keyboardState() == KeyboardState.OFF) startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
+                else getSystemService(InputMethodManager::class.java)?.showInputMethodPicker()
+            } with Sign.TROUBLE,
+            fix("The wrong button types or closes", Sign.SWAP, "Show Inlay your four face buttons once", ButtonRoles.ROW),
+            fix("The keyboard is small and floats", Sign.FLOATS, "That's TV mode. Turn it off for a full keyboard", "TV mode"),
+            fix("Too much buzzing", Sign.VIBRATION, "Turn vibration off, or make it softer", "Vibration"),
+            fix("How do I fix a typo?", Sign.TYPING, (if (JobHints.twoStick) "The D-pad moves" else "${t(Job.CURSOR_LEFT)} and ${t(Job.CURSOR_RIGHT)} move") +
+                " the text cursor. See every button", Job.CURSOR_LEFT.label),
             // AYN handhelds: holding LB + RB for a second turns on the Odin's own virtual mouse, which looks as if
             // Inlay broke the buttons (Emre, 7 Nov). Only shown on AYN devices.
             if (isAyn()) InfoRow(this, "A mouse cursor showed up?",
-                "Holding LB and RB for a second opens ${aynName()} mouse. Hold them again to turn it off, or type with LT and RT") else null
-    )))
+                "Holding LB and RB for a second opens ${aynName()} mouse. Hold them again to turn it off, or type with LT and RT") with Sign.POINTER else null
+        )), Section("", listOf(
+            ActionRow(this, "Still stuck? Report it", "On GitHub, with your device filled in. Needs a free account") { openPage(reportUrl()) } with Sign.REPORT
+        )))
+    }
+
+    /** The form with its boxes filled in: what someone would have to look up (.github/ISSUE_TEMPLATE/bug_report.yml). Nothing is sent until they send it on GitHub. */
+    private fun reportUrl() = android.net.Uri.parse("$SOURCE_URL/issues/new").buildUpon()
+        .appendQueryParameter("template", "bug_report.yml")
+        .appendQueryParameter("device", "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}")
+        .appendQueryParameter("android", android.os.Build.VERSION.RELEASE)
+        .appendQueryParameter("version", appVersion()).build().toString()
+
+    /** Opens a web page. No browser here (some TVs): says where to look instead of doing nothing. */
+    private fun openPage(url: String) {
+        if (runCatching { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url))) }.isFailure)
+            Toast.makeText(this, "No browser here. On your phone: ${SOURCE_URL.substringAfter("//")}", Toast.LENGTH_LONG).show()
+    }
 
     private fun backupPage() = listOf(
         Section("", listOf(
             ActionRow(this, "Back up settings", "Settings and learnt words, saved to a file") {
                 runCatching { startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
                     .setType(Backup.MIME).putExtra(Intent.EXTRA_TITLE, Backup.suggestedName()), REQUEST_BACKUP) }
-            },
-            ActionRow(this, "Restore from backup", "Brings back settings and words from a file") {
+            } with Sign.BACK_UP,
+            ActionRow(this, "Restore from backup", "Swaps your settings and learnt words for a saved file") {
                 runCatching { startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
                     .setType("*/*"), REQUEST_RESTORE) }
-            }
+            } with Sign.RESTORE
         ))
     )
 
     private fun aboutPage() = listOfNotNull(
-        Section("", listOfNotNull(
-            InfoRow(this, "Version", appVersion()),
-            InfoRow(this, "Licence and credits", "Free and open source. Fonts: Atkinson Hyperlegible Next, Inter, M PLUS Rounded 1c and Press Start 2P (Open Font Licence). PlayStation drawing traced from \"Dualshock 4 Layout.svg\" by Tokyoship (CC BY 3.0). Full screen height after an idea from Odin KB. Controller names belong to their makers"),
-            SOURCE_URL.takeIf { it.isNotEmpty() }?.let { url ->
-                ActionRow(this, "Source code", "See the code and how it is built") {
-                    runCatching { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url))) }
-                }
-            },
-            SOURCE_URL.takeIf { it.isNotEmpty() }?.let { url ->
-                ActionRow(this, "Report a problem", "Or suggest an idea. Opens a short form on GitHub") {
-                    runCatching { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("$url/issues/new/choose"))) }
-                }
-            },
-            ActionRow(this, "Full changelog", "Every change in every version, on GitHub") {
-                runCatching { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("$SOURCE_URL/blob/main/CHANGELOG.md"))) }
-            },
-            ActionRow(this, "Get updates automatically",
-                "Adds Inlay to Obtainium, which installs new versions") {
-                addToObtainium()
-            }
+        Section("", listOf(
+            ActionRow(this, "Get updates automatically", "With Obtainium, a free app that installs new versions") { addToObtainium() } with Sign.UPDATES,
+            ActionRow(this, "Every change so far", "The full list for every version, on GitHub") { openPage("$SOURCE_URL/blob/main/CHANGELOG.md") } with Sign.CHANGES,
+            ActionRow(this, "Suggest an idea", "Or say hello. Needs a free GitHub account") { openPage("$SOURCE_URL/issues/new/choose") } with Sign.HINTS,
+            ActionRow(this, "Source code", "See how Inlay is built") { openPage(SOURCE_URL) } with Sign.SOURCE
+        ), top = AboutHeader(this, appVersion())),
+        Section("Thanks to", listOf(
+            InfoRow(this, "Fonts", "Atkinson Hyperlegible Next, Inter, M PLUS Rounded 1c and Press Start 2P (Open Font Licence)"),
+            InfoRow(this, "Drawings", "PlayStation controller traced from \"Dualshock 4 Layout.svg\" by Tokyoship (CC BY 3.0). Controller names belong to their makers"),
+            InfoRow(this, "Ideas", "Full screen height, after Odin KB")
         )),
         labSection()
     )
@@ -2937,7 +2968,7 @@ class SettingsActivity : Activity() {
         val opened = runCatching { startActivity(add) }.isSuccess
         if (!opened) {
             Toast.makeText(this, "Obtainium isn't installed, so here's the download page instead", Toast.LENGTH_LONG).show()
-            runCatching { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("$SOURCE_URL/releases"))) }
+            openPage("$SOURCE_URL/releases")
         }
     }
 
@@ -2970,6 +3001,7 @@ class SettingsActivity : Activity() {
         /** The Buttons tab's list of jobs, and where Try your buttons shows. */
         const val HOLDING_ROW = "What you're holding"
         const val STICKS_ROW = "My handheld has sticks"
+        const val FIX_ROW = "Something not right?"
         const val KEYBOARD_HELP = "Keyboard doesn't show up?"
         const val WHAT_BUTTONS_DO = "What each button does"
         const val HALVES_ROW = "Type each half"

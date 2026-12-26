@@ -38,10 +38,10 @@ class FindRealQuestionsTest {
         q("transparent keyboard", "See-through"),
         q("see through", "See-through"),
         q("move cursor", "Cursor left", "Cursor right", "Right stick moves the text cursor", "Move the cursor with the stick"),
-        q("fix a typo", "Cursor left", "Cursor right", "Right stick moves the text cursor", "Move the cursor with the stick"),
-        q("default keyboard", "Make Inlay your keyboard"),
-        q("make inlay my keyboard", "Make Inlay your keyboard", "Set up Inlay"),
-        q("switch keyboard", "Make Inlay your keyboard"),
+        q("fix a typo", "How do I fix a typo?", "Cursor left", "Cursor right", "Right stick moves the text cursor", "Move the cursor with the stick"),
+        q("default keyboard", "Keyboard doesn't show up?"),
+        q("make inlay my keyboard", "Keyboard doesn't show up?", "Set up Inlay"),
+        q("switch keyboard", "Keyboard doesn't show up?"),
         q("bigger keyboard", "Keyboard size", where = "Keyboard"),
         q("bigger keys", "Keyboard size", where = "Keyboard"),
         q("pick a suggestion", "Take suggestion"),
@@ -70,6 +70,8 @@ class FindRealQuestionsTest {
         q("voice", "Voice typing"),
         q("backup", "Back up settings"),
         q("search", "Search settings"),
+        q("changelog", "Every change so far"), q("report a problem", "Still stuck? Report it"), q("bug", "Still stuck? Report it"), q("licence", "About Inlay"), q("restore", "Restore from backup"), q("updates", "Get updates automatically"),
+        q("turn on inlay", "Set up Inlay", "Keyboard doesn't show up?"),
     )
 
     @Test fun realQuestionsFindTheRightRowFirst() {

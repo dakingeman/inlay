@@ -192,16 +192,16 @@ Button guide|Undo|CHPV|merged|Buttons|Delete
 Button guide|Select text|CHPV|merged|Buttons|Select text
 Button guide|Select everything|CHPV|merged|Buttons|Select text
 Button guide|Keyboard size|CHP|merged|Buttons|Change size
-About|Turn on Inlay|CHPRV|same|Help|Turn on Inlay
-About|Switch keyboard|CHPRV|renamed|Help|Make Inlay your keyboard
+About|Turn on Inlay|CHPRV|renamed|Help|Keyboard doesn't show up?
+About|Switch keyboard|CHPRV|renamed|Help|Keyboard doesn't show up?
 About|Keyboard doesn't show up?|CHPRV|same|Help|Keyboard doesn't show up?
 About|Replay the tour|CHPRV|same|Help|Replay the tour
 About|What's new in 1.3.0|CHPRV|same|Help|What's new in 1.3.0
 About|Back up your settings|CHPRV|renamed|Help|Back up settings
 About|Restore from a backup|CHPRV|renamed|Help|Restore from backup
-About|Full changelog|CHPRV|same|Help|Full changelog
-About|Version|CHPRV|same|Help|Version
-About|Licence and credits|CHPRV|same|Help|Licence and credits
+About|Full changelog|CHPRV|renamed|Help|Every change so far
+About|Version|CHPRV|renamed|Help|About Inlay
+About|Licence and credits|CHPRV|renamed|Help|Fonts;Drawings;Ideas
 About|Source code|CHPRV|same|Help|Source code
 About|Get updates automatically|CHPRV|same|Help|Get updates automatically
 Look|Collection|C|same|Look|Collection

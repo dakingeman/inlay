@@ -22,7 +22,7 @@ import kotlin.math.sqrt
 
 /**
  * The signs of Settings (DESIGN_GUIDE.md, section 6): every row on a tab has its own, no two on one tab share one, pages one
- * step deeper have none, and the tabs carry theirs only where all six still fit. (IconSheetTest checks each one's box and centre.)
+ * step deeper have none (but the ones behind Help), and the tabs carry theirs only where all six still fit. (IconSheetTest checks each one's box and centre.)
  * SIGN_OUT=folder saves a picture of every tab, on every screen.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -61,7 +61,10 @@ class SettingSignsTest {
                 on.filter { it.sign == null }.forEach { bad += "$kind, tab $p: \"${it.rowTitle}\" has no sign" }
                 on.filter { it.sign != null }.groupBy { it.sign }.values.filter { it.size > 1 }.forEach { bad += "$kind, tab $p: ${it.map { r -> r.rowTitle }} share a sign" }
                 if (kind == "plain" || kind == "remote" && p == 1 || kind == "clear" && p == 2 || kind == "retro on" && p == 2 || kind == "two sticks" && p == 0) shot(a, "$shape-$kind-$p")
-                if (kind == "plain") for (d in a.doorsForCheck(p)) { a.tabsForCheck(p, d); idle(100); rows(a).filter { it.sign != null }.forEach { bad += "$d: \"${it.rowTitle}\" is one step deeper, it needs no sign" } }
+                if (kind == "plain") for (d in a.doorsForCheck(p)) { a.tabsForCheck(p, d); idle(100); if (System.getenv("SIGN_OUT") != null) idle(700); val deep = rows(a)
+                    // Help's own pages keep their signs (their rows only open things); every other page one step deeper has none
+                    if (p == 5) { shot(a, "$shape-help-${d.filter { it.isLetter() }}"); deep.filterNot(::plain).filter { it.sign == null }.forEach { bad += "$d: \"${it.rowTitle}\" has no sign" } }
+                    else deep.filter { it.sign != null }.forEach { bad += "$d: \"${it.rowTitle}\" is one step deeper, it needs no sign" } }
             }
             places(tabs)          // draws the tabs, which is when they decide
             if (kind == "plain" && tabs.signed != tabsSigned) bad += "the tabs' signs: ${tabs.signed}, expected $tabsSigned"
