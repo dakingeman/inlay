@@ -1781,7 +1781,7 @@ class SettingsActivity : Activity() {
     )
 
     private fun voiceAndClipboardPage() = listOf(
-        Section("Voice typing", listOf(
+        Section("Voice", listOf(
             voiceRow(),
             ToggleRow(this, "Microphone in the top row", "Opens your voice app, or brings you here", settings.voiceKey) {
                 update(settings.copy(voiceKey = it))
@@ -1936,7 +1936,7 @@ class SettingsActivity : Activity() {
                 "Turn on My handheld has sticks first", "My handheld has sticks")
         }
         if (settings.rightStick && controls.sticks && !JobHints.twoStick) {
-            typo.add(1, stick(GuideRow(this, "Move the cursor with the stick · further is faster", "${JobHints.RIGHT_STICK} left or right")))
+            typo.add(1, stick(GuideRow(this, "Move the cursor with the stick", "${JobHints.RIGHT_STICK} left or right")))
             typo += stick(GuideRow(this, "Jump a word with the stick", "${t(Job.SHIFT)} + ${JobHints.RIGHT_STICK} left or right"))
             typo += stick(GuideRow(this, "Go to the start or end · a line in long text", "${JobHints.RIGHT_STICK} up or down"))
         }
@@ -2052,7 +2052,7 @@ class SettingsActivity : Activity() {
                         else settings.copy(buttonStyle = ButtonStyle.values()[it - lead], themeIcons = false))
                 } },
                 if (c.remote) null else yourButtonsRow(),
-                ChoiceRow(this, TEST_WHERE_ROW, "Beside the settings, or the whole screen",
+                ChoiceRow(this, TEST_WHERE_ROW, "How big the test gets",
                     listOf("In the page", "Full screen"), if (settings.testFullScreen) 1 else 0) { update(settings.copy(testFullScreen = it == 1)) }
             ))
         )
