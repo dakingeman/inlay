@@ -177,9 +177,10 @@ class Backdrop(private val accent: Int) : Drawable() {
     /** One moment of the light, for a page of this size. */
     private class Picture(val accent: Int, val wide: Int, val high: Int, val step: Long) {
         private val small = sqrt(wide * high / POINTS); val w = (wide / small).roundToInt().coerceAtLeast(8); val h = (high / small).roundToInt().coerceAtLeast(8)
-        fun fits(a: Int, w: Int, h: Int) = a == accent && w == wide && h == high
+        private val calmed = calms
+        fun fits(a: Int, w: Int, h: Int) = calmed == calms && a == accent && w == wide && h == high
         val light: android.graphics.BitmapShader
-        init { val across = maxOf(wide / high.toFloat(), NARROW); val k = "$w $h $across"; val dots = ShortArray(w * h * 4)
+        init { val across = maxOf(wide / high.toFloat(), NARROW); val k = "$w $h $across $calms"; val dots = ShortArray(w * h * 4)
             val q = calm.takeIf { it.first == k } ?: Triple(k, quiet(w, h, across), FloatArray(w * h) { InlayLight.corner(((it % w + .5f) / w - .5f) * across, (it / w + .5f) / h - .5f) }).also { calm = it }
             (lit.takeIf { it.first == accent } ?: (accent to InlayLight(accent)).also { lit = it }).second.paint(dots, w, h, across, if (step == HELD) InlayLight.STILL else step * Design.STAGE_DRIFT_STEP / 1000.0, q.second, q.third)
             // (a new picture each time: the screen may still be drawing the last one)
@@ -195,11 +196,11 @@ class Backdrop(private val accent: Int) : Drawable() {
         private const val NARROW = 1.2f
         /**
          * How much of the light is left at each point: calm behind the words, which stand on the left (above, on an upright page).
-         * One place for every page, so the light doesn't jump when you go on. Words read at the brightest point without it ([peak]).
+         * One place for every page, so the light doesn't jump when you go on. Words read at the brightest point without it too (TourContrastTest).
          */
         private fun quiet(w: Int, h: Int, across: Float) = FloatArray(w * h) { val x = (it % w + .5f) / w - .5f; val y = (it / w + .5f) / h - .5f
-            val a = if (across > NARROW) (x + .27f) / .30f else x / .62f; val b = if (across > NARROW) (y + .04f) / .62f else (y + .30f) / .30f; 1 - CALM * exp(-(a * a + b * b).pow(1.6f)) }
-        private const val CALM = .85f
+            val a = if (across > NARROW) (x + .27f) / .30f else x / .62f; val b = if (across > NARROW) (y + .04f) / .62f else (y + .30f) / .30f; if (!calms) 1f else 1 - CALM * exp(-(a * a + b * b).pow(1.6f)) }
+        private const val CALM = .85f; /** Off for the check that measures the words on the light at its brightest. */ @Volatile internal var calms = true
 
         /** Grain of its own for red, green and blue (or the tint would still show its steps), 0 to [Design.BACKDROP_GRAIN] shades. */
         private val GRAIN by lazy { val n = 128; val rnd = java.util.Random(7); val one = android.util.Half.toHalf(1f)

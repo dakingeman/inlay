@@ -25,16 +25,17 @@ class TourContrastTest {
         fun top(t: Double) = (-8..8).maxOf { x -> (-5..5).maxOf { y -> l.at(x / 9f, y / 10f, t)[0] } }
         (0 until 96).map { it / 4.0 }.sortedByDescending(::top).take(2) + InlayLight.STILL }
 
-    /** The brightest point the light ever has, anywhere on the page. */
+    /** The brightest point the light ever has, anywhere on the page, without the calm behind the words: they read there too. */
     private fun brightest(accent: Int): Int {
         val w = 960; val h = 540
         val b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888); var all = Color.BLACK
+        Backdrop.calms = false
         for (t in moments) {
             val now = android.os.SystemClock.uptimeMillis(); org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(((t * 1000).toLong() - now).mod(24_000L)))
             Backdrop(accent).apply { setBounds(0, 0, w, h); wanders = true }.draw(Canvas(b))
             for (y in 0 until h step 2) for (x in 0 until w step 2) { val c = b.getPixel(x, y); if (Color.luminance(c) > Color.luminance(all)) all = c }
         }
-        b.recycle()
+        b.recycle(); Backdrop.calms = true
         return all or 0xFF000000.toInt()
     }
 
