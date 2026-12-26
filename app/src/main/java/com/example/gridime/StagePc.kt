@@ -29,7 +29,7 @@ class PcHero(context: Context, s: KeyboardSettings, name: Float, room: Float) : 
     private val glass = RectF(); /** Inlay's own window: a wide, low panel with the keys an even way in from its edge. */ private val panel = RectF(); private val win = RectF(); private val find = RectF(); private var u = 1f
     private var still = true; private var typed = 0; private var clicked = false; private var upAt = 0L; private var downAt = 0L; private var open = false; private var playAt = 0L; private var overAt = 0L
     /** The pointer: where from, where to, since when; and its last click. */
-    private var fromX = 0f; private var fromY = 0f; private var toX = 0f; private var toY = 0f; private var goesAt = 0L; private var goes = 1L; private var tapAt = 0L; private var hideAt = 0L
+    private var fromX = 0f; private var fromY = 0f; private var toX = 0f; private var toY = 0f; private var goesAt = 0L; private var goes = 1L; private var tapAt = 0L; private var hideAt = 0L; /** The keyboard is about to open: Inlay's key goes first, as in the Windows app. */ private var offAt = 0L
     init { board.inPanel = true; addView(board) }
     override fun onAttachedToWindow() { super.onAttachedToWindow(); board.page = page }
     override fun start(still: Boolean) { this.still = still; board.toLetter("g"); if (still) { open = true; clicked = true; typed = WORDS.length; return invalidate() }; logo.write(); after(700) { play() } }
@@ -40,8 +40,8 @@ class PcHero(context: Context, s: KeyboardSettings, name: Float, room: Float) : 
     /** On the keyboard the D-pad goes from key to key, as most people do it. */
     private fun step(dx: Float, dy: Float) { hands.held = setOf(if (kotlin.math.abs(dx) > kotlin.math.abs(dy)) (if (dx > 0) "Dright" else "Dleft") else if (dy > 0) "Ddown" else "Dup") }
     private fun tap() { hands.flash("A"); tapAt = now; invalidate() }
-    private fun play() { if (playAt > 0L) overAt = now; clicked = false; typed = 0; open = false; board.toLetter("g"); toX = glass.right - 150 * u; toY = glass.bottom - 170 * u
-        go(find.left + 330 * u, find.centerY(), MOVE); after(MOVE + 200) { tap() }; after(MOVE + 380) { clicked = true; open = true; downAt = 0L; upAt = now; hideAt = now + 240; board.kb.lightUp(); invalidate() }; after(MOVE + 1100) { type(0) } }
+    private fun play() { if (playAt > 0L) overAt = now; clicked = false; typed = 0; open = false; offAt = 0L; board.toLetter("g"); toX = glass.right - 150 * u; toY = glass.bottom - 170 * u
+        go(find.left + 330 * u, find.centerY(), MOVE); after(MOVE + 200) { tap() }; after(MOVE + 380) { clicked = true; offAt = now; invalidate() }; after(MOVE + 380 + KEY_OFF) { open = true; downAt = 0L; upAt = now; hideAt = now + 240; board.kb.lightUp(); invalidate() }; after(MOVE + 1100) { type(0) } }
     /** Enter finds it, the keyboard has done its job, and the stick has the pointer again. */
     private fun found() { hands.flash("START"); after(160) { downAt = now; invalidate() }; after(650) { val q = card(0); go(q.centerX(), q.centerY(), MOVE - 300) }; after(MOVE + 550) { tap() }; after(MOVE + 730) { playAt = now; overAt = 0L; hideAt = now + 200; open = false; invalidate() }; after(MOVE + 5200) { play() } }
     /** Walks to each letter as a hand would, a key at a time. */
@@ -55,7 +55,11 @@ class PcHero(context: Context, s: KeyboardSettings, name: Float, room: Float) : 
         val bw = (KEYS * u).roundToInt(); board.measure(MeasureSpec.makeMeasureSpec(bw, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec((board.wants(bw / dp) * dp).roundToInt(), MeasureSpec.EXACTLY)) }
     override fun onLayout(ch: Boolean, l: Int, t: Int, r: Int, b: Int) { val x = (glass.centerX() - board.measuredWidth / 2).roundToInt(); val y = (glass.bottom - (70 + 15 + AIR) * u - board.measuredHeight).roundToInt(); board.layout(x, y, x + board.measuredWidth, y + board.measuredHeight); panel.set(x - AIR * u, y - AIR * u, x + board.measuredWidth + AIR * u, y + board.measuredHeight + AIR * u); StageInk.snap(panel) }
     /** The keyboard comes in as light, where it stays. */
-    override fun drawChild(c: Canvas, v: View, time: Long): Boolean { if (!open) return false; val f = if (still) 1f else if (downAt > 0L) 1 - eased(downAt, 160) else eased(upAt, 160); if (f <= 0f) return false; if (f >= 1f) return keyboard(c) { super.drawChild(c, v, time) }; val s = c.saveLayerAlpha(panel.left, panel.top, panel.right, panel.bottom, (255 * f).roundToInt()); val m = keyboard(c) { super.drawChild(c, v, time) }; c.restoreToCount(s); again(); return m }
+    private fun shows() = if (!open) 0f else if (still) 1f else if (downAt > 0L) 1 - eased(downAt, 160) else eased(upAt, 160)
+    /** How much of Inlay's key there is beside the pointer: none while any of the keyboard is there. */
+    private fun key() = if (shows() > 0f || open && downAt == 0L) 0f else if (offAt > 0L && !open && playAt < offAt) 1 - ((now - offAt) / KEY_OFF.toFloat()).coerceIn(0f, 1f) else 1f
+    internal val bothForCheck get() = min(shows(), key())
+    override fun drawChild(c: Canvas, v: View, time: Long): Boolean { val f = shows(); if (f <= 0f) return false; if (f >= 1f) return keyboard(c) { super.drawChild(c, v, time) }; val s = c.saveLayerAlpha(panel.left, panel.top, panel.right, panel.bottom, (255 * f).roundToInt()); val m = keyboard(c) { super.drawChild(c, v, time) }; c.restoreToCount(s); again(); return m }
 
     /** The keyboard's window, with [keys] in it: one ground, round corners that run even with the keys', one edge. */
     private fun keyboard(c: Canvas, keys: () -> Boolean): Boolean { val r = 22 * u; val s = c.save(); c.clipPath(Path().apply { addRoundRect(panel, r, r, Path.Direction.CW) }); box(c, panel.left, panel.top, panel.right, panel.bottom, 0f, Palette.tones[0].background); val m = keys(); c.restoreToCount(s); val w = StageInk.line(u, 2.4f); ring(c, RectF(panel).apply { inset(w / 2, w / 2) }, r - w / 2, w, Design.PC_EDGE); return m }
@@ -101,8 +105,8 @@ class PcHero(context: Context, s: KeyboardSettings, name: Float, room: Float) : 
         val edge = maxOf(1f, (BOX * k / 32).roundToInt().toFloat())
         // Inlay's own key beside the pointer: it says the controller has the mouse, and it goes down with every click (the Windows app's lit key, W21)
         val down = if (tapAt > 0L && now - tapAt < 170) 1f - .18f * sin(PI * (now - tapAt) / 170).toFloat() else 1f; val side = (BOX * k * Design.PC_KEY_SIDE * down).roundToInt().toFloat(); val kx = (x + BOX * k * Design.PC_KEY_AT - side / 2).roundToInt().toFloat(); val ky = (y + BOX * k * Design.PC_KEY_AT - side / 2).roundToInt().toFloat(); val kr = side * Design.PC_KEY_ROUND
-        p.shader = null; p.style = Paint.Style.FILL; p.color = Contrast.withAlpha(Color.BLACK, a); c.drawRoundRect(kx - edge, ky - edge, kx + side + edge, ky + side + edge, kr + edge, kr + edge, p); p.color = Contrast.withAlpha(mix(SettingsStyle.accent, Color.BLACK, (1 - down) * 1.2f), a); c.drawRoundRect(kx, ky, kx + side, ky + side, kr, kr, p)
+        val own = (a * key()).roundToInt(); if (own > 0) { p.shader = null; p.style = Paint.Style.FILL; p.color = Contrast.withAlpha(Color.BLACK, own); c.drawRoundRect(kx - edge, ky - edge, kx + side + edge, ky + side + edge, kr + edge, kr + edge, p); p.color = Contrast.withAlpha(mix(SettingsStyle.accent, Color.BLACK, (1 - down) * 1.2f), own); c.drawRoundRect(kx, ky, kx + side, ky + side, kr, kr, p) }
         val arrow = Path().apply { moveTo(x, y); lineTo(x, y + 23 * k); lineTo(x + 5.6f * k, y + 18 * k); lineTo(x + 9.4f * k, y + 26.4f * k); lineTo(x + 13.6f * k, y + 24.4f * k); lineTo(x + 9.9f * k, y + 16.4f * k); lineTo(x + 17 * k, y + 16 * k); close() }
         p.shader = null; p.strokeJoin = Paint.Join.ROUND; p.style = Paint.Style.STROKE; p.strokeWidth = 2 * edge; p.color = Contrast.withAlpha(Color.BLACK, a); c.drawPath(arrow, p); p.style = Paint.Style.FILL; p.color = Contrast.withAlpha(Color.WHITE, a); c.drawPath(arrow, p); again() }
-    private companion object { const val WORDS = "elden ring"; const val SHAPE = 1020f / 676f; const val MOVE = 1300L; const val STEP = 75L; /** The keyboard, as wide on its screen as on a real PC, and the room round its keys. */ const val KEYS = 776; const val AIR = 8; /** The pointer's box, in the arrow's own units. */ const val BOX = 40f }
+    private companion object { const val WORDS = "elden ring"; const val SHAPE = 1020f / 676f; const val MOVE = 1300L; const val STEP = 75L; const val KEY_OFF = 120L; /** The keyboard, as wide on its screen as on a real PC, and the room round its keys. */ const val KEYS = 776; const val AIR = 8; /** The pointer's box, in the arrow's own units. */ const val BOX = 40f }
 }

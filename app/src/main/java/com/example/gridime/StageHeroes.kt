@@ -298,7 +298,7 @@ class FewerHero(context: Context, s: KeyboardSettings) : BoardHero(context, s.co
 class Small(val sign: NewsSign, val name: String, val more: String)
 
 /** The rest of an update as two short lists, better and fixed. Each line has its sign on a tile, all in one column, so the list can be read by its pictures. */
-class ListHero(context: Context, private val groups: List<Pair<News, List<Small>>>) : Hero(context) {
+class ListHero(context: Context, private val groups: List<Pair<News, List<Small>>>) : Hero(context) { override val wordy get() = true
     private val t = Paint(Paint.ANTI_ALIAS_FLAG); private val solid = Paint(Paint.ANTI_ALIAS_FLAG)
     private fun wide(s: String, size: Float, medium: Boolean): Float { t.typeface = if (medium) SettingsStyle.medium else SettingsStyle.regular; t.textSize = size; return t.measureText(s) }
     override fun onDraw(c: Canvas) { val far = if (width > 850 * dp) 1.2f else 1f; val items = groups.flatMap { it.second }; val most = groups.maxOf { it.second.size }

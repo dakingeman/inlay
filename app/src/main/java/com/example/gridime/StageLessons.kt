@@ -170,7 +170,7 @@ class RoundsHero(context: Context, private val rounds: List<Round>, private val 
 }
 
 /** What else is yours to choose, with the signs Settings uses, so you know them when you get there. */
-class YoursHero(context: Context, private val rows: List<Triple<Sign, String, String>>) : Hero(context) {
+class YoursHero(context: Context, private val rows: List<Triple<Sign, String, String>>) : Hero(context) { override val wordy get() = true
     override val hands = DevicePictureView(context); override val wholeDevice get() = true
     private val t = Paint(Paint.ANTI_ALIAS_FLAG); private val solid = Paint(Paint.ANTI_ALIAS_FLAG)
     override fun onDraw(c: Canvas) { val step = min(height / rows.size.toFloat(), 82 * dp); val top = (height - step * rows.size) / 2; var size = min(step * .28f, 19 * dp); val side = min(step * .68f, width * .16f); val left = side + min(18 * dp, side * .38f)

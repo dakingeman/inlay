@@ -25,17 +25,16 @@ class TourContrastTest {
         fun top(t: Double) = (-8..8).maxOf { x -> (-5..5).maxOf { y -> l.at(x / 9f, y / 10f, t)[0] } }
         (0 until 96).map { it / 4.0 }.sortedByDescending(::top).take(2) + InlayLight.STILL }
 
-    /** The brightest point the light ever has, anywhere on the page, without the calm behind the words: they read there too. */
-    private fun brightest(accent: Int): Int {
+    /** The brightest point the light ever has, anywhere on the page, behind words ([Calm]) or, [open], where there are none. */
+    private fun brightest(accent: Int, open: Boolean): Int {
         val w = 960; val h = 540
         val b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888); var all = Color.BLACK
-        Backdrop.calms = false
         for (t in moments) {
             val now = android.os.SystemClock.uptimeMillis(); org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(((t * 1000).toLong() - now).mod(24_000L)))
-            Backdrop(accent).apply { setBounds(0, 0, w, h); wanders = true }.draw(Canvas(b))
+            Backdrop(accent).apply { setBounds(0, 0, w, h); wanders = true; if (open) calm = Calm(emptyList(), 0f, 0f) }.draw(Canvas(b))
             for (y in 0 until h step 2) for (x in 0 until w step 2) { val c = b.getPixel(x, y); if (Color.luminance(c) > Color.luminance(all)) all = c }
         }
-        b.recycle(); Backdrop.calms = true
+        b.recycle()
         return all or 0xFF000000.toInt()
     }
 
@@ -52,9 +51,11 @@ class TourContrastTest {
             worst[what] = minOf(worst[what] ?: 99.0, r)
             if (r < min) problems += "$where$what: ${"%.2f".format(r)} (needs $min)"
         }
-        for ((name, accent) in accents()) { val top = brightest(accent); val all = top; for (wn in listOf(false, true)) {
+        for ((name, accent) in accents()) { val top = Backdrop.peak(accent); val all = top; val open = Backdrop.open(accent)
+            assertTrue("$name: words are measured on the brightest there is behind them", Color.luminance(top) >= Color.luminance(brightest(accent, false)))
+            assertTrue("$name: and out in the open", Color.luminance(open) >= Color.luminance(brightest(accent, true))); for (wn in listOf(false, true)) {
             where = (if (wn) "What's new" else "tour") + ", $name: "
-            check("title", Design.TEXT_PRIMARY, top, 4.5)
+            check("title, even out in the open", Design.TEXT_PRIMARY, open, 4.5)
             check("body and row words", Design.LIGHT_TEXT_SECONDARY, top, 4.5)
             val label = TutorialActivity.labelColor(accent, wn)
             if (wn) check("NEW IN tag word on its tint", label, Contrast.over(Contrast.withAlpha(accent, Design.ALPHA_TINT_TAG), top), 4.5)
@@ -71,7 +72,6 @@ class TourContrastTest {
             check("a sentence that says well done", TutorialActivity.labelColor(accent, false), top, 4.5)
             check("a name that isn't lit, on its track", StageNames.quietInk(accent), Contrast.over(Contrast.withAlpha(StageNames.quietInk(accent), Design.STAGE_TRACK), top), 4.5)
             for (n in News.entries) check("the word ${n.word}", n.colour, top, 4.5)
-            assertTrue("$where the peak used in the app is at least the brightest point seen", Color.luminance(Backdrop.peak(accent)) >= Color.luminance(top))
         } }
         where = ""
         // The demo app inside the window: its text box, on the black window
