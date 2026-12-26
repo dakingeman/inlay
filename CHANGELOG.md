@@ -44,6 +44,7 @@
 - **Try your buttons comes back smoothly.** The big picture used to land a little too low and hop up. It now ends exactly on the small one, on every screen.
 - **Your handheld is called by its own name.** Some handhelds' built-in buttons call themselves an Xbox Wireless Controller, and Settings repeated it.
 - **Two-screen handhelds no longer open in TV mode.** On the AYN Thor and the AYANEO Pocket DS, TV mode on Automatic took the second built-in screen for a TV and showed the small floating keyboard. Now only a screen outside the device counts. Thanks to Griizly (#5) for the report, and to btd1337 (#7, #8) for tracking down the cause and sending the Pocket DS's screen details.
+- **The AYN Thor's pin button stays in view.** Use the full screen height hid the strip it sits on, so on a Thor that setting now starts off. You can still turn it on.
 - **Android's thin home line no longer covers the keys.** With gesture navigation and the full screen height on, the line at the very bottom lay over the bottom row and the language on the space bar. The keys now stop just above it, in every way of typing.
 
 ## 1.3.0 — Split keyboard, your own buttons and a new tour

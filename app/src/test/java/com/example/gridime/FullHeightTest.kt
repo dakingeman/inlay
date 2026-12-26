@@ -39,13 +39,24 @@ class FullHeightTest {
         assertTrue(KeyboardSettings.load(context).fullHeight)
     }
 
+    /** On a Thor it starts off, or the pin button is hidden; also after 1.3, which saved "on" without anyone choosing it. What you choose from then on stays. */
+    @Test fun onAThorItStartsOff() {
+        val file = java.io.File(context.filesDir, "settings.json")
+        fun from13(on: Boolean) { KeyboardSettings(fullHeight = on).save(context); file.writeText(org.json.JSONObject(file.readText()).apply { remove("tone_2") }.toString()) }
+        from13(true); assertTrue("any other handheld keeps it", KeyboardSettings.load(context).fullHeight)
+        org.robolectric.shadows.ShadowBuild.setManufacturer("AYN"); org.robolectric.shadows.ShadowBuild.setModel("Thor")
+        assertFalse("new", KeyboardSettings().fullHeight)
+        for (was in listOf(true, false)) { from13(was); assertFalse("updated from 1.3", KeyboardSettings.load(context).fullHeight) }
+        for (now in listOf(true, false)) { KeyboardSettings.load(context).copy(fullHeight = now).save(context); assertEquals("chosen", now, KeyboardSettings.load(context).fullHeight) }
+    }
+
     @Test fun thorGetsAPinNoteAndNobodyElseDoes() {
         assertTrue(FullHeight.isThor("AYN", "AYN", "Thor"))
         assertTrue(FullHeight.isThor("ayn", "ayn", "AYN Thor"))
         assertFalse(FullHeight.isThor("AYN", "AYN", "Odin2 Portal"))
         assertFalse("another maker's Thor is not an AYN Thor", FullHeight.isThor("Acme", "Acme", "Thor"))
         assertEquals("plain hint elsewhere", "Hint", FullHeight.hint("Hint", isThor = false))
-        assertEquals("Hint. On the Thor: turn off to keep the pin button", FullHeight.hint("Hint", isThor = true))
+        assertEquals("Hint. On the Thor it hides the pin button", FullHeight.hint("Hint", isThor = true))
         assertTrue(FullHeight.THOR_NOTE.split(" ").size <= 10)
         assertFalse("this test device is not a Thor", FullHeight.isThor())
     }

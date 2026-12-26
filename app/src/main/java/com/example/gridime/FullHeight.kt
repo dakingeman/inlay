@@ -23,7 +23,7 @@ object FullHeight {
     private const val BAND = "NavigationBarFrame"
 
     /** Shown on the setting's hint on an AYN Thor only (issue #5): the band is where that device keeps its pin-to-bottom-screen button. */
-    const val THOR_NOTE = "On the Thor: turn off to keep the pin button"
+    const val THOR_NOTE = "On the Thor it hides the pin button"
 
     /** An AYN Thor, by maker and model. Everything else gets no note. */
     fun isThor(manufacturer: String? = Build.MANUFACTURER, brand: String? = Build.BRAND, model: String? = Build.MODEL): Boolean {

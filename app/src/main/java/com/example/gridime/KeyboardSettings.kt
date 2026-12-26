@@ -343,7 +343,7 @@ data class KeyboardSettings(
     // 1.3: the button setup (ButtonSetup.kt). Empty until it's done; then it replaces the two switches above
     val faceSetup: String = "",           // the last setup made (any controller without its own uses it)
     val voiceKey: Boolean = true,         // 1.3: the microphone in the top row (with no voice app, it says how to get one)
-    val fullHeight: Boolean = true,       // 1.3: Android 13+: no empty system strip under the keyboard (idea from Odin KB)
+    val fullHeight: Boolean = !FullHeight.isThor(),   // 1.3: Android 13+: no empty system strip under the keyboard (idea from Odin KB). The Thor keeps its pin button there
     val languagePerApp: Boolean = false,  // 1.3: each app gets back the language you last used in it (HeliBoard's idea; off by default)
     val appLanguages: String = "",        // "package=LANGUAGE|…", the newest first, at most APP_LANGUAGES_MAX
     val faceSetups: String = "",          // each controller's own: "descriptor=setup|descriptor=setup" (a few at most)
@@ -771,7 +771,7 @@ data class KeyboardSettings(
                 jobMaps = p.str(K_JOB_MAPS) ?: d.jobMaps,
                 languagePerApp = p.bool(K_LANG_PER_APP, d.languagePerApp),
                 voiceKey = p.bool(K_VOICE_KEY, d.voiceKey),
-                fullHeight = p.bool(K_FULL_HEIGHT, d.fullHeight && !FullHeight.isThor()),          // a Thor keeps the strip until told otherwise: its button for the other screen is in it
+                fullHeight = if (toneMoved) p.bool(K_FULL_HEIGHT, true) && d.fullHeight else p.bool(K_FULL_HEIGHT, d.fullHeight),     // (up to 1.3 it was on for a Thor too, hiding its pin button)
                 appLanguages = p.str(K_APP_LANGUAGES) ?: d.appLanguages,
                 testFullScreen = p.bool(K_TEST_FULL, d.testFullScreen),
                 labBuzzStrength = p.int(K_LAB_BUZZ, d.labBuzzStrength),
