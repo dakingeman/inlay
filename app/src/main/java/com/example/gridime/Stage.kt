@@ -112,6 +112,11 @@ abstract class Hero(context: Context) : FrameLayout(context) {
     open val hands: DevicePictureView? = null
     /** Another device than yours in that picture (what a PC is played with). */
     open val holds: DeviceKind? = null
+    /** This page is about the device itself, not a button on it: a tall one is seen whole. */
+    open val wholeDevice get() = false
+    /** The picture of what you hold is still moving in for this long: a page that plays by itself waits for it, once. */
+    var lead = 0L
+    protected fun afterLead(ms: Long): Long = maxOf(ms, lead).also { lead = 0L }
     /** The large line that is being typed ([Look.HANDS]). */
     open val typing: View? = null
     /** Takes the title's place (a name that writes itself). */
@@ -341,7 +346,7 @@ class StageView(val host: Activity, val page: StagePage, at: Int, of: Int, val s
         put(bar, 0f, g.h - g.bar, g.w, g.bar)
     }
     /** What you hold, as large as it can be in this room, in dp. */
-    private fun fit(v: DevicePictureView, w: Float, h: Float): Held { val c = Controls.of(host, settings); v.tallBoost = false; v.inkScale = Design.STAGE_DEVICE_LINE; v.show(hero.holds ?: c.kind, style, c.sticks || hero.holds != null); val a = v.aspectRatio; val ink = v.inkShare(); val hh = minOf(h / ink.height(), w / (a * ink.width())); v.maxHeightDp = hh + 1; return Held(v, hh * a, hh, ink) }
+    private fun fit(v: DevicePictureView, w: Float, h: Float): Held { val c = Controls.of(host, settings); v.tallBoost = false; v.inkScale = Design.STAGE_DEVICE_LINE; v.goClose(!hero.wholeDevice && DevicePicture.closeUps); v.show(hero.holds ?: c.kind, style, c.sticks || hero.holds != null); val a = v.aspectRatio; val ink = v.inkShare(); val hh = minOf(h / ink.height(), w / (a * ink.width())); v.maxHeightDp = hh + 1; return Held(v, hh * a, hh, ink) }
     /** A device picture's place, by what is drawn (its file has empty room round it, more on one side than the other). */
     private inner class Held(val v: DevicePictureView, val w: Float, val h: Float, val ink: android.graphics.RectF) { val wide = w * ink.width(); val high = h * ink.height()
         fun put(cx: Float, cy: Float) { put(v, cx - w * ink.centerX(), cy - h * ink.centerY(), w, h) } }
@@ -378,6 +383,8 @@ abstract class StageActivity : Activity() {
     private lateinit var root: FrameLayout
     internal var shown: StageView? = null; private set
     protected open val counted: Int get() = pages.size
+    /** The two-screen handheld is up close already, on the page you came from. */
+    private var near = false
 
     /** The screen as it is, for what the keyboard can do here: these pages are drawn bigger, which makes the screen look narrower than it is. */
     internal lateinit var real: Context; private set
@@ -396,6 +403,8 @@ abstract class StageActivity : Activity() {
     protected fun show(i: Int, light: Boolean = true) { at = i; val old = shown; old?.hero?.stop()
         val v = StageView(this, pages[i], counts(i), counted, settings, whatsNew, room()); shown = v; v.names?.show(v.hero.first, now = true)
         val still = !WhatsNew.motionAllowed(); if (light && old != null && !still) v.light()
+        // The first page with your buttons shows the whole two-screen handheld for a moment and goes in to them, once; from then on it's there already
+        v.hero.hands?.takeIf { it.kind == DeviceKind.DUAL }?.let { if (it.close && !near && !still) { it.goClose(false); it.goClose(true, glide = true, rest = LOOK); v.hero.lead = it.glideLeft + 200 }; near = it.close }
         root.removeAllViews(); root.addView(v, ViewGroup.LayoutParams(-1, -1))
         // ready before it is first seen: what a page sets up never pops in a frame later
         var begun = false; fun begin() { if (!begun) { begun = true; if (shown === v) v.hero.start(still) } }
@@ -449,7 +458,7 @@ abstract class StageActivity : Activity() {
         root.setOnApplyWindowInsetsListener { v, i -> val cut = i.displayCutout; v.setPadding(cut?.safeInsetLeft ?: 0, cut?.safeInsetTop ?: 0, cut?.safeInsetRight ?: 0, cut?.safeInsetBottom ?: 0); i } }
     @Suppress("DEPRECATION") private fun hideBars() { if (Build.VERSION.SDK_INT >= 30) { window.setDecorFitsSystemWindows(false); window.insetsController?.let { it.hide(WindowInsets.Type.systemBars()); it.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE } }
         else window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_LAYOUT_STABLE or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION }
-    private companion object { const val KEY = "page"
+    private companion object { const val KEY = "page"; const val LOOK = 350L
         val PAD = setOf(KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_BUTTON_X, KeyEvent.KEYCODE_BUTTON_Y, KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1,
             KeyEvent.KEYCODE_BUTTON_L2, KeyEvent.KEYCODE_BUTTON_R2, KeyEvent.KEYCODE_BUTTON_THUMBL, KeyEvent.KEYCODE_BUTTON_THUMBR, KeyEvent.KEYCODE_BUTTON_START, KeyEvent.KEYCODE_BUTTON_SELECT) }
 }

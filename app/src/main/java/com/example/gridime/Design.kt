@@ -311,6 +311,7 @@ object Design {
     const val MOTION_FLASH = 260L      // a device button lighting for a moment
     const val MOTION_SHOWCASE_OUT = 160L // the welcome showcase: old device leaves (EASE_IN)
     const val MOTION_SHOWCASE_IN = 340L  //   new one arrives (EASE_OUT)
+    const val MOTION_GLIDE = 560L      // the two-screen handheld: from the whole device to its buttons, or back (EASE_GLIDE)
     const val MOTION_MORPH = 420L      // the vertical handheld changing into its stick version (under 500: no drag)
     const val MOTION_HOLD_WAIT = 120L  // a held button: a tap is over before the hold mark starts
     const val MOTION_HOLD = 380L       //   then it sweeps round in this long (EASE_STANDARD)
@@ -331,6 +332,8 @@ object Design {
     val EASE_IN: Interpolator get() = PathInterpolator(0.3f, 0f, 0.8f, 0.15f)
     /** Standard: for things that move on screen and stay (panels, pages, a switch's thumb, a tab's fill). */
     val EASE_STANDARD: Interpolator get() = PathInterpolator(0.2f, 0f, 0f, 1f)
+    /** A large picture moving a long way: it sets off and arrives gently, and never covers much ground in one frame. */
+    val EASE_GLIDE: Interpolator get() = PathInterpolator(0.4f, 0f, 0.2f, 1f)
     /**
      * The one rule for fades and slides: arriving eases out (fast, then settles), leaving eases in (gathers, then
      * goes), moving around eases in and out (EASE_STANDARD), looping is linear. The keyboard's highlight is the one

@@ -663,6 +663,7 @@ class SettingsActivity : Activity() {
         // handheld) and the room left above the words. Every picture sits on the stage's floor, so switching between
         // them never moves the words under them or the block as a whole: only the drawing changes.
         pictureStage = FrameLayout(this).apply {
+            clipChildren = false          // the two-screen handheld moves between two sizes here
             addView(guidePicture, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
                 Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL))
         }
@@ -940,7 +941,7 @@ class SettingsActivity : Activity() {
             buttonsHeader = PageHeader(this, buttonsTitle())
                 .also { content.addView(it, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)) }
         }
-        placeGuidePicture(index)
+        placeGuidePicture(index, animate)
         val rows = mutableListOf<SettingRow>()
         val starts = mutableListOf<Int>()
         sections.forEach { section ->
@@ -990,7 +991,7 @@ class SettingsActivity : Activity() {
      * The Button guide's picture: beside the page on wide screens (it stays put while the rows
      * scroll), at the top of the page on narrow ones. Other pages get the full width back.
      */
-    private fun placeGuidePicture(index: Int) {
+    private fun placeGuidePicture(index: Int, animate: Boolean) {
         (pictureBlock.parent as? ViewGroup)?.removeView(pictureBlock)
         val onGuide = index == buttonsIndex
         val beside = onGuide && wideScreen
@@ -999,7 +1000,9 @@ class SettingsActivity : Activity() {
         // On a screen with more room than the Odin the picture grows with it, by the tour's own rule, so it never
         // looks lost on a big screen (a vertical handheld on a 1080p screen at a small display size was tiny)
         val grow = TourScale.of(resources.configuration)
-        guidePicture.maxHeightDp = grow * if (beside) PICTURE_DEVICE_DP else if (controls.kind == DeviceKind.DUAL) PICTURE_NARROW_DUAL_DP else PICTURE_NARROW_DP
+        guidePicture.maxHeightDp = grow * if (beside) PICTURE_DEVICE_DP else if (controls.kind == DeviceKind.DUAL && currentDoor == YOUR_CONTROLLER) PICTURE_NARROW_DUAL_DP else PICTURE_NARROW_DP
+        // One rule: the pages about buttons are close to them, the one where you choose the device shows all of it. It glides between the two and else stays put
+        if (onGuide) guidePicture.goClose(DevicePicture.closeUps && currentDoor != YOUR_CONTROLLER, glide = beside && animate)
         guidePicture.tallBoost = beside   // beside the page a tall picture (vertical) may grow, as far as the room above its words allows
         pictureOnStage = beside
         guidePicture.held = emptySet(); guidePicture.holding = emptySet(); guidePicture.stickSway = emptyMap(); guidePicture.stickPush = emptyMap()
@@ -2197,7 +2200,7 @@ class SettingsActivity : Activity() {
         val c = controls
         val tryRow = ActionRow(this, "Try your buttons", if (c.remote) "Press OK, Back or the ring. Hold Back to stop" else "Press anything, see what it does") { startButtonTest() } with Sign.TRY shows this::everyButton
         val holding = when (c.kind) { DeviceKind.CONTROLLER -> "Controller"; DeviceKind.WIDE -> "Handheld"; DeviceKind.VERTICAL -> "Vertical"; DeviceKind.REMOTE -> "Remote"; DeviceKind.DUAL -> "Two screens" }
-        val yours = DoorRow("Your controller", if (c.remote) Sign.REMOTE else Sign.CONTROLLER, "What you're holding", holding, this::yourControllerPage) shows this::faceButtons
+        val yours = DoorRow(YOUR_CONTROLLER, if (c.remote) Sign.REMOTE else Sign.CONTROLLER, "What you're holding", holding, this::yourControllerPage) shows this::faceButtons
         // The spark on this door points at the setup inside it, until that row has been visited (see yourButtonsRow)
         val layout = DoorRow(ButtonRoles.ROW, Sign.BUTTON_LAYOUT, "Which one types, which one closes", "${typesNow()} types", this::buttonLayoutPage)
             .apply { newMark = !c.remote && (settings.buttonsRowNew || lastFaceDevice >= 0 && ButtonRoles.isNewController(lastFaceDevice)) } shows this::typesAndCloses
@@ -2487,6 +2490,7 @@ class SettingsActivity : Activity() {
         fullShown = true
         fullPicture.accent = settings.activeAccent
         fullBackdrop.background = Backdrop(settings.activeAccent, false)   // the tour's and What's new's own background
+        fullPicture.goClose(guidePicture.close)
         fullPicture.show(controls.kind, settings.shownButtonStyle, controls.sticks)
         fitFullColumn()
         sheet.translationZ = 0f
@@ -3116,6 +3120,7 @@ class SettingsActivity : Activity() {
         /** The Buttons tab's list of jobs, and where Try your buttons shows. */
         /** From this many dp across, all of [PictureChoice] fits in one row at a readable size. */
         private const val SIX_NAMES = 760
+        const val YOUR_CONTROLLER = "Your controller"
         const val HOLDING_ROW = "What you're holding"
         const val STICKS_ROW = "My handheld has sticks"
         const val FIX_ROW = "Something not right?"

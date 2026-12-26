@@ -16,7 +16,7 @@ import kotlin.math.roundToInt
 
 /** The smaller news that is easier seen than read. [act]: how long its turn takes. */
 enum class Tile(val title: String, val detail: String, val act: Long) {
-    SCREENS("Two-screen handhelds", "Fits the top or the bottom", 3700),
+    SCREENS("Two-screen handhelds", "Now with their own picture", 2900),
     SYMBOLS("More symbols", "A second page of them", 2600),
     SETTINGS("Calmer Settings", "Shorter lists, clear signs", 2600),
     ACCENTS("Accents at your pace", "Choose how long you hold", 2800),
@@ -26,8 +26,8 @@ enum class Tile(val title: String, val detail: String, val act: Long) {
 
 /**
  * The smaller news as tiles, all one size. They take turns: one moves while the others rest, so the eye always knows where to look.
- * Every tile rests on the picture its turn begins and ends with, so nothing jumps. The two-screen handheld is the one that
- * ends somewhere else: its keyboard goes down to the lower screen once, and stays there.
+ * Every tile rests on the picture its turn begins and ends with, so nothing jumps.
+ * The two-screen handheld promises no more than Inlay does by itself: its screens stay empty, because Android and the maker decide where a keyboard opens.
  */
 @SuppressLint("ViewConstructor")
 class TilesHero(context: Context, private val tiles: List<Tile>, private val style: ButtonStyle) : Hero(context) {
@@ -43,10 +43,6 @@ class TilesHero(context: Context, private val tiles: List<Tile>, private val sty
     /** How far into its turn a tile is, or -1 while it rests. */
     private fun turn(i: Int): Long { val e = now - t0; if (still || e < 0) return -1; val from = tiles.take(i).sumOf { it.act + REST }; return (e % round - from).takeIf { it in 0 until tiles[i].act } ?: -1 }
 
-    /** Its first turn is over (or nothing moves at all). */
-    private fun past(i: Int) = still || now - t0 >= tiles.take(i).sumOf { it.act + REST } + tiles[i].act
-    internal fun lowerForCheck() = lower
-
     /** A grid of equal tiles; the handheld's is two of them high, so its picture can be as large as it deserves. */
     private fun places(): List<RectF> { val W = width.toFloat(); val H = height.toFloat(); val n = tiles.size + if (device != null) 1 else 0; val cols = if (H > W * 1.05f || n == 4) 2 else 3; val rows = (n + cols - 1) / cols; val g = min(14 * dp, W * .02f).roundToInt().toFloat(); val w = ((W - g * (cols - 1)) / cols).roundToInt().toFloat(); val h = min((H - g * (rows - 1)) / rows, w * .78f).roundToInt().toFloat(); val top = ((H - h * rows - g * (rows - 1)) / 2).roundToInt().toFloat()
         val free = (0 until rows * cols).toMutableList(); val tall = if (device != null) 0 else -1; if (tall >= 0) { free.remove(tall); free.remove(tall + cols) }
@@ -58,7 +54,7 @@ class TilesHero(context: Context, private val tiles: List<Tile>, private val sty
         val h = min(q.height() - 6 * dp, q.width() / a).roundToInt(); val w = (h * a).roundToInt(); d.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY)); val x = (q.centerX() - w / 2f).roundToInt(); val y = (q.top + (q.height() - h) * .35f).roundToInt(); d.layout(x, y, x + d.measuredWidth, y + d.measuredHeight) }
     /** The names' size, the quiet words', and whether there's room for those: the same on every tile. */
     private fun words(all: List<RectF>): Triple<Float, Float, Boolean> { val far = if (width > 850 * dp) 1.18f else 1f; val size = all.mapIndexed { i, q -> sizeFor(tiles[i], q, 15.5f * far * dp) }.min(); val more = size * .86f; return Triple(size, more, all.withIndex().all { (i, q) -> fits(tiles[i], q, more) }) }
-    override fun dispatchDraw(c: Canvas) { super.dispatchDraw(c); if (device != null) tiles.indexOf(Tile.SCREENS).let { screens(c, turn(it), past(it)) } }
+    override fun dispatchDraw(c: Canvas) { super.dispatchDraw(c); if (device != null) screens(turn(tiles.indexOf(Tile.SCREENS))) }
 
     override fun onDraw(c: Canvas) { val all = places(); low = all.minOf { it.height() }; val (size, more, quiet) = words(all); val hair = StageInk.line(dp, Design.STROKE_HAIRLINE)
         all.forEachIndexed { i, q -> val tile = tiles[i]; val e = turn(i); val on = if (e < 0) 0f else min(e / 160f, (tile.act - e) / 260f).coerceIn(0f, 1f); val r = min(16 * dp, low * .12f)
@@ -93,7 +89,7 @@ class TilesHero(context: Context, private val tiles: List<Tile>, private val sty
      * (deep ground, quiet keys, one light highlight). The wallpaper changes, and a moment later the keyboard has followed.
      */
     private fun wallpaper(c: Canvas, q: RectF, e: Long) { val all = Design.STAGE_WALLPAPERS; val each = Tile.WALLPAPER.act / 3; val i = if (e < 0) 0 else ((e + each - 250) / each).toInt() % 3; val since = if (e < 250) 9999L else (e - 250) % each; val was = all[(i + 2) % 3]; val to = all[i]
-        val f = ease((since / 320f).coerceIn(0f, 1f)); val g = ease(((since - 260) / 320f).coerceIn(0f, 1f))
+        val go = Design.EASE_STANDARD; val f = go.getInterpolation((since / 320f).coerceIn(0f, 1f)); val g = go.getInterpolation(((since - 260) / 320f).coerceIn(0f, 1f))
         fun sky(n: Int) = mix(was[n], to[n], f)
         fun key(n: Int) = mix(was[n], to[n], g)
         val h = min(q.height(), q.width() * .42f); val all0 = StageInk.snap(RectF(q.left, q.centerY() - h / 2, q.right, q.centerY() + h / 2)); val r = h * .17f; val s = c.save(); c.clipPath(Path().apply { addRoundRect(all0, r, r, Path.Direction.CW) })
@@ -123,29 +119,13 @@ class TilesHero(context: Context, private val tiles: List<Tile>, private val sty
         val l = x + k + k * .45f; val r = q.right - 4 * dp; val cy = q.centerY(); val th = 4 * dp; val stop = l + (r - l) * .62f; fun bar(to: Float, colour: Int, a: Float = 1f) { p.style = Paint.Style.FILL; p.color = Contrast.withAlpha(colour, (255 * a).roundToInt()); if (to > l) c.drawRoundRect(l, cy - th / 2, to, cy + th / 2, th / 2, th / 2, p) }
         bar(r, Design.STAGE_TILE_KEY); bar(l + (stop - l) * full, SettingsStyle.accent, 1 - step(e, 2400, 200)); p.color = mix(Design.SHOWCASE_KEY_INK, SettingsStyle.accent, done); c.drawCircle(stop, cy, 7 * dp, p) }
 
-    /**
-     * The keyboard on the upper screen: a step and a press. Then it goes down to the lower one, at that screen's size, does the
-     * same there, and stays: the next tile's turn. On later rounds it only types, where it is ([past]: the first turn is over).
-     */
-    private fun screens(c: Canvas, e: Long, past: Boolean) { val d = device ?: return; val first = !past
-        lower = if (past) 1f else ease(step(e, 1200, SWAP))
-        d.held = when (e) { in 350L..500L -> setOf("Dright"); in 2050L..2200L -> if (past) emptySet() else setOf("Dright"); in 750L..900L, in 2450L..2600L -> setOf("A"); in 3000L..3150L -> setOf("Dleft"); else -> emptySet() }
-        if (first) board(c, d.screenInView(0) ?: return, 9, 1 - lower, if (e >= 350) 4 else 3, e in 750L..900L)
-        board(c, d.screenInView(1) ?: return, 7, lower, if (e in (if (past) 350L else 2050L)..2999L) 3 else 2, e in 2450L..2600L || past && e in 750L..900L) }
-    /** How much of the keyboard is on the lower screen. */
-    private var lower = 0f
-    private fun ease(f: Float) = Design.EASE_STANDARD.getInterpolation(f)
-    /** A tiny Inlay at the foot of the screen [box], [cols] keys wide, on whole pixels. [out]: how much of it is up, the rest is still below the edge. */
-    private fun board(c: Canvas, box: RectF, cols: Int, out: Float, at: Int, press: Boolean) { if (out <= 0f) return; val d = device ?: return; val q = RectF(box).apply { offset(d.left.toFloat(), d.top.toFloat()) }
-        val m = (q.width() * .045f).roundToInt().toFloat(); val g = maxOf(1f, (q.width() * .126f / cols).roundToInt().toFloat()); val k = ((q.width() - 2 * m - (cols - 1) * g) / cols).toInt().toFloat(); val h = (k * .78f).roundToInt().toFloat(); val all = 4 * h + 3 * g
-        val x0 = (q.centerX() - (cols * k + (cols - 1) * g) / 2).roundToInt().toFloat(); val y0 = q.bottom - m - all + (all + m) * (1 - out); val r = h * .24f; val s = c.save(); val hair = StageInk.line(dp, Design.STROKE_HAIRLINE); c.clipRect(q.left + hair, q.top + hair, q.right - hair, q.bottom - hair); p.style = Paint.Style.FILL
-        for (row in 0..3) { var i = 0; while (i < cols) { val wide = if (row == 3) (if (i == 2) cols - 4 else if (i == 0 || i == cols - 2) 2 else 1) else 1; val on = row == 1 && i == at; val x = x0 + i * (k + g); val y = y0 + row * (h + g); p.color = if (on) (if (press) mix(SettingsStyle.accent, Color.WHITE, .45f) else SettingsStyle.accent) else Design.STAGE_TILE_KEY; c.drawRoundRect(x, y, x + wide * k + (wide - 1) * g, y + h, r, r, p); i += wide } }
-        c.restoreToCount(s) }
+    /** The handheld's own buttons light, one after another, as they do in Settings when you press them. */
+    private fun screens(e: Long) { val d = device ?: return; val i = ((e - 250) / 480).toInt(); d.held = if (e >= 250 && i < LIGHTS.size && (e - 250) % 480 < 340) setOf(LIGHTS[i]) else emptySet() }
 
     /** The tabs' own signs, lighting one after another. */
     private fun settings(c: Canvas, q: RectF, e: Long) { val signs = listOf(Sign.KEYBOARD, Sign.BUTTONS, Sign.LOOK, Sign.TYPING, Sign.SOUND); val k = min(q.height() * .7f, q.width() / (signs.size * 1.3f)); val g = (q.width() - k * signs.size) / (signs.size - 1); val at = if (e < 0) 0f else ((e - 200) / 400f)
         signs.forEachIndexed { i, s -> val x = q.left + k / 2 + i * (k + g); val on = if (e < 200) (if (i == 0) 1f else 0f) else if (e > 200 + 400L * signs.size) (if (i == 0) step(e, 200L + 400 * signs.size, 160) else 0f) else (1 - kotlin.math.abs(at - i - .5f) * 1.7f + .45f).coerceIn(0f, 1f)
             StageInk.sign(c, x, q.centerY(), k * .34f, mix(Design.STAGE_SIGN_QUIET, SettingsStyle.accent, on), solid, s::draw)
             p.style = Paint.Style.FILL; p.color = Contrast.withAlpha(SettingsStyle.accent, (255 * on).roundToInt()); c.drawRoundRect(x - k * .16f, q.centerY() + k * .58f, x + k * .16f, q.centerY() + k * .58f + 2.5f * dp, 2 * dp, 2 * dp, p) } }
-    private companion object { const val LEAD = 900L; const val REST = 350L; const val SWAP = 420L }
+    private companion object { const val LEAD = 900L; const val REST = 350L; val LIGHTS = listOf("Dup", "Dright", "A", "Y", "START") }
 }

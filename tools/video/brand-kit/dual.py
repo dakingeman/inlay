@@ -30,7 +30,7 @@ mid = lambda k: (COL, low_y + k) if k is not None else None
 # where the middle of each part goes: the stick over the D-pad on the left, the buttons over the stick on the right
 LEFT, RIGHT = COL, W - COL
 UPPER, LOWER, PILL = base + 76, base + 170, base + 238
-EDGE, RISE = 80, -16                      # the shoulder keys float over the ends of the lid: their middle, and where the lower ones end
+AIR = 16                                  # the shoulder keys float beside the lower half, level with the stick and the face buttons: their way from the body
 PLACES = {"LS": (LEFT, UPPER), "D": (LEFT, LOWER), "SELECT": (LEFT, PILL), "FACE": (RIGHT, UPPER), "RS": (RIGHT, LOWER), "START": (RIGHT, PILL)}
 
 def centre(o): return o["x"] + o["w"] / 2, o["y"] + o["h"] / 2
@@ -59,9 +59,10 @@ for style in ("xbox", "ps", "switch"):
         if at[1] < 40: groups["SHL" if at[0] < 330 else "SHR"].append(p); continue
         near = min(was, key=lambda k: (was[k][0] - at[0]) ** 2 + (was[k][1] - at[1]) ** 2); groups[near].append(p)
     moved = {k: (PLACES[k][0] - was[k][0], PLACES[k][1] - was[k][1]) for k in was}
-    lift = RISE - geo["LB"]["y"] - geo["LB"]["h"]
-    moved["SHL"] = (EDGE - centre(geo["LB"])[0], lift); moved["SHR"] = (W - EDGE - centre(geo["RB"])[0], lift)
-    top = float(re.search(r'viewBox="[-\d.]+ ([-\d.]+)', raw)[1]) + lift                     # the same room over the top keys as on the wide one
+    high, wide = geo["LB"]["y"] + geo["LB"]["h"] - geo["LT"]["y"], geo["LB"]["w"]
+    lift = UPPER - high / 2 - geo["LT"]["y"]
+    moved["SHL"] = (-AIR - wide / 2 - centre(geo["LB"])[0], lift); moved["SHR"] = (W + AIR + wide / 2 - centre(geo["RB"])[0], lift)
+    side = AIR + wide + 4                 # room for a pressed key's ring
     r = lambda v: f"{v:.2f}".rstrip("0").rstrip(".")
     out = [f'<path d="{half(W*.2, LID-14, W*.6, GAP+28, 6, 6)}" fill="#0F1115" {LINE} />',
            f'<path d="{half(0, 0, W, LID, OUT, IN)}" fill="#1C1F26" {LINE} />',
@@ -71,8 +72,8 @@ for style in ("xbox", "ps", "switch"):
     for k, ps in groups.items():
         # masks are drawn in the picture's own units, so they move with their part
         out.append(f'<g transform="translate({r(moved[k][0])},{r(moved[k][1])})">' + "".join(ps) + "</g>")
-    w, h = W + 2 * PAD, LID + GAP + BASE + PAD - top
-    (DEV / f"dual-{style}.svg").write_text(f'<svg xmlns="http://www.w3.org/2000/svg" width="{r(w)}" height="{r(h)}" viewBox="{-PAD} {r(top)} {r(w)} {r(h)}" style="overflow:visible;display:block">' + "\n".join(out) + "</svg>\n")
+    w, h = W + 2 * side, LID + GAP + BASE + 2 * PAD
+    (DEV / f"dual-{style}.svg").write_text(f'<svg xmlns="http://www.w3.org/2000/svg" width="{r(w)}" height="{r(h)}" viewBox="{r(-side)} {-PAD} {r(w)} {r(h)}" style="overflow:visible;display:block">' + "\n".join(out) + "</svg>\n")
     new = {}
     for k, g in geo.items():
         part = "FACE" if k in "ABXY" else "SHL" if k in ("LB", "LT") else "SHR" if k in ("RB", "RT") else "D" if k[0] == "D" else k

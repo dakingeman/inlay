@@ -103,6 +103,7 @@ open class BoardHero(context: Context, protected var s: KeyboardSettings) : Hero
     protected fun onRight(l: String): Boolean { kb.steer(true, 0, 0); return kb.stepsTo(l) < 60 }
     private companion object { const val HALVES_IN = 6.7f; const val PC_SHAPE = 4.3f }
     /** The middle of the highlighted key, on the page. */
+    internal fun at() = spot()
     protected fun spot(): PointF { val r = kb.focusTargetForCheck(); return PointF(left + kb.left + r.centerX() * k, top + kb.top + r.centerY() * k) }
 }
 
@@ -153,7 +154,7 @@ class SticksHero(context: Context, s: KeyboardSettings, private val words: Strin
     override fun typed(text: String?) { if (mine) { line.write(if (text == null) line.text.dropLast(1) else (line.text + text).takeLast(MOST)) } }
     private fun lean(stick: String, x: Float, y: Float) { push[stick] = PointF(x, y); hands.stickPush = HashMap(push) }
     override fun start(still: Boolean) { if (mine) return; line.goal = words; done = 0; line.write(""); half(false, "f"); half(true, "j"); if (still) { done = 4; line.write(words.take(4)); lean("LS", -.8f, .2f); lean("RS", .5f, -.7f); return }
-        after(700) { go() } }
+        after(afterLead(700)) { go() } }
     override fun stop() { super.stop(); if (!mine) { push.clear(); hands.stickPush = emptyMap(); hands.held = emptySet() } }
     private fun half(r: Boolean, l: String) { kb.steer(r, 0, 0); for (i in 0 until 40) if (kb.stepTowards(l) != false) return }
     /** Both hands at once: one step for each stick every beat; whoever is on the next letter, and whose turn it is, types it. */

@@ -33,6 +33,27 @@ class TwoScreensTest : SettingsWalk() {
         for (b in ButtonStyle.values()) { val v = DevicePictureView(context); v.show(DeviceKind.DUAL, b, true); val dual = v.geoForTest()!!.keys().asSequence().toSet()
             v.show(DeviceKind.WIDE, b, true); assertEquals("$b", v.geoForTest()!!.keys().asSequence().toSet(), dual)
             assertEquals("$b: an upper and a lower screen", 2, DevicePicture.screenBoxes(context, DeviceKind.DUAL, b).size) } }
+    /** The close-up: bigger, and still every button; the whole device where that is what you choose. */
+    @Test fun closeToTheButtons() { for (b in ButtonStyle.values()) { val v = DevicePictureView(context); v.show(DeviceKind.DUAL, b, true); v.layout(0, 0, 900, 380); val far = v.screenInView(1)!!; v.goClose(true); val near = v.screenInView()!!
+            assertTrue("$b: ${near.width()} from ${far.width()}", near.width() > far.width() * 1.3f); val box = DevicePicture.load(context, DeviceKind.DUAL, b, true, close = true)!!.first.documentViewBox; val geo = v.geoForTest()!!
+            for (k in geo.keys()) geo.getJSONObject(k).let { g -> if (g.has("y")) assertTrue("$b $k is cut off or faded", g.getDouble("y") >= DevicePicture.CLOSE_FULL && g.getDouble("y") + g.getDouble("h") <= box.bottom) } }
+        val a = open(base.copy(picture = PictureChoice.TWO_SCREENS)); a.tabsForCheck(1, null); idle(300); val v = f<DevicePictureView>(a, "guidePicture"); assertTrue(v.close)
+        a.tabsForCheck(1, SettingsActivity.YOUR_CONTROLLER); idle(300); assertFalse("choosing the device shows all of it", v.close); a.finish() }
+    /** The move between the two: never far in one frame, no redrawing while it runs, and it ends on exactly the picture that stands there without it. */
+    @Test fun theGlideIsSmooth() { fun at(on: Boolean) = DevicePictureView(context).also { it.goClose(!on); it.show(DeviceKind.DUAL, ButtonStyle.XBOX, true); it.layout(0, 0, 900, 520) }
+        fun look(v: DevicePictureView): IntArray { val b = android.graphics.Bitmap.createBitmap(900, 520, android.graphics.Bitmap.Config.ARGB_8888); v.draw(android.graphics.Canvas(b)); return IntArray(900 * 520).also { b.getPixels(it, 0, 900, 0, 0, 900, 520); b.recycle() } }
+        /** The same to the eye: nothing sits a whole pixel from where it was (a spot of 10 by 10 pixels would be 25 lighter or darker). */
+        fun same(what: String, a: IntArray, b: IntArray) { for (y in 0 until 52) for (x in 0 until 90) { var d = 0; for (j in 0 until 10) for (i in 0 until 10) { val k = (y * 10 + j) * 900 + x * 10 + i; d += (a[k] ushr 24) - (b[k] ushr 24) }; assertEquals("$what, at ${x * 10}, ${y * 10}", 0f, d / 100f, 25f) } }
+        for (on in listOf(true, false)) { val v = at(on); val before = look(v); v.goClose(on, glide = true); same("it starts on the picture that was there", before, look(v)); var last = v.drawnRect()!!; var most = 0f; var frames = 0
+            while (v.glideLeft > 0) { idle(16); look(v); val r = v.drawnRect()!!; most = maxOf(most, Math.abs(r.top - last.top), Math.abs(r.width() - last.width())); last = r; frames++ }
+            val snap = at(on).also { it.goClose(on) }; assertArrayEquals("it ends where it belongs", look(snap), look(v)); assertTrue("$most px in one frame", most < 520 * .06f); assertTrue("$frames frames", frames in 30..40) }
+        // turned round half way: on from where it is
+        val v = at(true); look(v); v.goClose(true, glide = true); look(v); idle(250); look(v); val mid = v.drawnRect()!!; v.goClose(false, glide = true); look(v); assertEquals("no jump", mid.width(), v.drawnRect()!!.width(), 520 * .06f) }
+    /** In Settings the page decides, not the row: close on every page about buttons, whole where you choose the device, and nothing moves while you're on one. */
+    @Test fun onePlaceForEachPage() { val a = open(base.copy(picture = PictureChoice.TWO_SCREENS)); a.tabsForCheck(1, null); idle(300); val v = f<DevicePictureView>(a, "guidePicture")
+        for (d in listOf(null) + a.doorsForCheck(1)) { a.tabsForCheck(1, d); idle(400); assertEquals("$d", d != SettingsActivity.YOUR_CONTROLLER, v.close); val here = v.drawnRect()
+            for (r in rows(a)) { r.requestFocusFromTouch(); idle(30); assertEquals("$d, ${r.rowTitle}", d != SettingsActivity.YOUR_CONTROLLER, v.close); assertEquals("$d, ${r.rowTitle}: it moved", here, v.drawnRect()); assertEquals(0L, v.glideLeft) } }
+        a.finish() }
     @Test fun settingsSaysSo() { val a = open(base.copy(picture = PictureChoice.TWO_SCREENS)); a.tabsForCheck(1, null); idle(300)
         assertEquals(DeviceKind.DUAL, f<DevicePictureView>(a, "guidePicture").kind); a.finish() }
     /** On a Thor, Android's strip holds the button for the other screen: a new Inlay leaves it there, and a choice made by hand stays. */

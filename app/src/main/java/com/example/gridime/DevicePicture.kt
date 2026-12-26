@@ -95,8 +95,8 @@ enum class DeviceKind(val file: String, val screen: Screen) {
     WIDE("wide", Screen.OWN),
     VERTICAL("vertical", Screen.OWN_SMALL),
     REMOTE("remote", Screen.BESIDE),
-    /** A clamshell with two screens. What a setting does is acted out on the upper one, the bigger of the two. */
-    DUAL("dual", Screen.OWN);
+    /** A clamshell with two screens. What a setting does is acted out on the lower one, between the buttons; it is nearly square, so with few and big shapes. */
+    DUAL("dual", Screen.OWN_SMALL);
 
     /**
      * Where a setting is acted out (ScreenDemo). A new device has to say, or it doesn't compile: on its own screen; on its own
@@ -343,6 +343,10 @@ object DevicePicture {
 
     private val pictures = HashMap<String, Pair<SVG, JSONObject>>()
     private const val BARE_AIR = 22f
+    /** The close-up of a two-screen handheld: from here down (the kit's units, the lid ends at 270), and the upper screen is whole again from there. */
+    @Volatile internal var closeUps = true          // off only for the pictures that compare
+    internal const val CLOSE_TOP = 190f
+    internal const val CLOSE_FULL = 262f
     private val screens = HashMap<String, List<android.graphics.RectF>>()
 
     /** The device's screen in picture units: its largest visible rectangle. Null for pictures without one. */
@@ -366,7 +370,7 @@ object DevicePicture {
     }
 
     /** [outlinePx]: the outline's thickness on screen (its strokes don't scale); bigger for the full-screen picture. */
-    fun load(context: Context, kind: DeviceKind, style: ButtonStyle, sticks: Boolean = false, outlinePx: Float = DevicePictureView.OUTLINE_PX, bare: Boolean = false): Pair<SVG, JSONObject>? {
+    fun load(context: Context, kind: DeviceKind, style: ButtonStyle, sticks: Boolean = false, outlinePx: Float = DevicePictureView.OUTLINE_PX, bare: Boolean = false, close: Boolean = false): Pair<SVG, JSONObject>? {
         // The remote is the same for everyone; the others come in Xbox, PlayStation and Switch style,
         // and the vertical handheld also with sticks
         val name = when {
@@ -375,7 +379,7 @@ object DevicePicture {
             else -> "${kind.file}-${styleName(style)}"
         }
         val px = (outlinePx * 10).roundToInt() / 10f
-        val key = (if (px == DevicePictureView.OUTLINE_PX) name else "$name@$px") + if (bare) "-bare" else ""
+        val key = (if (px == DevicePictureView.OUTLINE_PX) name else "$name@$px") + (if (bare) "-bare" else "") + if (close) "-close" else ""
         pictures[key]?.let { return it }
         return runCatching {
             val assets = context.applicationContext.assets
@@ -387,7 +391,8 @@ object DevicePicture {
             val css = JSONObject(assets.open("devices/$name.json").bufferedReader().use { it.readText() })
             // without its bumpers and triggers: the picture starts at the body, a line's width above it
             val lb = css.optJSONObject("_geo")?.optJSONObject("LB")
-            if (bare && kind == DeviceKind.DUAL) svg.documentViewBox.let { b -> svg.setDocumentViewBox(b.left, b.left, b.width(), b.bottom - b.left) }      // the lid is all there is above: the same air on top as at the side
+            if (bare && kind == DeviceKind.DUAL) svg.documentViewBox.let { b -> svg.setDocumentViewBox(b.top, b.top, b.width() + 2 * (b.left - b.top), b.height()) }      // the same air at the sides as on top
+            else if (close && kind == DeviceKind.DUAL) svg.documentViewBox.let { b -> svg.setDocumentViewBox(b.left, CLOSE_TOP, b.width(), b.bottom - CLOSE_TOP) }
             else if (bare && lb != null) svg.documentViewBox.let { b -> val top = (lb.getDouble("y") + lb.getDouble("h")).toFloat() + BARE_AIR; svg.setDocumentViewBox(b.left, top, b.width(), b.bottom - top) }
             (svg to css).also { pictures[key] = it }
         }.getOrNull()
@@ -482,6 +487,51 @@ class DevicePictureView(context: Context) : View(context) {
     var bare = false
         set(v) { if (field != v) { field = v; cacheKey = ""; shown?.let { (k, st, sk) -> show(k, st, sk) } } }
 
+    /**
+     * The rule for a two-screen handheld (Emre, 26 Dec 2026): where a button is the point, the picture goes close to the buttons
+     * and the upper screen fades away; where the device itself is the point, you see all of it. It is the page that says which
+     * ([goClose]), never a single row or button, so the picture stays where it is while you are on a page.
+     */
+    var close = false
+        private set
+    /** How it goes from one to the other: at once, or in one calm move that starts after [rest] ms, from wherever the picture is right now. */
+    fun goClose(on: Boolean, glide: Boolean = false, rest: Long = 0L) {
+        if (on == close) return
+        val moves = glide && kind == DeviceKind.DUAL && animationsOn()
+        glideWants = if (moves) rest else -1L
+        fromPlace = if (moves && placedClose == close) lastPlace else null
+        fromMix = glideNow?.let { 1f - it.mix(SystemClock.uptimeMillis()) } ?: 0f
+        endGlide(); close = on; cacheKey = ""
+        shown?.let { (k, st, sk) -> show(k, st, sk) }
+    }
+    /** How long until it stands still (0: it does). */
+    val glideLeft: Long get() = glideNow?.let { (it.start + it.rest + Design.MOTION_GLIDE - SystemClock.uptimeMillis()).coerceAtLeast(0L) } ?: if (glideWants >= 0) glideWants + Design.MOTION_GLIDE else 0L
+
+    /**
+     * The move itself is cheap on purpose, so it can't stutter: the picture as it was and as it will be are each drawn once, and
+     * every frame only moves the two over each other while one takes the other's place. It ends on the sharp drawing itself.
+     * [from] is a place: the scale, and where picture unit (0, 0) lands, from the middle and the foot of the view.
+     */
+    private class Glide(val from: FloatArray, val mixed: Float, var start: Long, val rest: Long) {
+        var old: android.graphics.Bitmap? = null; var oldKey = ""
+        fun at(now: Long) = Design.EASE_GLIDE.getInterpolation(((now - start - rest) / Design.MOTION_GLIDE.toFloat()).coerceIn(0f, 1f))
+        /** How much of the new picture shows. */
+        fun mix(now: Long) = mixed + (1f - mixed) * at(now)
+        fun over(now: Long) = now - start - rest >= Design.MOTION_GLIDE
+    }
+    private var glideNow: Glide? = null
+    private var glideWants = -1L
+    private var fromPlace: FloatArray? = null
+    private var fromMix = 0f
+    /** Where the picture was last drawn, and which of the two it was. */
+    private var lastPlace: FloatArray? = null
+    private var placedClose = false
+    private fun endGlide() { glideNow?.old?.recycle(); glideNow = null }
+    private fun other() = shown?.let { (k, st, sk) -> DevicePicture.load(context, k, st, sk, OUTLINE_PX * inkScale, bare, !close)?.first }
+    /** Scale and offsets of the picture right now, on its way or not. */
+    private fun place(now: Long = SystemClock.uptimeMillis()): FloatArray? { val end = mapping(svg?.documentViewBox ?: return null); val g = glideNow ?: return end; val f = g.at(now)
+        val a = floatArrayOf(g.from[0], g.from[1] + width / 2f, g.from[2] + height); return FloatArray(3) { a[it] + (end[it] - a[it]) * f } }
+
     /** Which drawing is showing. */
     var kind: DeviceKind = DeviceKind.CONTROLLER
         private set
@@ -491,7 +541,7 @@ class DevicePictureView(context: Context) : View(context) {
         this.sticks = sticks
         shown = Triple(kind, style, sticks)
         screenBoxes = DevicePicture.screenBoxes(context, kind, style, sticks)
-        val loaded = DevicePicture.load(context, kind, style, sticks, DevicePictureView.OUTLINE_PX * inkScale, bare)
+        val loaded = DevicePicture.load(context, kind, style, sticks, DevicePictureView.OUTLINE_PX * inkScale, bare, close)
         svg = loaded?.first
         css = loaded?.second
         tightest = css?.optJSONObject("_geo")?.let { DevicePicture.tightestGap(it) } ?: Float.MAX_VALUE
@@ -537,7 +587,29 @@ class DevicePictureView(context: Context) : View(context) {
         super.onDetachedFromWindow()
         cache?.recycle(); cache = null; cacheKey = ""; before?.recycle(); before = null; beforeKey = ""
         morph?.let { it.before.recycle(); it.after?.recycle() }; morph = null
+        glideNow?.let { it.old?.recycle(); it.old = null; it.oldKey = "" }
     }
+    private val glidePaint = Paint(Paint.FILTER_BITMAP_FLAG); private val glideMatrix = android.graphics.Matrix()
+    private val arrivePaint = Paint(Paint.FILTER_BITMAP_FLAG).apply { xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.ADD) }
+    /** The picture drawn once into [into], with what's lit; up close the upper screen goes softly out of it. */
+    private fun render(picture: SVG, sheet: String, near: Boolean, into: android.graphics.Bitmap) { into.eraseColor(0); val c = Canvas(into); val w = into.width.toFloat(); val h = into.height.toFloat()
+        val options = RenderOptions.create().viewPort(0f, 0f, w, h); if (sheet.isNotEmpty()) options.css(sheet); picture.renderToCanvas(c, options)
+        if (near) picture.documentViewBox.let { b -> val sc = min(w / b.width(), h / b.height()); val oy = (h - b.height() * sc) / 2f - b.top * sc; val to = oy + DevicePicture.CLOSE_FULL * sc
+            fadePaint.shader = android.graphics.LinearGradient(0f, oy + b.top * sc, 0f, to, Color.TRANSPARENT, Color.BLACK, android.graphics.Shader.TileMode.CLAMP); c.drawRect(0f, 0f, w, to, fadePaint) } }
+    /** One frame of the move: both pictures at the same place, their shares adding up to one whole picture. */
+    private fun drawGlide(canvas: Canvas, g: Glide, at: FloatArray, sheet: String, now: Long) { val was = other() ?: return; val b = was.documentViewBox; val s0 = g.from[0]
+        val w = (b.width() * s0).roundToInt().coerceAtLeast(1); val h = (b.height() * s0).roundToInt().coerceAtLeast(1)
+        if (g.old == null || g.oldKey != sheet && g.mix(now) < .5f) { val first = g.old == null; val o = g.old ?: android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888).also { g.old = it }; render(was, sheet, !close, o); g.oldKey = sheet
+            if (first) g.start = maxOf(g.start, SystemClock.uptimeMillis()) }          // the clock starts when both are ready, so the first frames aren't skipped
+        val k = at[0] / min(w / b.width(), h / b.height()); val x = at[1] + b.left * at[0]; val y = at[2] + b.top * at[0]; val mix = g.mix(now); val end = mapping(svg!!.documentViewBox); val e = at[0] / end[0]
+        val layer = canvas.saveLayer(min(0f, x), min(0f, y), maxOf(width.toFloat(), x + w * k), maxOf(height.toFloat(), y + h * k), null)
+        glideMatrix.setScale(k, k); glideMatrix.postTranslate(x, y); glidePaint.alpha = 255 - (255 * mix).roundToInt(); canvas.drawBitmap(g.old!!, glideMatrix, glidePaint)
+        glideMatrix.setScale(e, e); glideMatrix.postTranslate(at[1] - end[1] * e, at[2] - end[2] * e); arrivePaint.alpha = (255 * mix).roundToInt(); canvas.drawBitmap(cache!!, glideMatrix, arrivePaint)
+        // An upper screen that is on its way past the top of its room goes out softly there, never cut off
+        val top = maxOf(-this.top.toFloat(), min(0f, y)); val past = top - (at[2] + WHOLE_TOP * at[0]); if (past > 0f) { val soft = SOFT_DP * dp
+            fadePaint.shader = android.graphics.LinearGradient(0f, top, 0f, top + soft, ((1f - min(1f, past / (soft / 2)) * (if (close) 1f - mix else mix)) * 255).roundToInt() shl 24, Color.BLACK, android.graphics.Shader.TileMode.CLAMP); canvas.drawRect(min(0f, x), top, maxOf(width.toFloat(), x + w * k), top + soft, fadePaint) }
+        canvas.restoreToCount(layer) }
+    private val fadePaint = Paint().apply { xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_IN) }
     private val morphPaint = Paint(Paint.FILTER_BITMAP_FLAG)
     private val shoulderPaint = Paint(Paint.FILTER_BITMAP_FLAG)
 
@@ -611,7 +683,7 @@ class DevicePictureView(context: Context) : View(context) {
     }
     private var screenBoxes: List<android.graphics.RectF> = emptyList()
     /** The device's own screen, in this view's pixels, as drawn (null for a controller or a remote). [which]: 1 is the lower one of two. */
-    fun screenInView(which: Int = 0): android.graphics.RectF? {
+    fun screenInView(which: Int = if (close && kind == DeviceKind.DUAL) 1 else 0): android.graphics.RectF? {
         val sb = screenBoxes.getOrNull(which) ?: return null; val b = svg?.documentViewBox ?: return null; val d = drawnRect() ?: return null
         val sc = d.width() / b.width()
         return android.graphics.RectF(d.left + (sb.left - b.left) * sc, d.top + (sb.top - b.top) * sc, d.left + (sb.right - b.left) * sc, d.top + (sb.bottom - b.top) * sc)
@@ -620,12 +692,11 @@ class DevicePictureView(context: Context) : View(context) {
     fun drawnRect(): android.graphics.RectF? {
         val b = svg?.documentViewBox ?: return null
         if (width <= 0 || height <= 0) return null
-        val sc = min(width / b.width(), height / b.height())
-        val l = (width - b.width() * sc) / 2f; val t = (height - b.height() * sc) / 2f
+        val at = place()!!; val sc = at[0]; val l = at[1] + b.left * sc; val t = at[2] + b.top * sc
         return android.graphics.RectF(l, t, l + b.width() * sc, t + b.height() * sc)
     }
     /** The part of the picture that is drawn on, as shares of its width and height. */
-    fun inkShare(): android.graphics.RectF = inks.getOrPut("$kind|${shown?.second}|$sticks|$bare") { val full = android.graphics.RectF(0f, 0f, 1f, 1f); val b = svg?.documentViewBox ?: return full
+    fun inkShare(): android.graphics.RectF = inks.getOrPut("$kind|${shown?.second}|$sticks|$bare|$close") { val full = android.graphics.RectF(0f, 0f, 1f, 1f); val b = svg?.documentViewBox ?: return full
         val w = 240; val h = (w * b.height() / b.width()).roundToInt().coerceAtLeast(1); val bmp = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888); svg!!.renderToCanvas(Canvas(bmp), RenderOptions.create().viewPort(0f, 0f, w.toFloat(), h.toFloat()))
         val px = IntArray(w * h); bmp.getPixels(px, 0, w, 0, 0, w, h); bmp.recycle(); var l = w; var t = h; var r = -1; var e = -1; for (i in px.indices) if (px[i] ushr 24 > 60) { val x = i % w; val y = i / w; l = min(l, x); r = maxOf(r, x); t = min(t, y); e = maxOf(e, y) }
         if (r < l) full else android.graphics.RectF(l / w.toFloat(), t / h.toFloat(), (r + 1f) / w, (e + 1f) / h) }
@@ -684,7 +755,9 @@ class DevicePictureView(context: Context) : View(context) {
         // Acted out on the pictured screen: the stick is pushed, or the arrow lit, only while the demo runs that way
         val acts = demo; val step = acts?.now(if (animationsOn()) now - demoStart else 0L)
         val arrow = acts != null && acts.by == "D-pad"
-        val lit = onThis((if (arrow && step!!.way != 0) setOf(if (step.way > 0) "Dright" else "Dleft") else if (arrow) emptySet() else held) + flashes.keys)
+        // A stick that is pushed is in use, so it lights like any pressed button
+        val pushed = stickPush.filterValues { hypot(it.x, it.y) > .05f }.keys
+        val lit = onThis((if (arrow && step!!.way != 0) setOf(if (step.way > 0) "Dright" else "Dleft") else if (arrow) emptySet() else held) + flashes.keys) + pushed
         val geo = css?.optJSONObject("_geo")
         // Sticks that move or click in are drawn by hand on top, so their own drawing steps aside
         val sticks = lit.filter { geo?.optJSONObject(it)?.has("stick") == true }
@@ -711,26 +784,27 @@ class DevicePictureView(context: Context) : View(context) {
             if (soft && !shouldersWhenUsed) { val b = before; val k = beforeKey; before = cache; beforeKey = cacheKey; cache = b; cacheKey = k }
             if (key != cacheKey || cache == null) {
             if (cache?.width != width || cache?.height != height) { cache?.recycle(); cache = android.graphics.Bitmap.createBitmap(width, height, android.graphics.Bitmap.Config.ARGB_8888) }
-            val c = cache!!
-            c.eraseColor(0)
-            val options = RenderOptions.create().viewPort(0f, 0f, width.toFloat(), height.toFloat())
-            if (sheet.isNotEmpty()) options.css(sheet)
-            picture.renderToCanvas(Canvas(c), options)
+            render(picture, sheet, close && kind == DeviceKind.DUAL, cache!!)
             cacheKey = key }
         }
         // lighting up: over the picture as it was. A press of your own is there at once
         val rise = if (!soft || !animationsOn() || (lit intersect onThis(flashes.keys)).isNotEmpty()) 1f else ((now - litFrom) / Design.MOTION_GUIDE.toFloat()).coerceIn(0f, 1f).let { it * it * (3 - 2 * it) }
+        if (glideWants >= 0) { val start = fromPlace ?: other()?.let { mapping(it.documentViewBox) }?.let { floatArrayOf(it[0], it[1] - width / 2f, it[2] - height) }
+            glideNow = start?.let { Glide(it, fromMix, now, glideWants) }; glideWants = -1L }
+        if (glideNow?.over(now) == true) endGlide()
+        val glide = glideNow; val at = place(now)!!
+        lastPlace = floatArrayOf(at[0], at[1] - width / 2f, at[2] - height); placedClose = close
         val box0 = picture.documentViewBox
-        if (geo == null || box0 == null || !shouldersWhenUsed) { val b = before
+        if (bare && kind == DeviceKind.DUAL) drawnRect()?.let { canvas.clipRect(it) }          // the shoulder keys sit beside the body: out of this picture
+        if (glide != null) { drawGlide(canvas, glide, at, sheet, now); postInvalidateOnAnimation() }
+        else if (geo == null || box0 == null || !shouldersWhenUsed) { val b = before
             if (rise < 1f && b != null && b.width == width && b.height == height) { canvas.drawBitmap(b, 0f, 0f, null); shoulderPaint.alpha = (255 * rise).toInt(); canvas.drawBitmap(cache!!, 0f, 0f, shoulderPaint) } else canvas.drawBitmap(cache!!, 0f, 0f, null) }
         if (geo == null) return
 
         // Picture units to view pixels (the picture is centred and keeps its shape)
-        val box = box0 ?: return
-        val scale = min(width / box.width(), height / box.height())
+        if (box0 == null) return
+        val scale = at[0]; val ox = at[1]; val oy = at[2]
         pictureScale = scale
-        val ox = (width - box.width() * scale) / 2f - box.left * scale
-        val oy = (height - box.height() * scale) / 2f - box.top * scale
         var animating = rise < 1f
 
         // Shoulder buttons only while used: everything else as drawn, each shoulder key at its own fade
@@ -1132,6 +1206,7 @@ class DevicePictureView(context: Context) : View(context) {
         private val inks = HashMap<String, android.graphics.RectF>()
         const val FLASH_MS = Design.MOTION_FLASH
         const val TALL_BOOST = 1.45f
+        private const val WHOLE_TOP = -2f; private const val SOFT_DP = 44f
         const val OUTLINE_PX = 2.5f   // the outline's thickness in the drawings (stroke-width, non-scaling)
         const val HOLD_DELAY_MS = Design.MOTION_HOLD_WAIT   // a tap is over before the hold mark starts
         val SHOULDERS = listOf("LB", "RB", "LT", "RT")
