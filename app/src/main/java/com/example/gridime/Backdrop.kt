@@ -189,10 +189,10 @@ class Backdrop(private val accent: Int, private val whatsNew: Boolean) : Drawabl
 
         /**
          * The brightest point of the top half, where the words sit: what words in the highlight colour are
-         * measured against (TutorialActivity.labelColor). A tiny render, once per screen.
+         * measured against (TutorialActivity.labelColor). A small render, once per screen; smaller misses the grain's brightest specks.
          */
         fun peak(accent: Int, whatsNew: Boolean): Int {
-            val w = 96; val h = 54
+            val w = 192; val h = 108
             val b = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888)
             Backdrop(accent, whatsNew).apply { setBounds(0, 0, w, h) }.draw(Canvas(b))
             var top = Color.BLACK

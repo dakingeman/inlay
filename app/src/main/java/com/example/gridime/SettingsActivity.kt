@@ -3021,7 +3021,7 @@ class SettingsActivity : Activity() {
             } with Sign.SEARCH
         )),
         Section("", listOf(
-            ActionRow(this, "Replay the tour", "A one-minute walk through, and the first tips again") {
+            ActionRow(this, "Replay the tour", "A one-minute walkthrough, and the first tips again") {
                 FirstTips.ALL.forEach { java.io.File(filesDir, it).delete() }          // the keyboard's own first tips too
                 startActivity(Intent(this, WelcomeActivity::class.java))
             } with Sign.TOUR,
@@ -3045,7 +3045,7 @@ class SettingsActivity : Activity() {
             ActionRow(this, "Send the link to your PC", if (resources.configuration.screenWidthDp < 420) "Or find inlay-windows on GitHub" else WINDOWS_URL.substringAfter("//")) {
                 runCatching { startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, WINDOWS_URL), null)) }
             } with Sign.SHARE,
-            InfoRow(this, "What comes along", "Theme, highlight colour, key shape, button signs and sounds. Moved buttons and learnt words stay here") with Sign.LOOK
+            InfoRow(this, "What comes along", "Theme, highlight colour, key shape, button icons and sounds. Moved buttons and learnt words stay here") with Sign.LOOK
         ), top = WindowsHeader(this, settings))
     )
 
@@ -3103,7 +3103,7 @@ class SettingsActivity : Activity() {
                 runCatching { startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
                     .setType(Backup.MIME).putExtra(Intent.EXTRA_TITLE, Backup.suggestedName()), REQUEST_BACKUP) }
             } with Sign.BACK_UP,
-            ActionRow(this, "Restore from backup", "Swaps your settings and learnt words for a saved file") {
+            ActionRow(this, "Restore from backup", "Swaps your settings and learnt words for the ones in a saved file") {
                 runCatching { startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
                     .setType("*/*"), REQUEST_RESTORE) }
             } with Sign.RESTORE
