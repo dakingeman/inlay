@@ -609,6 +609,8 @@ class ControlBar(context: Context) : View(context) {
         typeface = SettingsStyle.medium
         color = SettingsStyle.textSecondary
     }
+    /** The words' colour: lighter where the bar stands on Inlay's light. */
+    var ink: Int get() = text.color; set(v) { text.color = v; invalidate() }
     private var groups: List<List<HintPart>> = emptyList()
     private var shortLast: List<HintPart>? = null
     private val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG)

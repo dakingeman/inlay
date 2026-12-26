@@ -71,6 +71,9 @@ object Design {
     val TRACK: Int = Color.parseColor("#2E2E35")                   // control tracks, dots, the tour window's edge
     val SWITCH_OFF_TRACK: Int = Color.parseColor("#4A4B55")      // visible against the card; the light knob says "off"
     val DOT_IDLE: Int = Color.parseColor("#76797F")                // progress dots not yet reached: 3:1 on the brightest point of the tour's backdrop (TourContrastTest)
+    /** The same two on Inlay's light, which is brighter than a card: only for what stands straight on it (welcome, What's new, the button test). */
+    val LIGHT_TEXT_SECONDARY: Int = Color.parseColor("#A4A7AF")
+    val LIGHT_DOT_IDLE: Int = Color.parseColor("#84878E")
     val SWITCH_OFF_KNOB: Int = Color.parseColor("#C8C8CE")
     /** The one dark ink: text and marks on the highlight colour and on light surfaces. */
     val INK_DARK: Int = Color.parseColor("#0B0F17")
@@ -175,8 +178,7 @@ object Design {
     val BACKDROP_TOP: Int = Color.parseColor("#16171C")      // graphite, never flat black
     val BACKDROP_MID: Int = Color.parseColor("#101115")
     val BACKDROP_BOTTOM: Int = Color.parseColor("#0B0B0E")   // "Ink", the brand's darkest
-    const val BACKDROP_VIGNETTE = 0x3D                        // 24 % at the corners
-    const val BACKDROP_GRAIN = 6                              // fine grain against banding: white at up to 6/255 per pixel
+    const val BACKDROP_GRAIN = 6                              // fine grain against banding: up to 6/255 per pixel and colour
 
     // ---- Button badges (BadgePainter.kt) ---------------------------------------
     val BADGE_PLATE: Int = Color.parseColor("#F20A0A0D")     // the dark plate every badge sits on
@@ -301,9 +303,7 @@ object Design {
     const val PILL_STAY_MS = 1500L     // the quick switch's pill, from the last switch until it goes
     const val MOTION_CONTROL = 200L    // switches, option pickers, tabs
     const val MOTION_GUIDE = 240L      // the key and the button a lesson asks for light up
-    const val STAGE_DRIFT_MS = 24_000L // the light behind the welcome wanders once round in this long
-    const val STAGE_DRIFT = .06f       //   this far, as a share of the page
-    const val STAGE_DRIFT_STEP = 33L                //   a step this often: it goes about a pixel a step, more often costs and shows nothing
+    const val STAGE_DRIFT_STEP = 66L                // Inlay's light takes a step this often: about a seventh of a shade each
     const val MOTION_PAGE = 160L       // settings page change (the new page comes up from 40 %, never from blank)
     const val MOTION_PANEL = 260L      // keyboard preview sliding in and out
     const val MOTION_REVEAL_WAIT = 150L // the accent tray waits this long (a tap never opens it), then

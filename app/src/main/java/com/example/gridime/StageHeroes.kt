@@ -310,7 +310,7 @@ class ListHero(context: Context, private val groups: List<Pair<News, List<Small>
         groups.forEachIndexed { g, (k, list) -> val x = if (stacked) 0f else g * (cw + gap)
             t.typeface = SettingsStyle.medium; t.textSize = min(15 * far * dp, name); t.color = k.colour; p.style = Paint.Style.FILL; p.color = k.colour; val hy = y + row * HEAD * .36f; c.drawCircle(x + 4 * dp, hy, 4 * dp, p); c.drawText(k.word, x + 15 * dp, hy - (t.ascent() + t.descent()) / 2, t)
             list.forEachIndexed { i, it -> val cy = y + row * (HEAD + i + .5f); StageInk.tile(c, x + side / 2, cy, side, dp, Design.STAGE_SIGN_INK, solid, it.sign::draw)
-                t.typeface = SettingsStyle.medium; t.textSize = name; t.color = Design.TEXT_PRIMARY; c.drawText(it.name, x + left, cy - name * .2f, t); t.typeface = SettingsStyle.regular; t.textSize = more; t.color = Design.TEXT_SECONDARY; c.drawText(it.more, x + left, cy + more * 1.1f, t) }
+                t.typeface = SettingsStyle.medium; t.textSize = name; t.color = Design.TEXT_PRIMARY; c.drawText(it.name, x + left, cy - name * .2f, t); t.typeface = SettingsStyle.regular; t.textSize = more; t.color = Design.LIGHT_TEXT_SECONDARY; c.drawText(it.more, x + left, cy + more * 1.1f, t) }
             if (stacked) y += row * (HEAD + list.size + APART) } }
     private companion object { const val HEAD = .62f; const val APART = .35f; const val MORE = .86f }
 }

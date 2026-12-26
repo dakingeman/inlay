@@ -20,7 +20,7 @@ import android.os.SystemClock
  * the demo reports its runs; see TutorialActivity.every and runSteps). No new page goes without it.
  *
  * The look comes for free: a new page is only its Page entry (title, one sentence, button rows, demo).
- * The background ([Backdrop], lit from the top right for What's new, top left for the tour), the
+ * The background ([Backdrop]), the
  * "NEW IN [VERSION]" tag or "WELCOME TOUR" label, the window around the text box and keyboard, and the
  * user's highlight colour (presets and the slider alike) are all applied by TutorialActivity.
  * The sound showcase (Demo.SOUNDS) is a template too: it plays every pack in SoundPack, with its name tag. Long words

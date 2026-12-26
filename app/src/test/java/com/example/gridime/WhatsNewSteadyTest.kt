@@ -21,6 +21,7 @@ import java.time.Duration
  * animations move things, and none of them start that early.
  */
 @RunWith(RobolectricTestRunner::class)
+@org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)          // the light is painted in 16 bits, which only the real drawing code knows
 class WhatsNewSteadyTest {
     private val context get() = RuntimeEnvironment.getApplication()
     private fun idle(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))

@@ -11,8 +11,8 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * The tour and What's new, measured on their real backdrop (the brightest point of the light, where
- * words sit), with every preset colour and the colour sliders' extremes:
+ * The tour and What's new, measured on their real backdrop (the brightest point the light has in its whole
+ * round, anywhere on the page), with every preset colour and the colour sliders' extremes:
  * words at least 4.5:1, marks that carry meaning (dots, the cursor, the loop bar, the window's edge) at least 3:1.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -20,19 +20,22 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [34])
 class TourContrastTest {
 
-    /** The brightest point of the backdrop's top half (where the words sit), and of the whole screen. */
-    private fun brightest(accent: Int, whatsNew: Boolean): Pair<Int, Int> {
+    /** The seconds in the light's round when it is brightest somewhere on the page (the same for every highlight), and the one it holds. */
+    private val moments: List<Double> by lazy { val l = InlayLight(Design.BRAND_ACCENT)
+        fun top(t: Double) = (-8..8).maxOf { x -> (-5..5).maxOf { y -> l.at(x / 9f, y / 10f, t)[0] } }
+        (0 until 96).map { it / 4.0 }.sortedByDescending(::top).take(2) + InlayLight.STILL }
+
+    /** The brightest point the light ever has, anywhere on the page. */
+    private fun brightest(accent: Int): Int {
         val w = 960; val h = 540
-        val b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-        Backdrop(accent, whatsNew).apply { setBounds(0, 0, w, h) }.draw(Canvas(b))
-        var top = Color.BLACK; var all = Color.BLACK
-        for (y in 0 until h step 2) for (x in 0 until w step 2) {
-            val c = b.getPixel(x, y)
-            if (Color.luminance(c) > Color.luminance(all)) all = c
-            if (y < h / 2 && Color.luminance(c) > Color.luminance(top)) top = c
+        val b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888); var all = Color.BLACK
+        for (t in moments) {
+            val now = android.os.SystemClock.uptimeMillis(); org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(((t * 1000).toLong() - now).mod(24_000L)))
+            Backdrop(accent).apply { setBounds(0, 0, w, h); wanders = true }.draw(Canvas(b))
+            for (y in 0 until h step 2) for (x in 0 until w step 2) { val c = b.getPixel(x, y); if (Color.luminance(c) > Color.luminance(all)) all = c }
         }
         b.recycle()
-        return top or 0xFF000000.toInt() to (all or 0xFF000000.toInt())
+        return all or 0xFF000000.toInt()
     }
 
     private fun accents(): List<Pair<String, Int>> = Palette.accents +
@@ -48,24 +51,27 @@ class TourContrastTest {
             worst[what] = minOf(worst[what] ?: 99.0, r)
             if (r < min) problems += "$where$what: ${"%.2f".format(r)} (needs $min)"
         }
-        for ((name, accent) in accents()) for (wn in listOf(false, true)) {
-            val (top, all) = brightest(accent, wn)
+        for ((name, accent) in accents()) { val top = brightest(accent); val all = top; for (wn in listOf(false, true)) {
             where = (if (wn) "What's new" else "tour") + ", $name: "
             check("title", Design.TEXT_PRIMARY, top, 4.5)
-            check("body and row words", Design.TEXT_SECONDARY, top, 4.5)
+            check("body and row words", Design.LIGHT_TEXT_SECONDARY, top, 4.5)
             val label = TutorialActivity.labelColor(accent, wn)
             if (wn) check("NEW IN tag word on its tint", label, Contrast.over(Contrast.withAlpha(accent, Design.ALPHA_TINT_TAG), top), 4.5)
             else check("WELCOME TOUR label", label, top, 4.5)
-            check("page dot not reached", Design.DOT_IDLE, all, 3.0)
+            check("page dot not reached", Design.LIGHT_DOT_IDLE, all, 3.0)
             check("current page dot", accent, all, 3.0)
-            check("control bar words", Design.TEXT_SECONDARY, all, 4.5)
+            check("control bar words", Design.LIGHT_TEXT_SECONDARY, all, 4.5)
             check("loop line on the window's edge", accent, Design.TRACK, 3.0)
             // The current row: its marker (a graphic, 3:1) and bright words; the other rows are the body grey above
             check("current-row marker", TutorialActivity.markerColor(accent, wn), top, 3.0)
-            check("loop sign", Design.TEXT_SECONDARY, all, 3.0)
+            check("loop sign", Design.LIGHT_TEXT_SECONDARY, all, 3.0)
             // the window around the text box and keyboard: black, with one solid edge
             check("window edge on the backdrop", Design.TRACK, Color.BLACK, 1.3)
-        }
+            check("a sentence that says well done", TutorialActivity.labelColor(accent, false), top, 4.5)
+            check("a name that isn't lit, on its track", StageNames.quietInk(accent), Contrast.over(Contrast.withAlpha(StageNames.quietInk(accent), Design.STAGE_TRACK), top), 4.5)
+            for (n in News.entries) check("the word ${n.word}", n.colour, top, 4.5)
+            assertTrue("$where the peak used in the app is at least the brightest point seen", Color.luminance(Backdrop.peak(accent)) >= Color.luminance(top))
+        } }
         where = ""
         // The demo app inside the window: its text box, on the black window
         val box = SettingsStyle.surface

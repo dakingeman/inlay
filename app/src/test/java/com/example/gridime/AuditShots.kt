@@ -96,7 +96,7 @@ class AuditShots {
         val dir = File("build/audit/backdrops").apply { mkdirs() }
         for ((i, pair) in Palette.accents.withIndex()) for (wn in listOf(false, true)) {
             val b = Bitmap.createBitmap(480, 270, Bitmap.Config.ARGB_8888)
-            Backdrop(pair.second, wn).apply { setBounds(0, 0, 480, 270) }.draw(Canvas(b))
+            Backdrop(pair.second).apply { setBounds(0, 0, 480, 270) }.draw(Canvas(b))
             File(dir, "%02d-%s-%s.png".format(i, pair.first, if (wn) "whatsnew" else "tour")).outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }; b.recycle()
         }
         for ((name, idx) in listOf("lemon" to 6, "coral" to 9, "orchid" to 11, "ice" to 15)) {

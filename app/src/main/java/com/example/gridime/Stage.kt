@@ -155,7 +155,7 @@ class StageNames(context: Context, val names: List<String>, size: Float, val acr
     /** How far the filled shape stands out to the left of the words. */
     val out get() = pad / dp
     var on = 0; private set; private var was = -1; private var since = 0L
-    var lit = SettingsStyle.accent; var quiet = Design.TEXT_SECONDARY
+    var lit = SettingsStyle.accent; var quiet = if (across) quietInk(SettingsStyle.accent) else Design.LIGHT_TEXT_SECONDARY
     init { if (across) while (wide() > room * dp && t.textSize > 10 * dp) t.textSize -= dp / 2 }
     private fun part(n: String) = t.measureText(n) + lead + 2 * pad
     private fun wide() = names.sumOf { part(it).toDouble() }.toFloat() + 2 * edge
@@ -171,6 +171,8 @@ class StageNames(context: Context, val names: List<String>, size: Float, val acr
             t.color = if (i == on) Contrast.inkFor(lit) else quiet
             sign?.invoke(c, i, x + pad + WaySign.WIDTH / 2 * u, y, u, t); c.drawText(n, x + pad + lead, y - (t.ascent() + t.descent()) / 2, t); if (across) x += w }
         if (f < 1) postInvalidateOnAnimation() }
+    companion object { /** The names that aren't lit, on their track: it is a little lighter than the light it lies on, so they are too. */
+        fun quietInk(accent: Int): Int = Contrast.accentOn(Design.LIGHT_TEXT_SECONDARY, Contrast.over(Contrast.withAlpha(Design.LIGHT_TEXT_SECONDARY, Design.STAGE_TRACK + 6), Backdrop.peak(accent)), min = 4.6) }
 }
 
 /** The cover's headlines: a sign and a few words each, one under the other. */
@@ -193,7 +195,7 @@ class StageCue(context: Context, val buttons: List<ControllerButton>, style: But
     private val pen = BadgePainter(dp).apply { this.style = style; scale = size }
     private val p = Paint(Paint.ANTI_ALIAS_FLAG); private val gap = 9 * dp * size / 2
     var down = emptySet<ControllerButton>(); set(v) { if (field != v) { field = v; invalidate() } }
-    var ink = Design.TEXT_SECONDARY
+    var ink = Design.LIGHT_TEXT_SECONDARY
     override fun onMeasure(w: Int, h: Int) = setMeasuredDimension((buttons.sumOf { pen.width(it, real = true).toDouble() }.toFloat() + (gap * 2 + 9 * dp) * (buttons.size - 1) + 4 * dp).roundToInt(), (pen.height + 4 * dp).roundToInt())
     override fun onDraw(c: Canvas) { var x = 2 * dp; val y = height / 2f
         buttons.forEachIndexed { i, b ->
@@ -204,8 +206,8 @@ class StageCue(context: Context, val buttons: List<ControllerButton>, style: But
 }
 
 /** The light behind everything. A theme can take the whole page: its colour spreads from one point, as it does on the keyboard. */
-class StageGround(context: Context, whatsNew: Boolean) : View(context) {
-    private val base = Backdrop(SettingsStyle.accent, whatsNew)
+class StageGround(context: Context) : View(context) {
+    private val base = Backdrop(SettingsStyle.accent)
     private val p = Paint(Paint.ANTI_ALIAS_FLAG); private val cut = Paint(Paint.ANTI_ALIAS_FLAG).apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN) }
     private val dp = resources.displayMetrics.density
     private var tone: Tone? = null; private var was: Tone? = null; private var since = 0L; private var ox = 0f; private var oy = 0f
@@ -213,14 +215,11 @@ class StageGround(context: Context, whatsNew: Boolean) : View(context) {
     val part get() = if (since == 0L) 1f else ((SystemClock.uptimeMillis() - since) / Design.LIGHT_WAVE.toFloat()).coerceIn(0f, 1f)
     fun take(t: Tone?, x: Float, y: Float, at: Long = SystemClock.uptimeMillis()) { if (t === tone) return; was = tone; tone = t; ox = x; oy = y; since = at; invalidate() }
     override fun onSizeChanged(w: Int, h: Int, a: Int, b: Int) = base.setBounds(0, 0, w, h)
-    /** Inlay's own light wanders, slowly, by the clock: the next page goes on where this one was. One picture, moved: nothing is painted again. */
-    private val onward = Runnable { invalidate() }
+    /** Inlay's own light wanders, slowly: the next moment of it is painted beside everything else, then shown. */
+    private val onward: Runnable = Runnable { base.onward { invalidate() } }
     private val roams = WhatsNew.motionAllowed()
-    private val place = RectF()
-    private fun drift() { if (!roams || !drifts) return; val a = SystemClock.uptimeMillis() % Design.STAGE_DRIFT_MS / Design.STAGE_DRIFT_MS.toDouble() * 2 * Math.PI; val mx = width * Design.STAGE_DRIFT; val my = height * Design.STAGE_DRIFT
-        val x = mx * kotlin.math.sin(a).toFloat(); val y = my * kotlin.math.sin(2 * a).toFloat(); place.set(x - mx, y - my, width + mx + x, height + my + y); base.light = place }
     private fun fill(c: Canvas, t: Tone?) {
-        if (t == null) { drift(); return base.draw(c) }
+        if (t == null) { base.wanders = roams && drifts; return base.draw(c) }
         p.color = t.background; c.drawRect(0f, 0f, width.toFloat(), height.toFloat(), p)
         if (t.look?.pattern == RetroLook.Pattern.GRID) { p.color = t.look.patternColour; val g = GRID * dp; var x = g / 2; while (x < width) { c.drawRect(x, 0f, x + dp, height.toFloat(), p); x += g }; var y = g / 2; while (y < height) { c.drawRect(0f, y, width.toFloat(), y + dp, p); y += g } }
     }
@@ -254,7 +253,7 @@ class StageSteps(context: Context, private val of: Int, size: Float) : View(cont
 class StageView(val host: Activity, val page: StagePage, at: Int, of: Int, val settings: KeyboardSettings, private val whatsNew: Boolean, val room: android.util.SizeF) : FrameLayout(host) {
     private val dp = resources.displayMetrics.density
     val grid = StageGrid(room.width, room.height)
-    val ground = StageGround(host, whatsNew)
+    val ground = StageGround(host)
     val hero = page.hero(host, settings).also { it.page = this }
     private val style = settings.shownButtonStyle
     private val words = ArrayList<Pair<TextView, Boolean>>()          // and whether it's a quiet one
@@ -266,8 +265,8 @@ class StageView(val host: Activity, val page: StagePage, at: Int, of: Int, val s
     var steps: StageSteps? = null; private set
     /** Other words in the same place, with buttons in them or not. [good]: in your colour, something went right. */
     fun say(title: String?, words: String?, good: Boolean = false) { title?.let { heading?.text = it }
-        words?.let { w -> val old = line ?: return@let; val v = snug(w); if (good) (v as? TextView)?.setTextColor(SettingsStyle.accent); addView(v, indexOfChild(old), old.layoutParams); removeView(old); this.words.removeAll { it.first === old }; line = v } }
-    val bar = ControlBar(host).apply { show(style, if (Controls.of(host, settings).remote) page.keys.map { it.replace("{A}", "OK").replace("{B} Back", "Back").replace("{B} Close", "Back closes").replace("{L1} {R1}", "Up and down") } else page.keys) }
+        words?.let { w -> val old = line ?: return@let; val v = snug(w); if (good) (v as? TextView)?.setTextColor(TutorialActivity.labelColor(SettingsStyle.accent, false)); addView(v, indexOfChild(old), old.layoutParams); removeView(old); this.words.removeAll { it.first === old }; line = v } }
+    val bar = ControlBar(host).apply { ink = Design.LIGHT_TEXT_SECONDARY; show(style, if (Controls.of(host, settings).remote) page.keys.map { it.replace("{A}", "OK").replace("{B} Back", "Back").replace("{B} Close", "Back closes").replace("{L1} {R1}", "Up and down") } else page.keys) }
 
     init { clipChildren = false; addView(ground, LayoutParams(-1, -1)); build(at, of) }
 
@@ -291,11 +290,11 @@ class StageView(val host: Activity, val page: StagePage, at: Int, of: Int, val s
 
     private fun text(s: String, size: Float, quiet: Boolean, medium: Boolean, lines: Int) = TextView(host).apply {
         text = s; textSize = size; typeface = if (medium) SettingsStyle.medium else SettingsStyle.regular
-        setTextColor(if (quiet) Design.TEXT_SECONDARY else Design.TEXT_PRIMARY); includeFontPadding = false; maxLines = lines; breakStrategy = android.graphics.text.LineBreaker.BREAK_STRATEGY_BALANCED
+        setTextColor(if (quiet) Design.LIGHT_TEXT_SECONDARY else Design.TEXT_PRIMARY); includeFontPadding = false; maxLines = lines; breakStrategy = android.graphics.text.LineBreaker.BREAK_STRATEGY_BALANCED
         setLineSpacing(0f, if (size > 22) .93f else 1.24f); if (size > 22) letterSpacing = -.012f; tag = WORDS; words += this to quiet }
     /** The line under the title: plain words, or words with buttons in them. */
     private fun sentence(s: String, size: Float, w: Float, lines: Int = 3): View = if ('{' !in s) text(s, size, true, false, lines)
-        else BadgeLineView(host, HintText.parse(s), style, size, Design.TEXT_SECONDARY, Design.BADGE_ROW, wrap = true).apply { tag = WORDS }
+        else BadgeLineView(host, HintText.parse(s), style, size, Design.LIGHT_TEXT_SECONDARY, Design.BADGE_ROW, wrap = true).apply { tag = WORDS }
 
     /** The same, a little smaller where a long one would reach what's under it. */
     private fun snug(s: String): View { var size = lineSize; var v = sentence(s, size, lineRoom); while (lineHigh > 0 && size > 11 && tall(v, lineRoom) > lineHigh) { size -= 1; v = sentence(s, size, lineRoom) }; return v }
@@ -359,10 +358,10 @@ class StageView(val host: Activity, val page: StagePage, at: Int, of: Int, val s
     /** The page in a theme's own colours (null: Inlay's). */
     fun wear(t: Tone?, x: Float, y: Float) {
         val ink = if (t == null) Design.TEXT_PRIMARY else t.look?.inks?.get(KeyType.CHAR) ?: Contrast.inkFor(t.background); val lit = t?.ownHighlight ?: SettingsStyle.accent
-        val quiet = if (t == null) Design.TEXT_SECONDARY else Contrast.over(Contrast.withAlpha(ink, Design.STAGE_QUIET), t.background)
+        val quiet = if (t == null) Design.LIGHT_TEXT_SECONDARY else Contrast.over(Contrast.withAlpha(ink, Design.STAGE_QUIET), t.background)
         ground.take(t, x, y); val from = words.map { it.first.currentTextColor }; val t0 = SystemClock.uptimeMillis(); val n = names; val l0 = n?.lit ?: 0; val q0 = n?.quiet ?: 0
         val step = object : Runnable { override fun run() { val f = ((SystemClock.uptimeMillis() - t0) / (Design.LIGHT_WAVE * .8f)).coerceIn(0f, 1f)
-            words.forEachIndexed { i, (v, q) -> v.setTextColor(mix(from[i], if (q) quiet else ink, f)) }; n?.lit = mix(l0, lit, f); n?.quiet = mix(q0, quiet, f); n?.invalidate(); if (f < 1) postDelayed(this, 16) } }
+            words.forEachIndexed { i, (v, q) -> v.setTextColor(mix(from[i], if (q) quiet else ink, f)) }; n?.lit = mix(l0, lit, f); n?.quiet = mix(q0, if (t == null && n.across) StageNames.quietInk(lit) else quiet, f); n?.invalidate(); if (f < 1) postDelayed(this, 16) } }
         step.run()
     }
     companion object { const val WORDS = "words"; /** Where the middle of the keyboard's right half is, across the page. */ private const val RIGHT_HALF = .78f }

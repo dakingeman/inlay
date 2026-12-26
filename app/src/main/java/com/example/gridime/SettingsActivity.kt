@@ -812,7 +812,7 @@ class SettingsActivity : Activity() {
                 maxHeightDp = 4000f; tallBoost = false
                 importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             }
-            fullCaption = LiveCaption(context).apply { visibility = View.GONE; gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL }
+            fullCaption = LiveCaption(context, Design.LIGHT_TEXT_SECONDARY).apply { visibility = View.GONE; gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL }
             // The picture, then its caption under it, centred together. The caption's slot is as tall as its longest
             // words (set as the test starts), so the picture never moves when the words change (Emre, 8 Nov: the words
             // sat on the bottom of the upright handhelds)
@@ -2533,7 +2533,7 @@ class SettingsActivity : Activity() {
     private fun showFullTest() {
         fullShown = true
         fullPicture.accent = settings.activeAccent
-        fullBackdrop.background = Backdrop(settings.activeAccent, false)   // the tour's and What's new's own background
+        fullBackdrop.background = Backdrop(settings.activeAccent)   // the tour's and What's new's own background
         fullPicture.goClose(guidePicture.close)
         fullPicture.show(controls.kind, settings.shownButtonStyle, controls.sticks)
         fitFullColumn()

@@ -176,5 +176,5 @@ class YoursHero(context: Context, private val rows: List<Triple<Sign, String, St
     override fun onDraw(c: Canvas) { val step = min(height / rows.size.toFloat(), 82 * dp); val top = (height - step * rows.size) / 2; var size = min(step * .28f, 19 * dp); val side = min(step * .68f, width * .16f); val left = side + min(18 * dp, side * .38f)
         t.typeface = SettingsStyle.regular; t.textSize = size * .84f; val w = rows.maxOf { t.measureText(it.third) }; if (w > width - left) size *= (width - left) / w
         rows.forEachIndexed { i, (sign, name, more) -> val y = top + step * (i + .5f); StageInk.tile(c, side / 2, y, side, dp, SettingsStyle.accent, solid, sign::draw)
-            t.typeface = SettingsStyle.medium; t.textSize = size; t.color = Design.TEXT_PRIMARY; c.drawText(name, left, y - size * .22f, t); t.typeface = SettingsStyle.regular; t.textSize = size * .84f; t.color = Design.TEXT_SECONDARY; c.drawText(more, left, y + size * 1.02f, t) } }
+            t.typeface = SettingsStyle.medium; t.textSize = size; t.color = Design.TEXT_PRIMARY; c.drawText(name, left, y - size * .22f, t); t.typeface = SettingsStyle.regular; t.textSize = size * .84f; t.color = Design.LIGHT_TEXT_SECONDARY; c.drawText(more, left, y + size * 1.02f, t) } }
 }

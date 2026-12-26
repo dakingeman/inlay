@@ -11,7 +11,7 @@ import android.widget.TextView
  * combos as badges; pressing one names it. Everything comes from the Button guide's own rows, so the two never disagree.
  * Calm by design: one place to look (where your eyes already are), two lines at most, no list of every combo.
  */
-class LiveCaption(context: Context) : LinearLayout(context) {
+class LiveCaption(context: Context, private val quiet: Int = SettingsStyle.textSecondary) : LinearLayout(context) {
     private val dp = resources.displayMetrics.density
     private val title = TextView(context).apply {
         textSize = Design.TYPE_ROW; typeface = SettingsStyle.medium; setTextColor(SettingsStyle.textPrimary); gravity = Gravity.CENTER
@@ -30,8 +30,8 @@ class LiveCaption(context: Context) : LinearLayout(context) {
         if (line.isNullOrBlank()) return
         val parts = HintText.parse(line)
         val v = if (parts.none { it is HintPart.Badge || it is HintPart.Dpad }) TextView(context).apply {
-            text = line; textSize = Design.TYPE_CAPTION; setTextColor(SettingsStyle.textSecondary); gravity = Gravity.CENTER
-        } else BadgeLineView(context, parts, style, Design.TYPE_CAPTION, SettingsStyle.textSecondary, badgeScale = Design.BADGE_INLINE, wrap = true)
+            text = line; textSize = Design.TYPE_CAPTION; setTextColor(quiet); gravity = Gravity.CENTER
+        } else BadgeLineView(context, parts, style, Design.TYPE_CAPTION, quiet, badgeScale = Design.BADGE_INLINE, wrap = true)
             .apply { alignCentre = true }
         addView(v, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
             topMargin = (Design.SPACE_XS * dp).toInt() })

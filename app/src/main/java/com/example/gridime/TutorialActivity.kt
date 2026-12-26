@@ -490,7 +490,7 @@ class TutorialActivity : Activity(), KeyGridView.Listener {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             // Graphite with a soft light in the user's highlight colour; What's new is lit differently from the tour
-            background = Backdrop(settings.activeAccent, whatsNew)
+            background = Backdrop(settings.activeAccent)
             // The controller never "focuses" anything here (that is what drew a grey box
             // around the words): the whole screen listens for buttons instead.
             descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
@@ -3214,11 +3214,11 @@ class TutorialActivity : Activity(), KeyGridView.Listener {
     companion object {
         /** "WELCOME TOUR" or the "NEW IN" tag's words: the highlight colour, kept at 4.5:1 on the brightest backdrop behind them. */
         /** The current-row marker: your colour, lifted where needed to 3:1 on the backdrop's light (a graphic, not text). */
-        fun markerColor(accent: Int, whatsNew: Boolean): Int = Contrast.accentText(accent, Backdrop.peak(accent, whatsNew), min = 3.1)
+        fun markerColor(accent: Int, whatsNew: Boolean): Int = Contrast.accentText(accent, Backdrop.peak(accent), min = 3.1)
 
         fun labelColor(accent: Int, whatsNew: Boolean): Int {
-            val peak = Backdrop.peak(accent, whatsNew)
-            // 4.6, a hair over 4.5: the light is measured on a small render, so leave room for its rounding
+            val peak = Backdrop.peak(accent)
+            // 4.6, a hair over 4.5: room for rounding
             return Contrast.accentText(accent, if (whatsNew) Contrast.over(Contrast.withAlpha(accent, Design.ALPHA_TINT_TAG), peak) else peak, min = 4.6)
         }
 

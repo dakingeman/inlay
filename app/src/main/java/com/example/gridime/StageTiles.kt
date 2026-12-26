@@ -18,7 +18,7 @@ import kotlin.math.roundToInt
 enum class Tile(val title: String, val detail: String, val act: Long) {
     SCREENS("Two-screen handhelds", "Now with their own picture", 2900),
     SYMBOLS("More symbols", "A second page of them", 2600),
-    SETTINGS("Calmer Settings", "Shorter lists, clear signs", 2600),
+    SETTINGS("Calmer Settings", "Shorter lists, clear icons", 2600),
     ACCENTS("Accents at your pace", "Choose how long you hold", 2800),
     WALLPAPER("Your wallpaper's colours", "The theme keeps up with it", 3600),
     ENTER("Enter shows its job", "Search, Send or Next", 3600),

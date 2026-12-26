@@ -128,7 +128,7 @@ class ButtonSetupView(context: Context, before: FaceSetup = FaceSetup()) : View(
         if (w <= 0f || h <= 0f) return
         val now = SystemClock.uptimeMillis()
         if (stageOnly) { drawSlide(canvas, w, h, now); if (isShown) postInvalidateOnAnimation(); return }
-        val bd = backdrop ?: Backdrop(accent, false).also { backdrop = it }
+        val bd = backdrop ?: Backdrop(accent).also { backdrop = it }
         bd.setBounds(0, 0, width, height); bd.draw(canvas)
 
         // Room: the tour's rules. Wide = words beside the stage; short = the smaller title
@@ -165,7 +165,7 @@ class ButtonSetupView(context: Context, before: FaceSetup = FaceSetup()) : View(
         val base = y - text.ascent()
         canvas.drawText(lead, x, base, text)
         val leadW = text.measureText(lead)
-        text.color = SettingsStyle.textSecondary
+        text.color = Design.LIGHT_TEXT_SECONDARY
         canvas.drawText("· Step ${part + 1} of 3", x + leadW + Design.SPACE_S * dp, base, text)
         y += text.descent() - text.ascent() + (if (short) Design.SPACE_XS else Design.SPACE_S) * dp
 
@@ -178,7 +178,7 @@ class ButtonSetupView(context: Context, before: FaceSetup = FaceSetup()) : View(
         y += layout(canvas, title(), x, y + rise, width, 1.1f) + (if (short) Design.SPACE_XS else Design.SPACE_M) * dp
         text.alpha = 255; text.letterSpacing = 0f
 
-        text.typeface = SettingsStyle.regular; text.color = SettingsStyle.textSecondary
+        text.typeface = SettingsStyle.regular; text.color = Design.LIGHT_TEXT_SECONDARY
         text.textSize = (if (short) Design.TYPE_CAPTION else Design.TYPE_ROW) * sp
         y += layout(canvas, help(), x, y, width, 1.3f)
 
@@ -199,7 +199,7 @@ class ButtonSetupView(context: Context, before: FaceSetup = FaceSetup()) : View(
             if (!good) { ring.color = Contrast.withAlpha(Design.EDGE_CARD, ((Design.EDGE_CARD ushr 24) * fade).toInt()); ring.strokeWidth = Design.STROKE_HAIRLINE * dp
                 canvas.drawRoundRect(box, noteH / 2, noteH / 2, ring) }
             val ix = x + pad + icon / 2; val iy = y + noteH / 2
-            val ink = if (good) label() else SettingsStyle.textSecondary
+            val ink = if (good) label() else Design.LIGHT_TEXT_SECONDARY
             if (good) tick(canvas, ix, iy, icon / 0.84f, Contrast.withAlpha(ink, (255 * fade).toInt()), 1f, Design.STROKE_ICON)
             else { fill.color = Contrast.withAlpha(ink, (255 * fade).toInt()); canvas.drawCircle(ix, iy, icon * 0.16f, fill) }
             text.color = if (good) label() else SettingsStyle.textPrimary; text.alpha = (255 * fade).toInt()
@@ -235,11 +235,11 @@ class ButtonSetupView(context: Context, before: FaceSetup = FaceSetup()) : View(
             when {
                 done -> { fill.color = accent; canvas.drawCircle(dx, cy, dotR, fill); tick(canvas, dx, cy, dotR, Contrast.inkFor(accent), 1f, Design.STROKE_ICON) }
                 here -> { ring.color = accent; ring.strokeWidth = Design.STROKE_FOCUS * dp; canvas.drawCircle(dx, cy, dotR - dp, ring) }
-                else -> { ring.color = Design.DOT_IDLE; ring.strokeWidth = Design.STROKE_HAIRLINE * dp * 1.5f; canvas.drawCircle(dx, cy, dotR - dp, ring) }
+                else -> { ring.color = Design.LIGHT_DOT_IDLE; ring.strokeWidth = Design.STROKE_HAIRLINE * dp * 1.5f; canvas.drawCircle(dx, cy, dotR - dp, ring) }
             }
             if (!done) {
                 text.textAlign = Paint.Align.CENTER; text.typeface = SettingsStyle.medium; text.textSize = Design.TYPE_MIN * sp
-                text.color = if (here) label() else SettingsStyle.textSecondary
+                text.color = if (here) label() else Design.LIGHT_TEXT_SECONDARY
                 canvas.drawText("${i + 1}", dx, cy - (text.descent() + text.ascent()) / 2, text)
                 text.textAlign = Paint.Align.LEFT
             }
@@ -249,11 +249,11 @@ class ButtonSetupView(context: Context, before: FaceSetup = FaceSetup()) : View(
             val pipsW = if (pips == 0) 0f else (pips - 1) * pipGap + 2 * pipR
             val filled = when { done -> pips; here && i == 0 -> flow.step.ordinal; here && i == 1 -> flow.step.ordinal - 4; else -> 0 }
             for (k in 0 until pips) {
-                fill.color = if (k < filled) accent else Contrast.withAlpha(Design.DOT_IDLE, if (here) 255 else 120)
+                fill.color = if (k < filled) accent else Contrast.withAlpha(Design.LIGHT_DOT_IDLE, if (here) 255 else 120)
                 canvas.drawCircle(box.right - pad - pipsW + pipR + k * pipGap, cy, pipR, fill)
             }
             text.typeface = if (here) SettingsStyle.medium else SettingsStyle.regular; text.textSize = Design.TYPE_CAPTION * sp
-            text.color = if (here) SettingsStyle.textPrimary else SettingsStyle.textSecondary
+            text.color = if (here) SettingsStyle.textPrimary else Design.LIGHT_TEXT_SECONDARY
             val tx = dx + dotR + Design.SPACE_M * dp
             canvas.drawText(TextUtilsEllipsize(steps[i], box.right - pad - pipsW - Design.SPACE_M * dp - tx), tx, cy - (text.descent() + text.ascent()) / 2, text)
             y += rowDp * dp
@@ -303,7 +303,7 @@ class ButtonSetupView(context: Context, before: FaceSetup = FaceSetup()) : View(
         text.color = label(); canvas.drawText("Your buttons", x, base, text)
         if (captionTitle == null) {
             val leadW = text.measureText("Your buttons")
-            text.color = SettingsStyle.textSecondary
+            text.color = Design.LIGHT_TEXT_SECONDARY
             val step = "· Step ${part + 1} of 3"
             if (side && leadW + Design.SPACE_S * dp + text.measureText(step) > wordsW) { y += text.descent() - text.ascent(); canvas.drawText(step.removePrefix("· "), x, y - text.ascent(), text) }
             else canvas.drawText(step, x + leadW + Design.SPACE_S * dp, base, text)
@@ -403,7 +403,7 @@ class ButtonSetupView(context: Context, before: FaceSetup = FaceSetup()) : View(
                 ring.color = accent; ring.strokeWidth = (Design.STROKE_FOCUS + 1f * pulse) * dp
                 canvas.drawCircle(x, y, rr - ring.strokeWidth / 2f, ring)
             } else if (colour == 0) {
-                ring.color = Design.DOT_IDLE; ring.strokeWidth = Design.STROKE_HAIRLINE * dp * 1.5f
+                ring.color = Design.LIGHT_DOT_IDLE; ring.strokeWidth = Design.STROKE_HAIRLINE * dp * 1.5f
                 canvas.drawCircle(x, y, rr - ring.strokeWidth / 2f, ring)
             } else {
                 ring.color = Design.EDGE_CARD; ring.strokeWidth = Design.STROKE_HAIRLINE * dp
@@ -445,7 +445,7 @@ class ButtonSetupView(context: Context, before: FaceSetup = FaceSetup()) : View(
     private fun drawBar(canvas: Canvas, w: Float, h: Float, barH: Float) {
         fill.color = Design.EDGE_DIVIDER; canvas.drawRect(0f, h - barH, w, h - barH + max(1f, Design.STROKE_HAIRLINE * dp), fill)
         text.typeface = SettingsStyle.medium; text.textSize = Design.TYPE_CAPTION * sp; text.textAlign = Paint.Align.LEFT
-        text.color = SettingsStyle.textSecondary
+        text.color = Design.LIGHT_TEXT_SECONDARY
         badges.gapBadgeToText = Design.BADGE_TEXT_GAP
         val leave = HintText.parse(if (w / dp < 420) "Hold {START} Leave" else "Hold {START} Leave without changes")
         val cy = h - barH / 2
