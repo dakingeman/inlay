@@ -48,5 +48,15 @@ class TwoScreensTest : SettingsWalk() {
         val ways = WaysHero(a, KeyboardSettings.load(a), WayToType.values().toList(), WayToType.SPLIT); ways.measure(android.view.View.MeasureSpec.makeMeasureSpec(1000, 1 shl 30), android.view.View.MeasureSpec.makeMeasureSpec(500, 1 shl 30))
         assertTrue("Split is drawn as one keyboard", ways.kb.measuredWidth >= SplitRoom.need(Layouts.splitHalfUnits(Language.ENGLISH)) * a.resources.displayMetrics.density); a.finish()
         assertTrue("$names", "Type with both sticks" in names) }
+    /** The welcome there starts on the way you type, and picking Normal really goes back to it. */
+    @Test fun theWelcomeChangesTheWay() { device("AYN", "AYN Thor"); org.robolectric.RuntimeEnvironment.setQualifiers("w538dp-h444dp-land-369dpi"); base.copy(picture = PictureChoice.AUTO, split = true).save(context)
+        val a = org.robolectric.Robolectric.buildActivity(WelcomeActivity::class.java).setup().get(); idle(300)
+        fun tap(k: Int) { val t = android.os.SystemClock.uptimeMillis(); a.dispatchKeyEvent(android.view.KeyEvent(t, t, 0, k, 0)); idle(90); a.dispatchKeyEvent(android.view.KeyEvent(t, t + 90, 1, k, 0)); idle(800) }
+        tap(android.view.KeyEvent.KEYCODE_BUTTON_A); assertEquals(WayToType.SPLIT, (a.shown!!.hero as WaysHero).way)
+        tap(android.view.KeyEvent.KEYCODE_DPAD_LEFT); tap(android.view.KeyEvent.KEYCODE_BUTTON_A); assertFalse(KeyboardSettings.load(context).split); a.finish() }
+    /** Where Split doesn't fit, a page doesn't draw it either, whatever is saved. */
+    @Test fun noHalvesWhereTheyDontFit() { for (q in listOf("w480dp-h312dp-land-xhdpi", "w360dp-h640dp-port-xhdpi")) { org.robolectric.RuntimeEnvironment.setQualifiers(q); base.copy(picture = PictureChoice.HANDHELD, split = true).save(context)
+        val a = org.robolectric.Robolectric.buildActivity(NewsActivity::class.java).setup().get(); val h = FewerHero(a, KeyboardSettings.load(a)); h.measure(android.view.View.MeasureSpec.makeMeasureSpec(600, 1 shl 30), android.view.View.MeasureSpec.makeMeasureSpec(600, 1 shl 30))
+        assertTrue(q, h.kb.measuredWidth < SplitRoom.need(Layouts.splitHalfUnits(Language.ENGLISH)) * a.resources.displayMetrics.density); a.finish() } }
     private fun fresh(): KeyboardSettings { context.filesDir.walk().filter { it.isFile }.forEach { it.delete() }; return KeyboardSettings.load(context) }
 }

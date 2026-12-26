@@ -357,7 +357,7 @@ abstract class StageActivity : Activity() {
     protected open val counted: Int get() = pages.size
 
     /** The screen as it is, for what the keyboard can do here: these pages are drawn bigger, which makes the screen look narrower than it is. */
-    protected lateinit var real: Context; private set
+    internal lateinit var real: Context; private set
     override fun attachBaseContext(base: Context) { real = base; super.attachBaseContext(TourScale.wrap(base)) }
     override fun onCreate(saved: Bundle?) { setTheme(android.R.style.Theme_Material_NoActionBar_Fullscreen); super.onCreate(saved)
         Palette.init(this); SettingsStyle.init(this); settings = KeyboardSettings.load(this); JobHints.apply(settings); ButtonRoles.apply(settings); SettingsStyle.accent = settings.activeAccent

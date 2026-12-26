@@ -67,7 +67,7 @@ class WelcomeActivity : StageActivity() {
     override val counted get() = parts.count { it == Part.FIND || it == Part.WAY || it == Part.BASICS }
     override fun counts(i: Int) = if (parts[i] == Part.MORE || parts[i] == Part.READY) counted + 1 else parts.take(i + 1).count { it == Part.FIND || it == Part.WAY || it == Part.BASICS }
     private fun ways() = WayToType.usable(real, settings, JobHints.controller)
-    override fun onCreate(saved: android.os.Bundle?) { val s = KeyboardSettings.load(this); replay = s.tutorialDone; look = s.shownButtonStyle; way = WayToType.now(this, s, JobHints.controller); super.onCreate(saved) }
+    override fun onCreate(saved: android.os.Bundle?) { val s = KeyboardSettings.load(this); replay = s.tutorialDone; look = s.shownButtonStyle; way = WayToType.now(real, s, JobHints.controller); super.onCreate(saved) }
     override fun make(): List<StagePage> { look = settings.shownButtonStyle; JobHints.twoStick = way == WayToType.TWO_STICKS
         parts = listOfNotNull(Part.FIND.takeIf { !remote }, Part.WHICH.takeIf { !remote && look == ButtonStyle.SWITCH }, Part.WAY.takeIf { ways().size > 1 && !remote }, Part.BASICS, Part.MORE, Part.FASTER, Part.FIXING.takeIf { !remote }, Part.READY); return parts.map(::page) }
     private val rounds get() = listOfNotNull(Round.BASICS, Round.FASTER, Round.FIXING.takeIf { !remote })
@@ -106,7 +106,7 @@ class WelcomeActivity : StageActivity() {
     override fun press(code: Int) { val h = shown?.hero
         when { h is WaysHero && code == KeyEvent.KEYCODE_DPAD_LEFT -> if (h.step(-1)) feedback.move()
             h is WaysHero && code == KeyEvent.KEYCODE_DPAD_RIGHT -> if (h.step(1)) feedback.move()
-            h is WaysHero && code == KeyEvent.KEYCODE_BUTTON_A -> { way = h.way; if (way != WayToType.now(this, settings, JobHints.controller)) { settings = way.on(settings); settings.save(this) }; pages = make(); next() }
+            h is WaysHero && code == KeyEvent.KEYCODE_BUTTON_A -> { way = h.way; if (way != WayToType.now(real, settings, JobHints.controller)) { settings = way.on(settings); settings.save(this) }; pages = make(); next() }
             part == Part.MORE && code == KeyEvent.KEYCODE_BUTTON_X -> { feedback.confirm(); show(parts.lastIndex) }
             part == Part.READY && code == KeyEvent.KEYCODE_BUTTON_X -> { seen(); startActivity(Intent(this, SettingsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_NO_USER_ACTION)); feedback.confirm(); finish() }
             part == Part.READY && code == KeyEvent.KEYCODE_BUTTON_A -> { if (!on()) startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NO_USER_ACTION)); done() }
