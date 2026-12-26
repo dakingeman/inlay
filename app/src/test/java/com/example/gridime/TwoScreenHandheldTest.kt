@@ -11,13 +11,14 @@ import org.robolectric.shadows.ShadowBuild
  * A handheld with two built-in screens (Emre, 26 Dec 2026: "button mapping all the animations … all of that still works").
  * Android decides which screen the keyboard is on; when that changes it ends the keyboard and starts it again on the other
  * one (InputMethodManagerService, Android 13). That is what [on] does here, from the big screen to the small one and back, with
- * a button still held. The screens are pretend: sizes are the makers', densities a guess, so each small screen comes in two.
+ * a button still held. The screens are pretend: the Thor's and the Duo's sizes were
+ * read out on real ones (github.com/stormpanda/better-dual-screen-assistant, docs/devices); the others' density is a guess.
  * What a real one has to show: which screen the maker's own firmware picks, its pin button, touch and speed.
  */
 class TwoScreenHandheldTest : RealKeyboard() {
-    private val top = "w960dp-h540dp-land-xhdpi"
-    private val lower = listOf("w620dp-h540dp-land-xhdpi", "w496dp-h432dp-land-400dpi",            // nearly square, 1240 x 1080 (AYN Thor)
-        "w512dp-h384dp-land-xhdpi", "w640dp-h480dp-land-mdpi")                                      // 4:3, 1024 x 768 and 640 x 480
+    private val top = "w833dp-h468dp-land-369dpi"                                                   // AYN Thor and Retroid Pocket Duo: 1920 x 1080
+    private val lower = listOf("w538dp-h468dp-land-369dpi", "w640dp-h480dp-land-xhdpi",             // read out on a Thor (1240 x 1080) and a Duo (1280 x 960)
+        "w512dp-h384dp-land-xhdpi", "w640dp-h480dp-land-mdpi", "w480dp-h360dp-land-xhdpi")          // the pixels of a Pocket DS, an RG DS and an RG DDS; the density is a guess
     private val bad = linkedSetOf<String>()
     private fun check(ok: Boolean, what: String) { if (!ok) bad += what }
 
@@ -50,6 +51,13 @@ class TwoScreenHandheldTest : RealKeyboard() {
         for (low in lower) { on(top, ways[2].second); check(grid.twoStickOn, "top: two sticks is off"); on(low, ways[2].second)
             // where the halves fit, both hands are there
             if (grid.splitOnForCheck()) check(grid.twoStickOn, "$low: the halves show, two sticks is off") }
+        done() }
+
+    /** Settings offers Split on the Thor's and the Duo's lower screen, so it's there at every size (at Largest on a Thor it wasn't). */
+    @Test fun splitStaysAtEverySizeOnTheLowerScreen() { thor()
+        for (low in lower.take(2)) for (size in 0..2) { on(low, base.copy(split = true, twoStick = true, sizeLevel = size))
+            check(SplitRoom.splitPossible(context, Language.ENGLISH), "$low: Settings doesn't offer Split")
+            check(grid.splitOnForCheck() && grid.twoStickOn, "$low, size $size: split ${grid.splitOnForCheck()}, two sticks ${grid.twoStickOn}") }
         done() }
 
     /** Buttons moved by hand do their new job on both, and one held while the keyboard changes screen isn't stuck there. */

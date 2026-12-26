@@ -53,6 +53,7 @@ class FullHeightTest {
     @Test fun thorGetsAPinNoteAndNobodyElseDoes() {
         assertTrue(FullHeight.isThor("AYN", "AYN", "Thor"))
         assertTrue(FullHeight.isThor("ayn", "ayn", "AYN Thor"))
+        assertTrue("maker Odin, brand qti", FullHeight.isThor("Odin", "qti", "AYN Thor")); assertTrue(FullHeight.isThor("Odin", "qti", "AYN_Thor"))
         assertFalse(FullHeight.isThor("AYN", "AYN", "Odin2 Portal"))
         assertFalse("another maker's Thor is not an AYN Thor", FullHeight.isThor("Acme", "Acme", "Thor"))
         assertEquals("plain hint elsewhere", "Hint", FullHeight.hint("Hint", isThor = false))

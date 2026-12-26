@@ -93,6 +93,16 @@ class TwoScreenKeyboardTest {
         openKeyboard(); expect(false, "two built-in screens"); tvComesAndGoes()
     }
 
+    @Test fun clipOnScreen() {
+        // Retroid's clip-on second screen for one-screen handhelds. How it reports itself isn't known. If it says "plugged in", Android gives
+        // nothing to tell it from a TV by, and Automatic opens the TV panel: TV mode Off is the way round it, and has to work.
+        plug("Retroid", TvDetect.TYPE_EXTERNAL, TvDetect.CONNECTION_DIRECT)
+        openKeyboard(); expect(true, "a screen that says it's plugged in")
+        KeyboardSettings.load(context).copy(tvMode = TvMode.OFF).save(context)
+        service.onFinishInputView(false); service.onStartInputView(EditorInfo().apply { inputType = android.text.InputType.TYPE_CLASS_TEXT }, false)
+        shadowOf(Looper.getMainLooper()).idle(); expect(false, "TV mode Off")
+    }
+
     @Test fun thorIfItSaysBuiltIn() {
         plug("HDMI Screen", TvDetect.TYPE_EXTERNAL, TvDetect.CONNECTION_BUILT_IN)
         openKeyboard(); expect(false, "two built-in screens"); tvComesAndGoes()

@@ -27,8 +27,9 @@ object FullHeight {
 
     /** An AYN Thor, by maker and model. Everything else gets no note. */
     fun isThor(manufacturer: String? = Build.MANUFACTURER, brand: String? = Build.BRAND, model: String? = Build.MODEL): Boolean {
-        val maker = "${manufacturer.orEmpty()} ${brand.orEmpty()}".lowercase()
-        return "ayn" in maker && "thor" in model.orEmpty().lowercase()
+        // (some call themselves "Odin", brand "qti", with AYN only in the model: "AYN Thor")
+        val words = "${manufacturer.orEmpty()} ${brand.orEmpty()} ${model.orEmpty()}".lowercase().split(Regex("[^a-z0-9]+"))
+        return "thor" in words && ("ayn" in words || "odin" in words)
     }
 
     /** The setting's hint, with the Thor note added on a Thor. */

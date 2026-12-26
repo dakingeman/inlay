@@ -2485,7 +2485,8 @@ class KeyGridView(context: Context) : View(context) {
 
     private fun splitFits(w: Float) = (settings.split || closing) && allowSplit && !tv &&
         resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE &&
-        splitUnitFor(w) >= SPLIT_MIN_UNIT_DP * dp * fit      // a floor in real dp: Large and Largest narrow their keys to fit
+        // a floor in real dp: Large and Largest narrow their keys to fit, a hair past it where the normal size only just fits (a Thor's lower screen)
+        (splitUnitFor(w) >= SPLIT_MIN_UNIT_DP * dp * fit || w >= SplitRoom.need(splitHalf) * dp)
 
     /** The left edge of a window's keys. The windows sit in the bottom corners, the app showing between them. */
     private fun splitKeysLeft(right: Boolean) =
@@ -3805,6 +3806,9 @@ object SplitRoom {
     const val MIN_GAP_DP = 48f      // the least room between the windows, so they read as two
     const val MARGIN_DP = 6f        // the windows keep this clear of the screen's sides and bottom
 
+    /** The width Split needs at the normal size, in dp, with halves of [half] units. */
+    fun need(half: Float) = 2 * (half * MIN_UNIT_DP + 2 * EDGE_DP + MARGIN_DP) + MIN_GAP_DP
+
     /**
      * Whether this screen, held as it is now, has room for Split at the normal size. Larger sizes fit too: their
      * keys narrow a little to make room.
@@ -3812,8 +3816,7 @@ object SplitRoom {
     fun splitPossible(context: Context, language: Language): Boolean {
         val c = context.resources.configuration
         if (c.orientation != android.content.res.Configuration.ORIENTATION_LANDSCAPE) return false
-        val need = 2 * (Layouts.splitHalfUnits(language) * MIN_UNIT_DP + 2 * EDGE_DP + MARGIN_DP) + MIN_GAP_DP
-        return c.screenWidthDp >= need
+        return c.screenWidthDp >= need(Layouts.splitHalfUnits(language))
     }
 }
 
