@@ -134,17 +134,17 @@ internal class InlayLight(accent: Int) {
         fun at(px: Float, py: Float): Float { val dx = px - x; val dy = py - y; val across = -dx * s + dy * c; val along = dx * c + dy * s; val q = across * across; val w = near + (far - near) * (.5f + .5f * across / sqrt(q + .05f)); return fade(q / (w * w) + along * along * ll) }
     }
     companion object { /** Once round, in seconds; and the moment that stands for all of it where nothing moves. */ const val ROUND = 24.0; const val STILL = 10.0
-        private const val L0 = .188f; private const val L1 = .345f; private const val C0 = .008; private const val C1 = .058; private const val NEAR = 14.0; private const val FAR = 38.0; private const val RAMP = 1024
+        private const val L0 = .188f; private const val L1 = .345f; private const val C0 = .008; private const val C1 = .058; private const val NEAR = 14.0; private const val FAR = 38.0; private const val RAMP = 256
         private val EVEN = arrayOf(doubleArrayOf(.00243, .03493), doubleArrayOf(-.01175, .01182), doubleArrayOf(.00665, -.00224), doubleArrayOf(.00624, .00072), doubleArrayOf(-.00029, -.00089), doubleArrayOf(-.00226, .00048))
         /** exp(-q), looked up: three of them for every point of every picture. */
         private fun fade(q: Float): Float { val i = (q * FADE_STEPS).toInt(); return if (i < FADES.size) FADES[i] else 0f }
-        private const val FADE_STEPS = 1024f; private val FADES = FloatArray(12 * 1024) { exp(-(it + .5f) / FADE_STEPS) }
+        private const val FADE_STEPS = 256f; private val FADES = FloatArray(12 * 256) { exp(-(it + .5f) / FADE_STEPS) }
         /** The corners are a little darker. */
         fun corner(px: Float, py: Float): Float { val d = px * px * .3844f + py * py; return 1 - exp(-d * d * 2.2f) }
         private fun gamma(v: Double) = if (v <= .0031308) v.coerceAtLeast(0.0) * 12.92 else 1.055 * v.pow(1 / 2.4) - .055
-        private const val SHADE_STEPS = 32768f; private val ONE = android.util.Half.toHalf(1f)
+        private const val SHADE_STEPS = 16384f; private val ONE = android.util.Half.toHalf(1f)
         /** From light to the screen's own numbers, in 16 bits; the grain only ever adds, so its middle comes off here. The light never gets past a fifth of white. */
-        private val SHADES by lazy { ShortArray(6554) { android.util.Half.toHalf((gamma((it + .5) / SHADE_STEPS) - Design.BACKDROP_GRAIN / 2.0 / 255).toFloat()) } }
+        private val SHADES by lazy { ShortArray(3277) { android.util.Half.toHalf((gamma((it + .5) / SHADE_STEPS) - Design.BACKDROP_GRAIN / 2.0 / 255).toFloat()) } }
     }
 }
 
@@ -166,7 +166,7 @@ class Backdrop(private val accent: Int) : Drawable() {
 
     override fun draw(canvas: Canvas) {
         val b = bounds; if (b.width() <= 0 || b.height() <= 0) return
-        hardware = canvas.isHardwareAccelerated; val s = step(); val now = shown?.takeIf { it.fits(accent, b.width(), b.height()) && (it.step == s || hardware && s != HELD && it.step != HELD && s - it.step in 0..LATE) } ?: Picture(accent, b.width(), b.height(), s).also { shown = it }
+        hardware = canvas.isHardwareAccelerated; val s = step(); val now = shown?.takeIf { it.fits(accent, b.width(), b.height()) && (it.step == s || hardware && s != HELD && it.step != HELD && s - it.step in 0..LATE) } ?: Picture(accent, b.width(), b.height(), s, if (hardware && wanders) FIRST else POINTS).also { shown = it }
         place.setScale(b.width() / now.w.toFloat(), b.height() / now.h.toFloat()); place.postTranslate(b.left.toFloat(), b.top.toFloat()); now.light.setLocalMatrix(place)
         blit.shader = android.graphics.ComposeShader(now.light, GRAIN, android.graphics.PorterDuff.Mode.ADD); canvas.drawRect(b, blit)
     }
@@ -175,8 +175,8 @@ class Backdrop(private val accent: Int) : Drawable() {
         val s = step(); PAINTER.execute { val p = Picture(accent, w, h, s); MAIN.post { shown = p; ready() } } }
 
     /** One moment of the light, for a page of this size. */
-    private class Picture(val accent: Int, val wide: Int, val high: Int, val step: Long) {
-        private val small = sqrt(wide * high / POINTS); val w = (wide / small).roundToInt().coerceAtLeast(8); val h = (high / small).roundToInt().coerceAtLeast(8)
+    private class Picture(val accent: Int, val wide: Int, val high: Int, val step: Long, points: Float = POINTS) {
+        private val small = sqrt(wide * high / points); val w = (wide / small).roundToInt().coerceAtLeast(8); val h = (high / small).roundToInt().coerceAtLeast(8)
         private val calmed = calms
         fun fits(a: Int, w: Int, h: Int) = calmed == calms && a == accent && w == wide && h == high
         val light: android.graphics.BitmapShader
@@ -188,7 +188,7 @@ class Backdrop(private val accent: Int) : Drawable() {
     }
 
     companion object {
-        private const val POINTS = 160f * 90; private const val HELD = -1L; /** This many steps behind is still good to show, while the next is painted. */ private const val LATE = 8
+        private const val POINTS = 160f * 90; /** The very first one, while a page opens: the full one comes a moment later, from beside. */ private const val FIRST = 64f * 36; private const val HELD = -1L; /** This many steps behind is still good to show, while the next is painted. */ private const val LATE = 8
         private var shown: Picture? = null; @Volatile private var calm = Triple("", FloatArray(0), FloatArray(0)); @Volatile private var lit: Pair<Int, InlayLight> = 0 to InlayLight(0)
         private val PAINTER by lazy { java.util.concurrent.Executors.newSingleThreadExecutor { Thread(it, "light").apply { isDaemon = true; priority = Thread.MIN_PRIORITY + 1 } } }
         private val MAIN by lazy { android.os.Handler(android.os.Looper.getMainLooper()) }
@@ -203,8 +203,10 @@ class Backdrop(private val accent: Int) : Drawable() {
         private const val CALM = .85f; /** Off for the check that measures the words on the light at its brightest. */ @Volatile internal var calms = true
 
         /** Grain of its own for red, green and blue (or the tint would still show its steps), 0 to [Design.BACKDROP_GRAIN] shades. */
-        private val GRAIN by lazy { val n = 128; val rnd = java.util.Random(7); val one = android.util.Half.toHalf(1f)
-            val dots = ShortArray(n * n * 4) { if (it % 4 == 3) one else android.util.Half.toHalf((rnd.nextFloat() + rnd.nextFloat()) / 2 * Design.BACKDROP_GRAIN / 255) }
+        private val GRAIN by lazy { val n = 128; val one = android.util.Half.toHalf(1f); var x = 7
+            // (a plain way to draw lots: this runs while the first page opens)
+            fun lot(): Int { x = x * 1664525 + 1013904223; return x ushr 24 }
+            val shades = ShortArray(511) { android.util.Half.toHalf(it / 510f * Design.BACKDROP_GRAIN / 255) }; val dots = ShortArray(n * n * 4) { if (it % 4 == 3) one else shades[lot() + lot()] }
             val b = android.graphics.Bitmap.createBitmap(n, n, android.graphics.Bitmap.Config.RGBA_F16); b.copyPixelsFromBuffer(java.nio.ShortBuffer.wrap(dots)); android.graphics.BitmapShader(b, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT) }
 
         /**
