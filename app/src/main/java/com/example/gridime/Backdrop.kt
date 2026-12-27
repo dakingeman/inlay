@@ -213,7 +213,7 @@ class Backdrop(private val accent: Int) : Drawable() {
     override fun draw(canvas: Canvas) {
         val b = bounds; if (b.width() <= 0 || b.height() <= 0) return
         hardware = canvas.isHardwareAccelerated; val s = step(); val now = shown?.takeIf { it.fits(accent, b.width(), b.height()) && (it.step == s && it.of == calm || hardware && wanders && s != HELD && it.step != HELD && s - it.step in 0..LATE) } ?: Picture(accent, b.width(), b.height(), s, calm, null, if (hardware && wanders) FIRST else POINTS).also { shown = it; near = null }
-        place.setScale(b.width() / now.w.toFloat(), b.height() / now.h.toFloat()); place.postTranslate(b.left.toFloat(), b.top.toFloat()); now.light.setLocalMatrix(place)
+        place.setScale(b.width() / (now.w * now.grown).toFloat(), b.height() / (now.h * now.grown).toFloat()); place.postTranslate(b.left.toFloat(), b.top.toFloat()); now.light.setLocalMatrix(place)
         blit.shader = android.graphics.ComposeShader(now.light, GRAIN, android.graphics.PorterDuff.Mode.ADD); canvas.drawRect(b, blit)
     }
     /** The next moment of it, painted beside everything else; [ready] when it can be shown. */
@@ -225,13 +225,16 @@ class Backdrop(private val accent: Int) : Drawable() {
         private val small = sqrt(wide * high / points); val w = (wide / small).roundToInt().coerceAtLeast(8); val h = (high / small).roundToInt().coerceAtLeast(8)
         val calmed: Calmed; val of get() = calmed.of
         fun fits(a: Int, w: Int, h: Int) = a == accent && w == wide && h == high
-        val light: android.graphics.BitmapShader
+        val light: android.graphics.BitmapShader; /** The picture is this many times larger than what was worked out. */ val grown = if (enlarges) 3 else 1
         init { val across = maxOf(wide / high.toFloat(), NARROW); val k = "$w $h $across"; val dots = ShortArray(w * h * 4)
             val goal = goal.takeIf { it?.w == w && it.h == h && it.of == calm } ?: Calmed.of(calm, w, h).also { Backdrop.goal = it }; calmed = from?.let { (c, f) -> c.towards(goal, f) } ?: goal
             val q = corners.takeIf { it.first == k } ?: (k to FloatArray(w * h) { InlayLight.corner(((it % w + .5f) / w - .5f) * across, (it / w + .5f) / h - .5f) }).also { corners = it }
             (lit.takeIf { it.first == accent } ?: (accent to InlayLight(accent)).also { lit = it }).second.paint(dots, w, h, across, if (step == HELD) InlayLight.STILL else step * Design.STAGE_DRIFT_STEP / 1000.0, calmed, q.second)
             // (a new picture each time: the screen may still be drawing the last one)
-            val b = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.RGBA_F16); b.copyPixelsFromBuffer(java.nio.ShortBuffer.wrap(dots)); light = android.graphics.BitmapShader(b, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP) }
+            val b = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.RGBA_F16); b.copyPixelsFromBuffer(java.nio.ShortBuffer.wrap(dots))
+            val large = if (grown == 1) b else android.graphics.Bitmap.createBitmap(w * grown, h * grown, android.graphics.Bitmap.Config.RGBA_F16).also { Canvas(it).drawBitmap(b, null, android.graphics.Rect(0, 0, it.width, it.height), Paint(Paint.FILTER_BITMAP_FLAG)) }
+            // (said to the picture itself: a ComposeShader doesn't pass on the paint's own filter, and the light would grow in hard steps)
+            light = android.graphics.BitmapShader(large, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP); if (android.os.Build.VERSION.SDK_INT >= 33) light.filterMode = android.graphics.BitmapShader.FILTER_MODE_LINEAR }
     }
 
     companion object {
@@ -239,6 +242,7 @@ class Backdrop(private val accent: Int) : Drawable() {
         private var shown: Picture? = null; @Volatile private var corners = "" to FloatArray(0); @Volatile private var goal: Calmed? = null
         /** The calm of the last picture painted beside, on its way from page to page, and when that was. */ @Volatile private var near: Calmed? = null; @Volatile private var nearAt = 0L
         private const val EASE = 130f
+        /** Before Android 13 a picture inside a [android.graphics.ComposeShader] can't be told to grow smoothly, so it grows a little before. */ internal var enlarges = android.os.Build.VERSION.SDK_INT < 33
         @Volatile private var lit: Pair<Int, InlayLight> = 0 to InlayLight(0)
         private val PAINTER by lazy { java.util.concurrent.Executors.newSingleThreadExecutor { Thread(it, "light").apply { isDaemon = true; priority = Thread.MIN_PRIORITY + 1 } } }
         private val MAIN by lazy { android.os.Handler(android.os.Looper.getMainLooper()) }

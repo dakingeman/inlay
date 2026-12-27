@@ -92,6 +92,16 @@ class InlayLightTest {
     @Test fun theCalmGoesOver() { val a = Calmed.of(Calm(emptyList(), 0f, 0f), 40, 22); val b = Calmed.of(Calm.ALL, 40, 22); var at = a; var most = 0f; var n = 0
         while (at !== b && n++ < 40) { val next = at.towards(b, .22f); most = maxOf(most, (0 until 880).maxOf { kotlin.math.abs(next.left[it] - at.left[it]) }); at = next }; assertTrue("$n steps", at === b && n in 6..30); assertTrue("no jump: $most", most < .2f) }
 
+    /** The small picture is made large without a step: from row to row and column to column the light never moves by a shade (the Odin, lab 32: up to 4 shades every 12 rows). */
+    @Test fun noStepsWhenItIsMadeLarge() { for (way in listOf(false, true)) { Backdrop.enlarges = way; val b = Bitmap.createBitmap(1920, 1080, Bitmap.Config.ARGB_8888)
+        for (second in listOf(3, 10, 17)) { org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMillis((second * 1000L - android.os.SystemClock.uptimeMillis()).mod(24_000L))); Backdrop(Design.BRAND_ACCENT).apply { wanders = true; calm = Calm(emptyList(), .1f, .16f); setBounds(0, 0, 1920, 1080) }.draw(Canvas(b))
+            val px = IntArray(1920 * 1080); b.getPixels(px, 0, 1920, 0, 0, 1920, 1080); var most = 0f; var where = ""
+            fun mean(x: Int, y: Int, down: Boolean): Float { var s = 0; for (k in 0 until 240) s += Color.blue(if (down) px[(y + k) * 1920 + x] else px[y * 1920 + x + k]); return s / 240f }
+            for (x in 0..1680 step 240) { var was = mean(x, 0, false); for (y in 1 until 1080) { val m = mean(x, y, false); if (kotlin.math.abs(m - was) > most) { most = kotlin.math.abs(m - was); where = "row $y at $x" }; was = m } }
+            for (y in 0..720 step 240) { var was = mean(0, y, true); for (x in 1 until 1920) { val m = mean(x, y, true); if (kotlin.math.abs(m - was) > most) { most = kotlin.math.abs(m - was); where = "column $x at $y" }; was = m } }
+            println("steps, enlarged first $way, second $second: $most, $where"); assertTrue("enlarged first $way, second $second: $most shades, $where", most < 1f) } }
+        Backdrop.enlarges = android.os.Build.VERSION.SDK_INT < 33 }
+
     @Test fun theLastPictureIsTheFirst() { val l = InlayLight(Design.BRAND_ACCENT); for (x in listOf(-.8f, 0f, .5f)) assertEquals(l.at(x, .1f, 0.0)[0], l.at(x, .1f, 23.9999)[0], .001f) }
 
     /** On the screen, away from the calm behind the words: the recipe's colours, and the grain neither brightens nor tints them. */
