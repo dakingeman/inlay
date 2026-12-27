@@ -1,4 +1,4 @@
-<h1 align="center">Inlay: a keyboard for your game controller on Android</h1>
+<h1 align="center">Inlay: a keyboard for your controller on Android</h1>
 
 <p align="center">
   <picture>
