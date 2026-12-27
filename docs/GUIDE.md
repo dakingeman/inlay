@@ -13,6 +13,7 @@ Everything the app does, in one place. New here? The [front page](../README.md) 
 | **Three ways to type** | Normal, Split and Two sticks. Pick one from its picture in Settings → Keyboard, or hold RT and press the left stick to switch while you type. |
 | **Two sticks** | Each stick moves its own highlight on its half of the split keyboard. LB types the left one, RB the right one, and the D-pad moves the text cursor. LT and RT can type instead. Needs a controller with two sticks and a screen wide enough for Split. |
 | **Button mapping** | Twelve jobs, such as Type, Delete, Space, Shift and Enter. Put each on the button you like: the two swap places, so nothing gets lost. The hints on the keys follow. |
+| **Combinations** | Every button combination in one place, with your own buttons: Settings → Buttons → Combinations. |
 | **Fewer keys** | Hides the keys your buttons already do, such as Shift, Delete, Space and Enter, so you see more of the app behind. |
 | **Word suggestions that learn** | Words you probably mean show in the top row as you type. Press the right stick in for the first, or move up and pick one. It learns the names and titles you use, and only keeps a word once you've really typed it. |
 | **Hold A for accents** | Hold A on a letter and its accents rise into the top row: let go on the one you want. Hold the full stop for punctuation (, ? ! ' " : ; …), and .com in web addresses for other endings like .net, .org and your language's own. |

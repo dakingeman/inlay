@@ -55,6 +55,7 @@ https://github.com/user-attachments/assets/723c8fae-523f-497d-ab7a-cccda66b2d7c
 <tr><td><b>Copy, paste and undo</b><br>All on the controller, plus your last six copies.</td><td><b>Split keyboard</b><br>Two halves at the sides, so you still see the app.</td></tr>
 <tr><td><b>Learns your words</b><br>Names and titles you type come up next time. They stay on your device.</td><td><b>TV mode</b><br>Turns on by itself and works with just the remote.</td></tr>
 <tr><td><b>Nine sound packs</b><br>From soft clicks to a typewriter.</td><td><b>A tour you play</b><br>Learn the buttons by typing, in tiny lessons.</td></tr>
+<tr><td colspan="2"><b>Combinations</b><br>Every button combination in one place, with your own buttons.</td></tr>
 </table>
 
 There's more in [the full guide](docs/GUIDE.md).

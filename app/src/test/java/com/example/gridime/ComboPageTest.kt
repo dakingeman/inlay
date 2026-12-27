@@ -72,6 +72,21 @@ class ComboPageTest {
             a.finish(); idle(50) }
         assertEquals("", wrong.joinToString("\n")) }
 
+    /** What the example promises is what a real text box does with the keyboard's own edits, not what we think it does. */
+    @Test fun theExamplesAreTrue() { val rows = ButtonCombos.of(KeyboardSettings(undoCombo = true), WayToType.values().toList(), true)
+        fun example(title: String) = rows.single { it.title == title }.example.split(" > ")
+        for ((title, act) in listOf<Pair<String, (android.view.inputmethod.InputConnection, android.widget.EditText) -> Unit>>(
+            Combo.UNDO.label to { _, e -> e.onKeyShortcut(android.view.KeyEvent.KEYCODE_Z,          // (Ctrl + Z, what TextOps.undo sends; no real window here to carry it)
+                android.view.KeyEvent(0, 0, android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_Z, 0, android.view.KeyEvent.META_CTRL_ON or android.view.KeyEvent.META_CTRL_LEFT_ON)) }, Hold.WHOLE_WORDS.label to { ic, _ -> TextOps.deleteWordBefore(ic) },
+            ButtonCombos.JUMP to { ic, e -> val at = TextOps.wordBoundary(e.text, e.selectionStart, -1); ic.setSelection(at, at) })) {
+            val a = Robolectric.buildActivity(android.app.Activity::class.java).setup().get(); val e = android.widget.EditText(a); a.setContentView(e); e.requestFocus(); idle(100)
+            val ic = e.onCreateInputConnection(android.view.inputmethod.EditorInfo())!!; val (before, after) = example(title)
+            // typed letter by letter, as the keyboard does; the undo example starts from a word just deleted
+            "good night".forEach { ic.commitText(it.toString(), 1); idle(120) }
+            if (before == "good |") { TextOps.deleteWordBefore(ic); idle(120) }
+            fun now() = e.text.toString().let { it.take(e.selectionStart) + "|" + it.drop(e.selectionStart) }
+            assertEquals("$title: before", before, now()); act(ic, e); idle(200); assertEquals("$title: after", after, now()); a.finish() } }
+
     @Test fun xbox() = check(1f, ButtonStyle.XBOX)
     @Test fun playStationMoved() = check(1f, ButtonStyle.PLAYSTATION, moved = true)
     @Test fun nintendoTwoSticks() = check(1f, ButtonStyle.SWITCH, two = true)

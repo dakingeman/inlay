@@ -63,7 +63,7 @@ object ButtonCombos {
             ButtonCombo(TYPING, Combo.QUICK_SYMBOL.label, "$symbols + $type", "One symbol, then back to letters", "ready| > ready?|").takeIf { on(Combo.QUICK_SYMBOL) },
             ButtonCombo(TYPING, Hold.FULL_STOP.label, JobHints.t(Job.SPACE, 2), "Two quick spaces after a word", "done| > done. |").takeIf { s.doubleSpacePeriod && on(Hold.FULL_STOP) },
             ButtonCombo(TYPING, Hold.SEND.label, "hold ${JobHints.t(Job.ENTER)}", "In chats where Enter makes a new line", "on my way| > Sent").takeIf { on(Hold.SEND) },
-            ButtonCombo(FIXING, Combo.UNDO.label, JobHints.t(Combo.UNDO), "Takes back the last change", "good night| > good|").takeIf { on(Combo.UNDO) },
+            ButtonCombo(FIXING, Combo.UNDO.label, JobHints.t(Combo.UNDO), "Takes back the last change", "good | > good night|").takeIf { on(Combo.UNDO) },
             ButtonCombo(FIXING, Hold.WHOLE_WORDS.label, "hold ${JobHints.t(Job.DELETE)}", "Letters first, then whole words", "good night| > good |").takeIf { on(Hold.WHOLE_WORDS) },
             ButtonCombo(FIXING, JUMP, "$shift + $cursor", jumps, jump).takeIf { on(Combo.JUMP_WORD_LEFT) && on(Combo.JUMP_WORD_RIGHT) },
             // In Two sticks, Shift can be the left stick's own click, under the D-pad's thumb: Symbols does it too
