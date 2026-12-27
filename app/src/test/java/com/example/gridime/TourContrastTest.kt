@@ -10,6 +10,9 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
+/** The light of Inlay for Windows is one for the whole app: a check that ended on the last page would hand it to the next one, under another clock. */
+internal fun noWindowsLight() { WindowsLight.come(android.os.SystemClock.uptimeMillis()); WindowsLight.go(); org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(1000)); check(WindowsLight.day(android.os.SystemClock.uptimeMillis()) == null) }
+
 /**
  * The tour and What's new, measured on their real backdrop (the brightest point the light has in its whole
  * round, anywhere on the page), with every preset colour and the colour sliders' extremes:
@@ -19,6 +22,7 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34])
 class TourContrastTest {
+    @org.junit.Before fun inlaysOwnLight() { WindowsLight.come(0, now = true); noWindowsLight() }          // as if the check before this one had ended on the last page
 
     /** The seconds in the light's round when it is brightest somewhere on the page (the same for every highlight), and the one it holds. */
     private val moments: List<Double> by lazy { val l = InlayLight(Design.BRAND_ACCENT)

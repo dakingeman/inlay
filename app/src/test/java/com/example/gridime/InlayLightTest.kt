@@ -17,6 +17,7 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34])
 class InlayLightTest {
+    @org.junit.Before fun inlaysOwnLight() = noWindowsLight()
     /** Version 1, for the switch: second, x, y; how much light; red, green, blue in shades, before the grain. For the highlight #72D6E8. */
     private val locked = listOf(
         floatArrayOf(0f, -0.6f, -0.3f, 0.33606f, 21.54f, 31.48f, 41.34f),
