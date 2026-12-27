@@ -20,6 +20,10 @@
   <img src="docs/images/badges/internet.svg" alt="No internet permission">
 </p>
 
+<p align="center">
+  <a href="https://github.com/dakingeman/inlay-windows"><img src="docs/images/badges/inlay-for-windows.svg" alt="Inlay for Windows" height="60"></a>
+</p>
+
 **Type with your game controller on Android.** Made for handhelds like the AYN Odin, Retroid Pocket, Anbernic and AYANEO. Works with any connected gamepad, and on your TV with just the remote.
 
 Free and open source. No ads, no tracking, no internet permission.
@@ -44,8 +48,6 @@ https://github.com/user-attachments/assets/635a6442-8b1b-45bf-a97e-abd786b63c2c
 <p align="center"><img src="docs/images/1.4/devices.png" alt="Made for what you hold: a controller, a handheld, one with two screens, a vertical handheld, a TV remote and a PC keyboard" width="100%"></p>
 
 <p align="center"><img src="docs/images/1.4/looks.png" alt="Make it yours: twelve looks for the keyboard, in different colours and key shapes" width="100%"></p>
-
-<p align="center"><a href="https://github.com/dakingeman/inlay-windows"><img src="docs/images/1.4/windows.png" alt="Use Windows with your controller: point and click, move windows, switch windows and type. Opens the page of Inlay for Windows" width="100%"></a></p>
 
 ## Also in there
 
@@ -154,6 +156,7 @@ If something goes wrong on yours, please [tell me](https://github.com/dakingeman
 * Photos in the pictures: [Aniket Deole](https://unsplash.com/photos/M6XC789HLe8) on Unsplash, and moinzon, binmassam, Philippsaal, waytoospicy, cocoparisienne, Ylanite, onkelglocke, NinaSagemerten, suju-foto, dinkobraz and others on [Pixabay](https://pixabay.com). Thank you. They're under those sites' own licences, not GPL. The names of games belong to their makers, who have nothing to do with Inlay.
 * All sounds were made for this project from scratch. `tools/sounds.py` makes them and `tools/soundcheck.py` checks them (rules in `docs/brand/SOUND.md`).
 * The 1.1 icon refresh followed the testing checklist from [logo-design-skill](https://github.com/kaankiziltug/logo-design-skill).
+* The Android robot is reproduced or modified from work created and shared by Google and used according to terms described in the [Creative Commons](https://creativecommons.org/licenses/by/3.0/) 3.0 Attribution License. Android is a trademark of Google LLC.
 * The games, films and other apps in the pictures are made up. The keyboards and devices are the app's own.
 
 </details>
