@@ -31,7 +31,7 @@ Every change to Inlay goes through this list before it's released, so a new feat
 ## 4. The repo: everyone can see it
 
 - [ ] `CHANGELOG.md`: what's new, in plain words, newest first.
-- [ ] `README.md`: the Features table, the Controls image and its text table, and the "See all N screens" count.
+- [ ] `docs/GUIDE.md`: the Features table and the button tables. `README.md` stays short: change it only for the headline things, and the pictures.
 - [ ] **Images and clips:** remake anything the update changes in `docs/visuals-src` (see its README): the README images, the teaser and a What's new clip for the release, drawn by the app's own code (the clip has a template: "The next What's new clip" in that README). It goes at the top of the GitHub release, and into `docs/images/`.
 - [ ] Visuals: new or changed cards come from `tools/video/pack.html` (1600 × 900, the app's real layouts). Check every image at full size: 24 px between badges and words, nothing touching or overlapping, and the cards that didn't change still come out identical.
 - [ ] `DESIGN_GUIDE.md` if any look, motion or sound value changed.
