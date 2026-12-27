@@ -139,6 +139,9 @@ class EverySwapTest {
         pick(v, Job.KEYBOARD_SIZE, Y, full); assertTrue("Space needs its button", KeyboardSettings.load(context).jobMapFor("full").isDefault); press(v, KeyEvent.KEYCODE_DPAD_DOWN, full)
         pick(v, Job.KEYBOARD_SIZE, KeyEvent.KEYCODE_BUTTON_START, full); assertEquals("Enter gave its own", listOf("Enter", "Take suggestion"), none())
         assertEquals("and is called by its key", "Enter, hold Enter", JobHints.fill("{job:enter}, hold {name:enter}"))
+        // Enter's button given on to Delete, then Enter put back: Delete is never left on a stick click that isn't there
+        pick(v, Job.DELETE, KeyEvent.KEYCODE_BUTTON_START, full); views(v.window.decorView, ButtonMapRow::class.java).first { it.rowTitle == "Enter" }.requestFocusFromTouch(); idle(60); press(v, KeyEvent.KEYCODE_BUTTON_X, full)
+        assertNothingStranded("Enter put back", KeyboardSettings.load(context).jobMapFor("full"))
         v.finish(); idle(200)
         // The same handheld with a mapping from elsewhere: Space sits on L3. Its row stays live, so Y can have it back
         base.copy(picture = PictureChoice.VERTICAL, verticalSticks = false, buttonRemap = ButtonRemap.of(swapOf(Job.SPACE, L3)).save()).save(context)
