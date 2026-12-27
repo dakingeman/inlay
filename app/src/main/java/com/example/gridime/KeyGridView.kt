@@ -827,7 +827,7 @@ class KeyGridView(context: Context) : View(context) {
             if (a.sticky || other) closeAccents(keep = true, heard = other)       // (the other hand's letter sounds next)
             if (!other) return
         }
-        if (other) { removeCallbacks(toolHold); heldTool = null }
+        if (other) heldTool = null
         if (a != null) { resetAccents(); aHeld = true }
         clampFocus()
         val rows = allRows()
@@ -891,7 +891,7 @@ class KeyGridView(context: Context) : View(context) {
     /** Silently forget the accents (new text box, keyboard hidden, settings changed). */
     fun resetAccents() {
         removeCallbacks(accentHold)
-        removeCallbacks(toolHold); heldTool = null
+        heldTool = null
         accentAnim?.cancel()
         accentAnim = null
         val wasShowing = accents?.let { it.open || it.progress > 0f } == true
@@ -3752,20 +3752,16 @@ class KeyGridView(context: Context) : View(context) {
 
     // The settings key's hold (1.3): a tap opens Settings as before, holding it opens Android's keyboard picker (the
     // switcher the full screen height takes away from the system strip). It waits for the let-go to tell the two apart.
-    private val toolMark = HoldMark(this, TOOL_HOLD_MS, ::invalidate) {}
+    private val toolMark = HoldMark(this, TOOL_HOLD_MS, ::invalidate) { toolHoldFired = true; feedback?.confirm(); heldTool?.tool?.let { listener?.onToolHold(it) } }
     private var heldTool: Key? = null
         set(v) { field = v; if (v != null) toolMark.press() else toolMark.letGo() }
     private var toolHoldFired = false
-    private val toolHold = Runnable { toolHoldFired = true; feedback?.confirm(); heldTool?.tool?.let { listener?.onToolHold(it) } }
     private fun holdsTool(key: Key) = key.type == KeyType.TOOL && key.tool == Tool.SETTINGS
-    private fun startToolHold(key: Key) {
-        removeCallbacks(toolHold); heldTool = key; toolHoldFired = false
-        postDelayed(toolHold, TOOL_HOLD_MS)
-    }
+    private fun startToolHold(key: Key) { heldTool = key; toolHoldFired = false }
     /** Let go: a short press does what a tap always did; after a hold, nothing more. */
     private fun endToolHold() {
         val key = heldTool ?: return
-        removeCallbacks(toolHold); heldTool = null
+        heldTool = null
         if (!toolHoldFired) press(key)
     }
 
@@ -3774,7 +3770,7 @@ class KeyGridView(context: Context) : View(context) {
             letUp(HeldBy.TOUCH); listener?.onLetGo(HeldBy.TOUCH, cancelled = e.actionMasked == MotionEvent.ACTION_CANCEL)
         }
         if (e.actionMasked == MotionEvent.ACTION_UP) { stopTouchRepeat(); endToolHold(); return true }
-        if (e.actionMasked == MotionEvent.ACTION_CANCEL) { stopTouchRepeat(); removeCallbacks(toolHold); heldTool = null; return true }
+        if (e.actionMasked == MotionEvent.ACTION_CANCEL) { stopTouchRepeat(); heldTool = null; return true }
         if (e.actionMasked != MotionEvent.ACTION_DOWN) return true
         listener?.onTouchDown()
         // Accents open: tap one to type it, tap anywhere else to keep the plain letter

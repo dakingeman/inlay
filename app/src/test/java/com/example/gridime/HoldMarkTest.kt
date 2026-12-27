@@ -57,7 +57,9 @@ class HoldMarkTest : StageRig() {
             touch(0); touch(1); idle(500); used = 0; val rest = picture(kb)
             fun off() = picture(kb).let { b -> var n = 0; for (y in gear.top.toInt() until gear.bottom.toInt()) for (x in gear.left.toInt() until gear.right.toInt()) if (b.getPixel(x, y) != rest.getPixel(x, y)) n++; n }
             down(); idle(80); assertEquals("a tap", 0, off()); idle(180); val some = off(); idle(130); val more = off(); assertTrue("$touch $some $more", some > 100 && more > some * 1.3); up(); idle(500); assertEquals("nothing left", 0, off()); assertEquals(0, held); assertEquals("let go early is a tap, as before", 1, used)
-            down(); idle(520); assertEquals(1, held); up(); idle(500); assertEquals(1, used); assertEquals(0, off()) } }
+            down(); idle(520); assertEquals(1, held); up(); idle(500); assertEquals(1, used); assertEquals(0, off())
+            // another hand presses, or the finger is taken away, meanwhile: neither the picker nor a fill that stays
+            down(); idle(300); if (touch) touch(3) else kb.pressA(KeyGridView.HeldBy.LEFT); val then = held; idle(700); if (touch) { assertEquals(0, off()); assertEquals(1, held) } else { kb.releaseA(); idle(100); kb.releaseA(by = KeyGridView.HeldBy.LEFT); idle(600); assertEquals("nothing stays filled", 0, off()) }; assertEquals(1, then) } }
 
     /** What stands on the fill can be read in every colour. */
     @Test fun everyColour() { for ((n, c) in Palette.accents) assertTrue(n, Contrast.ratio(Contrast.inkFor(c), c) >= 4.5) }

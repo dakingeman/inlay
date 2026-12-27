@@ -57,7 +57,10 @@ class NewsTouchTest : StageRig() {
         until<ThemesHero>(a); val t = a.shown!!.names!!; for (i in t.names.indices.reversed()) { touch(a, t, (0 until t.width).filter { t.nameAt(it.toFloat(), 9f) == i }.average().toFloat(), t.height * .5f); assertEquals(i, t.on) } }
 
     /** The hints below answer a finger with what their button does; a hold is a hold. */
-    @Test fun hints() { val a = news(); idle(300); fun hint(word: String) { val b = a.shown!!.bar; picture(b).recycle(); for (x in 0 until b.width step 4) if (b.hintAt(x.toFloat())?.any { it is HintPart.Text && word in it.text } == true) return touch(a, b, x + 12f, b.height / 2f).also { idle(300) }; fail("no $word") }
+    @Test fun hints() = theHints()
+    /** The badges name jobs, so with the buttons the other way round a finger still does what the words say. */
+    @Test fun hintsSwapped() { ButtonRoles.setForCheck(true); try { theHints() } finally { ButtonRoles.setForCheck(false) } }
+    private fun theHints() { val a = news(); idle(300); fun hint(word: String) { val b = a.shown!!.bar; picture(b).recycle(); for (x in 0 until b.width step 4) if (b.hintAt(x.toFloat())?.any { it is HintPart.Text && word in it.text } == true) return touch(a, b, x + 12f, b.height / 2f).also { idle(300) }; fail("no $word") }
         hint("Show me"); assertEquals(1, at(a)); hint("Next"); assertEquals(2, at(a)); hint("Back"); assertEquals(1, at(a)); hint("to skip"); assertEquals(1, at(a)); assertFalse(a.isFinishing); until<FewerHero>(a); val f = a.shown!!.hero as FewerHero; hint("Switch"); assertTrue(f.few); hint("Switch"); assertFalse(f.few)
         repeat(4) { tap(a, RIGHT); idle(300) }; hint("Done"); assertTrue(a.isFinishing); assertEquals(WhatsNew.VERSION, KeyboardSettings.load(context).whatsNewSeen) }
 
