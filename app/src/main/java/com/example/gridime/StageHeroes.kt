@@ -254,8 +254,11 @@ class JobHero(context: Context, s: KeyboardSettings, private val style: ButtonSt
     private val pen = BadgePainter(resources.displayMetrics.density).apply { style = this@JobHero.style }; private val t = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = SettingsStyle.medium }; private val arrow = Paint(Paint.ANTI_ALIAS_FLAG)
     internal fun mapForCheck() = jobs.zip(has.toList()).toMap()
     internal fun shownForCheck() = rows.map { jobs[it] }
-    private fun ask(j: Job) { asking = jobs.indexOf(j); askedAt = now; invalidate() }
-    private fun give(b: ControllerButton) { val i = asking; if (i < 0) return; val from = has.indexOf(b); val old = has[i]; hands.flash(DevicePicture.keyFor(b), 900); has[i] = b; if (from >= 0) { has[from] = old; lit[from] = now }; lit[i] = now; asking = -1; invalidate() }
+    internal fun litForCheck() = rows.count { it == asking || lit[it] != 0L && now - lit[it] < 1600 }
+    /** One highlight, as in Settings: it leaves the row before the moment another one has it. */
+    private fun light(i: Int) { lit.fill(0); if (i >= 0) lit[i] = now }
+    private fun ask(j: Job) { light(-1); asking = jobs.indexOf(j); askedAt = now; invalidate() }
+    private fun give(b: ControllerButton) { val i = asking; if (i < 0) return; val from = has.indexOf(b); val old = has[i]; hands.flash(DevicePicture.keyFor(b), 900); has[i] = b; if (from >= 0) has[from] = old; light(i); asking = -1; invalidate() }
     private fun back() { asking = -1; own.forEachIndexed { i, r -> has[i] = r.second; lit[i] = 0 }; invalidate() }
     override fun start(still: Boolean) { if (mine) return; if (still) { ask(Job.DELETE); give(ControllerButton.L1); return }
         val turns = listOf(Job.DELETE to ControllerButton.L1, Job.SPACE to ControllerButton.R1, Job.ENTER to ControllerButton.L3.takeIf { it in has }).filter { it.first in jobs && it.second != null && it.second in has }
@@ -263,7 +266,7 @@ class JobHero(context: Context, s: KeyboardSettings, private val style: ButtonSt
     /** Press any button that isn't on the bar: the job it does for you lights up. */
     override fun button(code: Int, down: Boolean): Boolean { val b = ButtonRemap.KEYS.entries.firstOrNull { it.value == code }?.key ?: return false; if (b == ControllerButton.A || b == ControllerButton.B || b == ControllerButton.Y) return false
         if (!down) return true; if (!mine) { mine = true; stop(); back() }
-        hands.flash(DevicePicture.keyFor(b)); val i = has.indexOf(b); if (i >= 0) { if (i !in rows) rows[rows.lastIndex] = i; lit[i] = now }; invalidate(); return true }
+        hands.flash(DevicePicture.keyFor(b)); val i = has.indexOf(b); if (i >= 0) { if (i !in rows) rows[rows.lastIndex] = i; light(i) }; invalidate(); return true }
     override fun onDraw(c: Canvas) { val n = rows.size; val far = if (width > 420 * dp) 1.15f else 1f; val g = (min(9 * dp, height * .022f)).roundToInt().toFloat(); val rh = min((height - g * (n - 1)) / n, 62 * far * dp).roundToInt().toFloat(); val top = ((height - rh * n - g * (n - 1)) / 2).roundToInt().toFloat(); val r = min(14 * dp, rh * .26f); val hair = StageInk.line(dp, Design.STROKE_HAIRLINE); val ring = StageInk.line(dp, Design.STROKE_FOCUS)
         pen.scale = 1f; pen.scale = rh * .52f / pen.height; val pad = min(rh * .42f, width * .055f); val slot = has.maxOf { pen.width(it, real = true) }; val gap = rh * .3f; val arm = rh * .34f
         var size = min(rh * .36f, 19 * far * dp); t.textSize = size; val room = width - 2 * pad - 2 * slot - arm - 2.4f * gap; val most = HOME.maxOf { t.measureText(it.label) }; if (most > room) size *= room / most

@@ -90,6 +90,9 @@ class StagePagesTest : StageRig() {
     /** The jobs change buttons by themselves until you press: then they are yours, as you have them. */
     @Test fun aPressShowsWhatIsYours() { val a = news(); idle(300); until<JobHero>(a); val h = a.shown!!.hero as JobHero; val own = h.mapForCheck(); idle(4000); assertNotEquals("it shows a swap", own, h.mapForCheck()); assertEquals("every button still has one job", own.values.toSet(), h.mapForCheck().values.toSet()); tap(a, KeyEvent.KEYCODE_BUTTON_L1); idle(100); assertEquals(own, h.mapForCheck()); idle(6000); assertEquals("it stops showing itself", own, h.mapForCheck()) }
     /** Everything you can move is on the page: that is what it says. */
+    /** One highlight, as in Settings: it never stays behind on the row before (Emre, 27 Dec 2026: "kind of lingers on in the previous selected thing"). */
+    @Test fun oneJobLitAtATime() { val a = news(); idle(300); until<JobHero>(a); val h = a.shown!!.hero as JobHero; var seen = 0; repeat(600) { idle(16); val n = h.litForCheck(); assertTrue("$n rows lit, moment $it", n <= 1); if (n == 1) seen++ }; assertTrue("it does light up", seen > 60)
+        for (k in listOf(KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1, KeyEvent.KEYCODE_BUTTON_X)) { tap(a, k); idle(100); assertEquals("only the one you pressed", 1, h.litForCheck()) } }
     @Test fun everyJobIsThere() { val a = news(); idle(300); until<JobHero>(a); assertEquals(Job.MAPPABLE.toSet(), (a.shown!!.hero as JobHero).mapForCheck().keys) }
     /** Six jobs are on the page; the button of another brings its job in. */
     @Test fun anyButtonAnswers() { val a = news(); idle(300); until<JobHero>(a); val h = a.shown!!.hero as JobHero; assertEquals(6, h.shownForCheck().size); for ((code, button) in listOf(KeyEvent.KEYCODE_BUTTON_L1 to ControllerButton.L1, KeyEvent.KEYCODE_BUTTON_THUMBR to ControllerButton.R3, KeyEvent.KEYCODE_BUTTON_X to ControllerButton.X)) { tap(a, code); idle(50)
