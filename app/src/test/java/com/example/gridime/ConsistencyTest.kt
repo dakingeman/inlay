@@ -212,9 +212,11 @@ class ConsistencyTest {
             s.dispatchKeyEvent(KeyEvent(t, t + 100, KeyEvent.ACTION_UP, key, 0))
             if (!testing()) problems += "$pic: a quick tap of ${KeyEvent.keyCodeToString(key)} ended the test (it should only light up)"
             if (s.isFinishing) problems += "$pic: a tap during the test closed Settings"
-            val t2 = t + 1000
+            idle(900)   // really held: what ends it is a clock, not the let-go
+            if (!testing()) problems += "$pic: a tap ended the test a moment later"
+            val t2 = android.os.SystemClock.uptimeMillis()
             s.dispatchKeyEvent(KeyEvent(t2, t2, KeyEvent.ACTION_DOWN, key, 0))
-            s.dispatchKeyEvent(KeyEvent(t2, t2 + 800, KeyEvent.ACTION_DOWN, key, 1))
+            idle(800)
             s.dispatchKeyEvent(KeyEvent(t2, t2 + 850, KeyEvent.ACTION_UP, key, 0))
             if (testing()) problems += "$pic: holding ${KeyEvent.keyCodeToString(key)} didn't end the test"
             SettingsActivity::class.java.getDeclaredMethod("startButtonTest").apply { isAccessible = true }.invoke(s)
