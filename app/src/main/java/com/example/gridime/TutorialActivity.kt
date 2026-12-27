@@ -323,7 +323,7 @@ class TutorialActivity : Activity(), KeyGridView.Listener {
         Palette.init(this)
         SettingsStyle.init(this)
         settings = KeyboardSettings.load(this)
-        JobHints.apply(settings)
+        JobHints.apply(settings); JobHints.sticks = controls.sticks
         SettingsStyle.accent = settings.activeAccent
         volumeControlStream = AudioManager.STREAM_MUSIC
         feedback = Feedback(this).apply { update(settings) }

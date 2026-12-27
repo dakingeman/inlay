@@ -164,7 +164,7 @@ class SettingsActivity : Activity() {
         SettingsStyle.init(this)
         settings = KeyboardSettings.load(this).copy(showPreview = false)    // opens with the keyboard put away
         SettingsStyle.accent = settings.activeAccent
-        JobHints.apply(settings)
+        JobHints.apply(settings); JobHints.sticks = controls.sticks
         JobHints.twoStick = twoStickHere()
         // The volume buttons change the same volume the sounds play at (media),
         // so what you set here is exactly what you hear on the keyboard.
@@ -276,7 +276,7 @@ class SettingsActivity : Activity() {
         // Two-stick typing gives the buttons other jobs: the rows about buttons follow, right on the same page
         val twoStickChanged = changed.twoStick != settings.twoStick || changed.twoStickPreset != settings.twoStickPreset || changed.split != settings.split
         settings = changed
-        ButtonRoles.apply(settings)
+        ButtonRoles.apply(settings); JobHints.sticks = controls.sticks
         rebuilding = true                         // (the page is rebuilt once, below)
         try { JobHints.twoStick = twoStickHere() } finally { rebuilding = false }
         if (accentChanged) {
@@ -389,7 +389,7 @@ class SettingsActivity : Activity() {
         val screen = settings.screenMapFor(controller, two); val was = screen.buttonFor(job); val other = screen.jobFor(button)
         val next = if (was == button) null else {
             if (other != null && !other.mappable) return refuse(button, "${buttonName(button)} types the ${if (other == Job.TYPE_LEFT_HALF) "left" else "right"} half")
-            settings.withSwap(job, button, controller, two) ?: return refuse(button, "This controller has no button to spare for that")
+            settings.withSwap(job, button, controller, two, gone(controller)) ?: return refuse(button, if (was in gone(controller)) "${other?.label} needs its button" else "This controller has no button to spare for that")
         }
         endMapping()
         mappingEatUp = raw
@@ -399,7 +399,8 @@ class SettingsActivity : Activity() {
         feedback.confirm()
         if (next != null) {
             putBack = null
-            lastSwap = Swap(row.job, controller, settings.jobMapFor(controller), "${other?.label} took ${was?.let { ButtonRemap.badge(it) }}")
+            lastSwap = Swap(row.job, controller, settings.jobMapFor(controller), 
+                if (was !in gone(controller)) "${other?.label} took ${was?.let { ButtonRemap.badge(it) }}" else if (other == Job.ENTER) "Enter is on its key now" else "${other?.label} has no button now")
             saveButtons(next.jobMapFor(controller), controller)
         }
         showRowAgain(row.rowTitle, flash = true)
@@ -1813,7 +1814,7 @@ class SettingsActivity : Activity() {
         )),
         Section("", listOf(
             ToggleRow(this, "Word suggestions", say(
-                    "Likely words in the top row. ${t(Job.TAKE_SUGGESTION)} takes the first",
+                    if (JobHints.has(Job.TAKE_SUGGESTION)) "Likely words in the top row. ${t(Job.TAKE_SUGGESTION)} takes the first" else "Likely words in the top row. Move up, press ${t(Job.TYPE)}",
                     "Likely words in the top row. Move up, press ${t(Job.TYPE)}",
                     "Likely words in the top row. Move up, press OK"),
                 settings.wordSuggestions) {
@@ -2028,7 +2029,7 @@ class SettingsActivity : Activity() {
         if (settings.languages.size > 1)
             letters += combo(GuideRow(this, "${Combo.NEXT_LANGUAGE.label} · ${settings.languages.joinToString(" → ") { it.label }}", JobHints.t(Combo.NEXT_LANGUAGE)))
         else combos += locked(Combo.NEXT_LANGUAGE.label, "Switches to your next language", "Add a second language first", "Second language")
-        val words = if (!settings.wordSuggestions) emptyList() else listOf(if (controls.sticks)
+        val words = if (!settings.wordSuggestions) emptyList() else listOf(if (!controls.remote && JobHints.has(Job.TAKE_SUGGESTION))
             GuideRow(this, "${Job.TAKE_SUGGESTION.label} · the first suggested word", t(Job.TAKE_SUGGESTION))
             else GuideRow(this, Job.TAKE_SUGGESTION.label, "up, then ${t(Job.TYPE)}"))
         val typo = mutableListOf(
@@ -2060,7 +2061,7 @@ class SettingsActivity : Activity() {
             GuideRow(this, Job.SELECT_TEXT.label, t(Job.SELECT_TEXT)),
             GuideRow(this, "Select everything", t(Job.SELECT_TEXT, 2))
         )
-        val keyboard = if (controls.sticks) listOf(GuideRow(this, "${Job.KEYBOARD_SIZE.label} · Normal, Large, Largest", t(Job.KEYBOARD_SIZE))) else emptyList()
+        val keyboard = if (!controls.remote && JobHints.has(Job.KEYBOARD_SIZE)) listOf(GuideRow(this, "${Job.KEYBOARD_SIZE.label} · Normal, Large, Largest", t(Job.KEYBOARD_SIZE))) else emptyList()
         return GuideRows(basics + halves + letters + words + typo + copy + keyboard, combos, sticks)
     }
 
@@ -2098,7 +2099,7 @@ class SettingsActivity : Activity() {
             Section("", listOfNotNull((cards with Sign.WAY_TO_TYPE).takeIf { onlyNormal == null }, null)
                 + twoStickRows(now == WayToType.TWO_STICKS || otherButtons) + (fewerKeysRow(c) { cards.fewerKeys = fewerKeys() } with Sign.FEWER_KEYS)),
             Section("", listOfNotNull(
-                ChoiceRow(this, "Keyboard size", say("Also on the keyboard: press ${t(Job.KEYBOARD_SIZE)}", "How big the keys are"),
+                ChoiceRow(this, "Keyboard size", if (!controls.remote && JobHints.has(Job.KEYBOARD_SIZE)) say("Also on the keyboard: press ${t(Job.KEYBOARD_SIZE)}") else "How big the keys are",
                     listOf("Normal", "Large", "Largest"), settings.sizeLevel.coerceIn(0, 2)) {
                     update(settings.copy(sizeLevel = it))
                 } with Sign.SIZE,
@@ -2156,8 +2157,10 @@ class SettingsActivity : Activity() {
                 // Only for a vertical handheld, right under the choice that brings it up
                 if (c.kind != DeviceKind.VERTICAL) null
                 else ToggleRow(this, STICKS_ROW,
-                    "Turn on if yours has them. Most don't", settings.verticalSticks) {
-                    update(settings.copy(verticalSticks = it))
+                    "Turn on if yours has them. Most don't", c.sticks) {
+                    // On Automatic a handheld Inlay knows answers for itself: your own answer is then a Vertical one, picked by you
+                    val known = settings.picture == PictureChoice.AUTO && DevicePicture.knownHandheld(this) != null
+                    update(settings.copy(verticalSticks = it, picture = if (known) PictureChoice.VERTICAL else settings.picture))
                 } shows { if (controls.sticks) OnPicture(lit = OnPicture.STICKS) else OnPicture.nothing("off: the picture has no sticks") },
                 if (!wideScreen) locked(TEST_WHERE_ROW, "How big the test gets", "Always full screen on a screen this narrow", null) shows this::everyButton
                 else ChoiceRow(this, TEST_WHERE_ROW, "How big the test gets",
@@ -2250,22 +2253,22 @@ class SettingsActivity : Activity() {
             DoorRow("Sticks and D-pad", Sign.STICKS, "How fast they move, and the text cursor", STICK_LABELS[if (c.sticks) settings.stickSpeed else settings.dpadSpeed], this::sticksPage) shows { OnPicture(lit = (if (c.sticks) OnPicture.STICKS else emptySet()) + OnPicture.ARROWS) })))
     }
 
+    /** The buttons [controller] hasn't got: what Android says, and the stick clicks of a handheld without sticks, whatever its software says. */
+    private fun gone(controller: String?) = ButtonRoles.missing(controller) + if (controls.sticks) emptySet() else STICK_CLICKS
+
     /** The twelve jobs, one line each: its name and its button. A, then the button you want. */
     private fun jobsPage(): List<Section> {
-        val c = controls
         // One set of buttons: [map] is what the player saved, and with two sticks on the rows show where each job is right now
         val map = settings.jobMapFor(JobHints.controller); val two = JobHints.twoStick
-        val missing = ButtonRoles.missing(JobHints.controller)
-        // A job whose button isn't there can't be swapped: the job it swaps with would be the one left without a button
+        val missing = gone(JobHints.controller)
         fun job(j: Job): SettingRow {
             val button = map.buttonFor(j) ?: j.defaultButton!!
             val now = if (two) JobHints.map.buttonFor(j) ?: button else button
             return when {
                 two && (j == Job.CURSOR_LEFT || j == Job.CURSOR_RIGHT) -> "The D-pad moves the cursor while Two sticks is on".let {
                     BorrowedRow(this, j.label, if (wideScreen) null else it, t(j), listOf(it), null) }
-                now in missing -> locked(j.label, j.hint, "This controller has no ${JobHints.printed(ButtonRemap.BUTTON_OF.getValue(now))}", null) shows { OnPicture.nothing("this controller hasn't got that button") }
-                !c.sticks && button in STICK_CLICKS && j.defaultButton in STICK_CLICKS -> locked(j.label, j.hint, "Turn on My handheld has sticks first", "My handheld has sticks") shows { notHere }
-                else -> ButtonMapRow(this, j.defaultButton!!, now, if (wideScreen) null else jobLine(j), button != j.defaultButton) { row -> startMapping(row) }
+                // (a job whose button isn't there can still be given one: Enter's, which has a key that does all of it)
+                else -> ButtonMapRow(this, j.defaultButton!!, now, if (wideScreen) null else jobLine(j), button != j.defaultButton, now !in missing) { row -> startMapping(row) }
             }
         }
         val undo = resetUndo()
@@ -2372,7 +2375,7 @@ class SettingsActivity : Activity() {
     private fun resetUndo() = putBack?.takeIf { it.first == JobHints.controller && settings.jobMapFor(it.first).isDefault }?.second
 
     /** The combinations [j]'s button is the second half of, that work with the settings as they are. */
-    private fun combosOf(j: Job) = Combo.values().filter { it.then == j && when (it) {
+    private fun combosOf(j: Job) = Combo.values().filter { it.then == j && JobHints.has(it.held) && JobHints.has(j) && when (it) {
         Combo.UNDO -> settings.undoCombo
         Combo.NEXT_LANGUAGE -> settings.languages.size > 1
         Combo.SWITCH_WAY -> WayToType.usable(this, settings, JobHints.controller).size > 1
@@ -2382,17 +2385,21 @@ class SettingsActivity : Activity() {
     /** Where there's no room for the picture beside the list, the row says it itself: its combination, or its hint. */
     private fun jobLine(j: Job): String {
         val swap = swapOn(j.defaultButton)
-        return if (swap != null) "${swap.took} · {X} Undo" else steppedAside(j) ?: combosOf(j).firstOrNull() ?: j.hint
+        return if (swap != null) "${swap.took} · {X} Undo" else steppedAside(j) ?: noButton(j) ?: combosOf(j).firstOrNull() ?: j.hint
     }
+
+    /** What a job without a button here can do. */
+    private fun noButton(j: Job) = if (JobHints.has(j)) null else if (j == Job.ENTER) "Its key on the keyboard does it"
+        else if (JobHints.has(Job.ENTER)) "Can take ${t(Job.ENTER)} from Enter" else "Enter's button is already taken"
 
     /** Two sticks borrowed this job's button: where it is the rest of the time. */
     private fun steppedAside(j: Job): String? {
         val button = settings.jobMapFor(JobHints.controller).buttonFor(j) ?: return null
-        return if (!JobHints.twoStick || JobHints.map.buttonFor(j) == button) null else "${buttonName(button)} in Normal and Split"
+        return if (!JobHints.twoStick || JobHints.map.buttonFor(j) == button || button in gone(JobHints.controller)) null else "${buttonName(button)} in Normal and Split"
     }
 
     /** What stands under the picture for a job while nothing is going on. */
-    private fun linesOf(j: Job): Pair<String?, List<String>> = combosOf(j).let { (steppedAside(j) ?: j.hint.takeIf { _ -> it.size < 2 }) to it }
+    private fun linesOf(j: Job): Pair<String?, List<String>> = noButton(j)?.let { j.hint to listOf(it) } ?: combosOf(j).let { (steppedAside(j) ?: j.hint.takeIf { _ -> it.size < 2 }) to it }
 
     /** The room the longest of them needs at this width: kept from the start, so a narrow screen doesn't move the picture when you reach that row. */
     private fun tallestJob(width: Int): Int {
@@ -2434,7 +2441,8 @@ class SettingsActivity : Activity() {
         lastSwap = null; putBack = null
         feedback.back()
         val controller = if (swap != null) swap.controller else JobHints.controller
-        saveButtons(swap?.before ?: settings.jobMapFor(controller).with(j, row.job), controller)
+        // (its own button may not be there, or be in use by a job that needs one: then the rest finds its place too)
+        saveButtons(swap?.before ?: settings.jobMapFor(controller).with(j, row.job).ownWithout(gone(controller)), controller)
         showRowAgain(row.rowTitle, flash = true)
     }
 

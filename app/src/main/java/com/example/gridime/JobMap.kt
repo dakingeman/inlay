@@ -74,6 +74,10 @@ class JobMap private constructor(private val at: Map<Job, Int>) {
      */
     fun without(missing: Set<Int>): JobMap = missing.fold(this) { m, button -> Job.ofRole(button)?.let { m.with(it, button) } ?: m }
 
+    /** The same for a map made on that controller itself: it stands as it is while only jobs that can do without a button lack one. */
+    fun ownWithout(missing: Set<Int>): JobMap =
+        if (missing.all { b -> byButton[b]?.let { canDoWithout(it, missing) } != false }) this else without(missing)
+
     /**
      * The effective map for [modes]. Two-stick borrows its two typing buttons and the D-pad on top of this map; the other modes
      * change no jobs. Nothing is saved, so leaving it gives them back. On a controller without the buttons in [missing], a job
@@ -117,6 +121,13 @@ class JobMap private constructor(private val at: Map<Job, Int>) {
         const val DPAD = KeyEvent.KEYCODE_DPAD_UP
 
         private fun defaults(): Map<Job, Int> = Job.MAPPABLE.associateWith { it.defaultButton!! } + (Job.MOVE_HIGHLIGHT to DPAD)
+
+        /**
+         * Can [job] be without a button on a controller that lacks [missing]? The missing buttons' own jobs are, out of the box, and
+         * Enter can be, so that one of those gets its button: its key does all of it. No other job: Space also pins a copy and
+         * Delete is in Undo, which their keys don't do.
+         */
+        fun canDoWithout(job: Job, missing: Set<Int>) = job == Job.ENTER || job.defaultButton in missing
 
         /** Every job on its own button. */
         val DEFAULT = JobMap(defaults())

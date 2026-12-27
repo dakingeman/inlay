@@ -72,11 +72,11 @@ class LessonHero(context: Context, private val own: KeyboardSettings, private va
             Step("Hold ${type('e')} on the e", typePic('e'), { KeyGridView.Guide(if (remote || two) null else ControllerButton.A, dim = true, id = "hold e") { it.type == KeyType.CHAR && it.label == "e" } }) { kb.isAccentsOpen() || text.endsWith("é") },
             Step(if (remote) "Now press OK on the é" else "Let go on the é", typePic('e'))), start = { if (two) { onRight("e").let { r -> kb.steer(r, 0, 0) } }; toLetter("e") }, lock = 'e'),
         Lesson("Take the suggestion", "Tetr", "", "Tetris ", listOf(
-            if (c0.sticks) Step("Press ${b(Job.TAKE_SUGGESTION)} for the first word", "RS", tool(Tool.WORD, Job.TAKE_SUGGESTION)) else Step("Go up to the word and press ${type(null)}", "A", tool(Tool.WORD, Job.TYPE))),
+            if (JobHints.has(Job.TAKE_SUGGESTION) && !remote) Step("Press ${b(Job.TAKE_SUGGESTION)} for the first word", "RS", tool(Tool.WORD, Job.TAKE_SUGGESTION)) else Step("Go up to the word and press ${type(null)}", "A", tool(Tool.WORD, Job.TYPE))),
             start = { prefix = "Tetr"; kb.setSuggestions(listOf("Tetris", "Tetra", "Tetras"), "Tetr") }),
         Lesson("Add the 5", "Persona ", "", "Persona 5", listOf(
             Step(if (remote) "Go to the ?123 key and press OK" else "Tap ${b(Job.SYMBOLS)} for numbers", "LT", on(KeyType.LAYER, Job.SYMBOLS)) { kb.onSymbols || text.endsWith("5") }, Step("Go to the 5 and press ${type(null)}", "A", letter { '5' }))),
-        if (ways.size < 2 || !c0.sticks || remote) null else Lesson("Switch how you type", "Any time", "", "Any time", listOf(
+        if (ways.size < 2 || !c0.sticks || !JobHints.has(Job.KEYBOARD_SIZE) || remote) null else Lesson("Switch how you type", "Any time", "", "Any time", listOf(
             Step("Hold ${b(Job.SHIFT)} and keep it down", "RT") { shiftHeld || switched }, Step("Keep holding, and press ${b(Job.KEYBOARD_SIZE)}", "LS")), finish = { switched }))
 
     private fun fixing() = listOf(

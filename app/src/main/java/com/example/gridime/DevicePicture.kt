@@ -53,8 +53,8 @@ data class Controls(val kind: DeviceKind, val sticks: Boolean) {
             return Controls(kind, when (kind) {
                 DeviceKind.REMOTE -> false
                 // On Automatic, a recognised upright handheld says whether it has sticks; otherwise the setting does
-                // (one known to have none can still have a controller with sticks plugged in: turned on, it counts)
-                DeviceKind.VERTICAL -> settings.verticalSticks || settings.picture == PictureChoice.AUTO && DevicePicture.knownHandheld(context)?.second == true
+                DeviceKind.VERTICAL -> (if (settings.picture == PictureChoice.AUTO) DevicePicture.knownHandheld(context)?.second else null)
+                    ?: settings.verticalSticks
                 else -> true
             })
         }

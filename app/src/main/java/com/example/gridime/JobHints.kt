@@ -41,6 +41,12 @@ object JobHints {
             return cached
         }
 
+    /** Does what you hold have sticks ([Controls])? Told by the screen in front, with the settings: some software claims clicks that aren't there. */
+    @Volatile var sticks = true
+
+    /** Has [job] a button here? Without one its hint doesn't name any: Enter is called by its key. */
+    fun has(job: Job): Boolean = map.buttonFor(job).let { it != null && it !in ButtonRoles.missing(controller) && (sticks || it !in STICK_CLICKS) }
+
     /** The icons the player picked (names follow them). */
     val style: ButtonStyle get() = settings.shownButtonStyle
 
@@ -69,7 +75,7 @@ object JobHints {
     private fun tell() = listeners.forEach { ref -> ref.get()?.let { runCatching(it) } }
 
     /** For a check: forget the controller in hand and what was applied. */
-    internal fun resetForCheck() { controller = null; settings = KeyboardSettings(); twoStick = false; cachedFor = null; listeners.clear() }
+    internal fun resetForCheck() { controller = null; settings = KeyboardSettings(); twoStick = false; sticks = true; cachedFor = null; listeners.clear() }
 
     /** For a check: the controller in hand, set directly (no listeners are told). */
     internal fun setControllerForCheck(descriptor: String?) { controller = descriptor }
@@ -101,6 +107,7 @@ object JobHints {
         val st = style
         return text.replace(jobToken) { r ->
             val job = Job.ofId(r.groupValues[1])
+            if (job == Job.ENTER && !has(job)) return@replace job.label
             val button = job?.let { m.buttonFor(it) }
             if (button == android.view.KeyEvent.KEYCODE_DPAD_LEFT) return@replace "{DLEFT}"      // two-stick: the cursor's buttons
             if (button == android.view.KeyEvent.KEYCODE_DPAD_RIGHT) return@replace "{DRIGHT}"
@@ -118,7 +125,7 @@ object JobHints {
     fun name(job: Job): String = name(job, map, style)
 
     private fun name(job: Job, m: JobMap, st: ButtonStyle): String =
-        m.buttonFor(job)?.let { ButtonRemap.BUTTON_OF[it] }?.let { printed(it, st) } ?: job.label
+        if (job == Job.ENTER && !has(job)) job.label else m.buttonFor(job)?.let { ButtonRemap.BUTTON_OF[it] }?.let { printed(it, st) } ?: job.label
 
     /** A badge's printed name in the player's icons ({A} is the button you really press: "A", "Cross", "B"...). */
     fun printed(b: ControllerButton, st: ButtonStyle = style): String {

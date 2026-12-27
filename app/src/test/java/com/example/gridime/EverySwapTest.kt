@@ -12,6 +12,7 @@ import android.view.inputmethod.EditorInfo
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -77,7 +78,7 @@ class EverySwapTest {
     /** Picks [job]'s row (false: it isn't a live row) and presses [button] on [device]. */
     private fun pick(a: SettingsActivity, job: Job, button: Int, device: Int): Boolean {
         val row = views(a.window.decorView, ButtonMapRow::class.java).firstOrNull { it.job == job.defaultButton } ?: return false
-        row.performClick(); idle(40)
+        row.requestFocusFromTouch(); row.performClick(); idle(40)
         press(a, button, device)
         return true
     }
@@ -108,31 +109,36 @@ class EverySwapTest {
         var made = 0
         for ((job, button) in picks) {
             if (button == L3 || button == R3) continue                    // nobody can press those here
-            if (pick(a, job, button, small)) made++
-            assertNothingStranded("${job.label} on $button", KeyboardSettings.load(context).jobMapFor("small"))
-            if (views(a.window.decorView, ActionRow::class.java).first { it.rowTitle == ButtonRemap.RESET_ROW }.isEnabled) resetMap(a)
+            assertTrue("every job can be picked", pick(a, job, button, small))
+            val map = KeyboardSettings.load(context).jobMapFor("small"); if (map.buttonFor(job) == button) made++
+            // Enter gives its button to a job that has none (Emre, 27 Dec 2026); nothing else can be left without one
+            val gave = job.defaultButton in STICK_CLICKS && button == KeyEvent.KEYCODE_BUTTON_START
+            assertEquals("${job.label} on $button: given", gave || job.defaultButton !in STICK_CLICKS, map.buttonFor(job) == button)
+            assertEquals("${job.label} on $button: without a button", (STICK_CLICKS.map { Job.ofRole(it)!! }.toSet() - job.takeIf { gave }.let { setOfNotNull(it) } + (if (gave) setOf(Job.ENTER) else emptySet())),
+                Job.MAPPABLE.filter { map.buttonFor(it) in STICK_CLICKS }.toSet())
+            if (map.isDefault) press(a, KeyEvent.KEYCODE_DPAD_DOWN, small) else resetMap(a)          // (stops waiting; Put all back twice is its Undo)
         }
-        assertEquals("the ten jobs with a button here still swap freely", 10 * 9, made)
+        assertEquals("the ten jobs with a button here still swap freely, and the two without can have Enter's", 10 * 9 + 2, made)
         a.finish(); idle(200)
     }
 
-    /** The rows of the two stick-click jobs are quiet and say why; picking up a controller that has them brings the rows to life. */
-    @Test fun theStickClickJobsAreQuietWithoutStickClicks() {
+    /** The rows of the two stick-click jobs say they have no button; picking up a controller that has them shows it. */
+    @Test fun theStickClickJobsSayTheyHaveNoButton() {
         base.save(context)
         val a = openButtons(); press(a, KeyEvent.KEYCODE_DPAD_DOWN, small)
         fun row(name: String) = views(a.window.decorView, SettingRow::class.java).first { it.rowTitle == name }
-        for ((name, button) in listOf("Change size" to "L3", "Take suggestion" to "R3")) {
-            assertTrue("$name is quiet", row(name) is LockedRow)
-            assertTrue(views(row(name), android.widget.TextView::class.java).any { it.text.toString() == "This controller has no $button" })
-        }
+        for (name in listOf("Change size", "Take suggestion")) assertEquals("$name names no button", "", (row(name) as ButtonMapRow).buttons)
         press(a, KeyEvent.KEYCODE_DPAD_DOWN, full)
-        for (name in listOf("Change size", "Take suggestion")) assertTrue("$name is live again", row(name) is ButtonMapRow)
+        for (name in listOf("Change size", "Take suggestion")) assertTrue("$name has its button again", (row(name) as ButtonMapRow).buttons.isNotEmpty())
         a.finish(); idle(200)
         // An upright handheld with no sticks, whose maker's software says it has the buttons anyway
         base.copy(picture = PictureChoice.VERTICAL, verticalSticks = false).save(context)
         val v = openButtons(); press(v, KeyEvent.KEYCODE_DPAD_DOWN, full)
-        val quiet = views(v.window.decorView, LockedRow::class.java).filter { r -> views(r, android.widget.TextView::class.java).any { it.text.toString() == "Turn on My handheld has sticks first" } }.map { it.rowTitle }
-        assertTrue("both quiet there too: $quiet", quiet.containsAll(listOf("Change size", "Take suggestion")))
+        fun none() = views(v.window.decorView, ButtonMapRow::class.java).filter { it.buttons.isEmpty() }.map { it.rowTitle }
+        assertEquals("the same two there", listOf("Take suggestion", "Change size"), none())
+        pick(v, Job.KEYBOARD_SIZE, Y, full); assertTrue("Space needs its button", KeyboardSettings.load(context).jobMapFor("full").isDefault); press(v, KeyEvent.KEYCODE_DPAD_DOWN, full)
+        pick(v, Job.KEYBOARD_SIZE, KeyEvent.KEYCODE_BUTTON_START, full); assertEquals("Enter gave its own", listOf("Enter", "Take suggestion"), none())
+        assertEquals("and is called by its key", "Enter, hold Enter", JobHints.fill("{job:enter}, hold {name:enter}"))
         v.finish(); idle(200)
         // The same handheld with a mapping from elsewhere: Space sits on L3. Its row stays live, so Y can have it back
         base.copy(picture = PictureChoice.VERTICAL, verticalSticks = false, buttonRemap = ButtonRemap.of(swapOf(Job.SPACE, L3)).save()).save(context)
@@ -258,7 +264,8 @@ class EverySwapTest {
             for (b in halves) if (does.getValue(b).singleOrNull()?.startsWith("text ") != true) wrong += "$at: ${KeyEvent.keyCodeToString(b)} should type, did ${does[b]}"
             for (job in Job.MAPPABLE) { if (two && (job == Job.CURSOR_LEFT || job == Job.CURSOR_RIGHT)) continue
                 val button = ButtonRemap.KEYS.getValue(shown(ButtonRemap.BUTTON_OF.getValue(job.defaultButton!!)))
-                if (button !in real) { if (job != Job.KEYBOARD_SIZE && job != Job.TAKE_SUGGESTION) wrong += "$at: ${job.label} is on a button that isn't there"; continue }
+                if (button !in real) { if (job != Job.KEYBOARD_SIZE && job != Job.TAKE_SUGGESTION && job != Job.ENTER) wrong += "$at: ${job.label} is on a button that isn't there"
+                    if (grid.badgeForCheck(ButtonRemap.BUTTON_OF.getValue(job.defaultButton!!))) wrong += "$at: ${job.label}'s hint names a button that isn't there"; continue }
                 if (button in halves) wrong += "$at: the hint for ${job.label} names a button that types"
                 if (does.getValue(button) != setOf(effectOf.getValue(job))) wrong += "$at: ${job.label}'s hint says ${KeyEvent.keyCodeToString(button)}, which did ${does[button]}" }
             if (two) for ((d, job) in listOf(KeyEvent.KEYCODE_DPAD_LEFT to Job.CURSOR_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT to Job.CURSOR_RIGHT)) if (effects(d, pad) != setOf(effectOf.getValue(job))) wrong += "$at: the D-pad moves the cursor"
@@ -277,10 +284,33 @@ class EverySwapTest {
         // Take suggestion on a button that is there: the badge shows again, with that button
         startKeyboard(s.withJobMap(swapOf(Job.TAKE_SUGGESTION, KeyEvent.KEYCODE_BUTTON_SELECT), if (pad == full) "full" else "small")); inAWindow(); effects(KeyEvent.KEYCODE_DPAD_UP, pad)
         if (pad == full) assertTrue("on Select it is there", grid.badgeForCheck(ControllerButton.R3)); service.onDestroy() } }
-    /** A handheld known to have no sticks, and a controller with sticks plugged in: the switch in Settings has the last word. */
+    /** Any changes, in every way of typing: X takes the last one back, X puts one job back, Put all back resets, and has its own Undo. */
+    @Test fun everyChangeCanBeUndoneInEveryWayOfTyping() { val L1 = KeyEvent.KEYCODE_BUTTON_L1; val X = KeyEvent.KEYCODE_BUTTON_X; val START = KeyEvent.KEYCODE_BUTTON_START; val B = KeyEvent.KEYCODE_BUTTON_B
+        for ((way, preset) in WayToType.values().map { it to TwoStickPreset.BUMPERS } + (WayToType.TWO_STICKS to TwoStickPreset.TRIGGERS)) for ((pad, name) in listOf(full to "full", small to "small")) {
+            way.on(base.copy(twoStickPreset = preset)).save(context); val a = openButtons(); press(a, KeyEvent.KEYCODE_DPAD_DOWN, pad); val at = "$way $preset $name"
+            fun map() = KeyboardSettings.load(context).jobMapFor(name)
+            fun x(job: Job) { views(a.window.decorView, ButtonMapRow::class.java).first { it.job == job.defaultButton }.requestFocusFromTouch(); idle(60); press(a, X, pad) }
+            pick(a, Job.DELETE, Y, pad); val one = map(); assertEquals("$at: Delete moved", Y, one.buttonFor(Job.DELETE))
+            pick(a, Job.CLOSE, KeyEvent.KEYCODE_BUTTON_SELECT, pad); assertNotEquals("$at: a second change", one, map())
+            x(Job.CLOSE); assertEquals("$at: X takes back the last change", one, map())
+            pick(a, Job.CLOSE, KeyEvent.KEYCODE_BUTTON_SELECT, pad); val two = map()
+            x(Job.DELETE); assertEquals("$at: X puts one job back", X, map().buttonFor(Job.DELETE)); assertEquals("$at: and leaves the other", KeyEvent.KEYCODE_BUTTON_SELECT, map().buttonFor(Job.CLOSE))
+            pick(a, Job.DELETE, Y, pad); assertEquals(two, map())
+            resetMap(a); assertTrue("$at: Put all back", map().isDefault); resetMap(a); assertEquals("$at: and its Undo", two, map()); resetMap(a)
+            if (pad == small && way != WayToType.TWO_STICKS) {          // Enter's button given away, then given on: putting Enter back strands nobody
+                pick(a, Job.KEYBOARD_SIZE, START, pad); assertEquals("$at: Change size has it", START, map().buttonFor(Job.KEYBOARD_SIZE))
+                pick(a, Job.DELETE, START, pad); assertEquals("$at: Delete has it now", START, map().buttonFor(Job.DELETE)); x(Job.ENTER)
+                assertEquals("$at: Enter is back", START, map().buttonFor(Job.ENTER)); assertNothingStranded(at, map()) }
+            a.finish(); idle(200) } }
+    /** A handheld Inlay knows, wrongly read either way: the row says what counts now, and pressing it changes that. */
     @Test fun theSticksSwitchIsNeverDead() { val was = android.os.Build.MODEL; org.robolectric.util.ReflectionHelpers.setStaticField(android.os.Build::class.java, "MANUFACTURER", "Retroid"); org.robolectric.util.ReflectionHelpers.setStaticField(android.os.Build::class.java, "MODEL", "Retroid Pocket Classic")
         val s = base.copy(picture = PictureChoice.AUTO); assertEquals(DeviceKind.VERTICAL, Controls.of(context, s).kind)
-        assertFalse("none out of the box", Controls.of(context, s).sticks); assertTrue("turned on, they count", Controls.of(context, s.copy(verticalSticks = true)).sticks)
+        for ((maker, model, has) in listOf(Triple("Retroid", "Retroid Pocket Classic", false), Triple("Anbernic", "RG 405V", true))) {
+            org.robolectric.util.ReflectionHelpers.setStaticField(android.os.Build::class.java, "MANUFACTURER", maker); org.robolectric.util.ReflectionHelpers.setStaticField(android.os.Build::class.java, "MODEL", model)
+            s.save(context); val a = Robolectric.buildActivity(SettingsActivity::class.java).setup().get(); idle(600); fun now() = Controls.of(context, KeyboardSettings.load(context)).sticks
+            fun row(): ToggleRow { a.tabsForCheck(SettingsActivity::class.java.getDeclaredMethod("getButtonsIndex").apply { isAccessible = true }.invoke(a) as Int, SettingsActivity.YOUR_CONTROLLER); idle(400)
+                return views(a.window.decorView, ToggleRow::class.java).first { it.rowTitle == SettingsActivity.STICKS_ROW } }
+            assertEquals(model, has, now()); row().performClick(); idle(400); assertEquals("$model: corrected", !has, now()); row().performClick(); idle(400); assertEquals("$model: and back", has, now()); a.finish(); idle(200) }
         org.robolectric.util.ReflectionHelpers.setStaticField(android.os.Build::class.java, "MODEL", was) }
 
     // ---- The gap: a job on a button that isn't there -------------------------------------------------------------

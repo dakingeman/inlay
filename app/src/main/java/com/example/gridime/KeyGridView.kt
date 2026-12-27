@@ -158,8 +158,8 @@ class KeyGridView(context: Context) : View(context) {
         badges.shownAs = map.takeIf { followsRemap && !it.isDefault }?.let { m -> { b: ControllerButton -> m.shownButton(b) } } ?: { it }
     }
 
-    /** A stick click this controller or handheld hasn't got is never named; a job that moved to another button is. */
-    private fun there(b: ControllerButton) = badges.shownAs(b).let { !it.isStick || settings.hasSticks && ButtonRemap.KEYS[it] !in ButtonRoles.missing(JobHints.controller) }
+    /** A button this controller or handheld hasn't got is never named; a job that moved to another button is. */
+    private fun there(b: ControllerButton) = badges.shownAs(b).let { (settings.hasSticks || !it.isStick) && ButtonRemap.KEYS[it] !in ButtonRoles.missing(JobHints.controller) }
     internal fun badgeForCheck(b: ControllerButton) = there(b)
 
     override fun onAttachedToWindow() { super.onAttachedToWindow(); JobHints.listen(mapChanged) }
@@ -501,7 +501,7 @@ class KeyGridView(context: Context) : View(context) {
         practised += job
         if (listOf(Job.SPACE, Job.DELETE).all { it in practised || it.screenKey !in hiddenNow }) { teachLean = false; onLeanLearnt?.invoke() }
     }
-    private fun leanChips() = listOf(Job.SPACE to "Space", Job.DELETE to "Delete", Job.ENTER to "Enter", Job.SYMBOLS to "?123", Job.SHIFT to "Shift")
+    private fun leanChips() = listOf(Job.SPACE to "Space", Job.DELETE to "Delete", Job.ENTER to "Enter", Job.SYMBOLS to "?123", Job.SHIFT to "Shift").filter { there(ButtonRemap.BUTTON_OF.getValue(it.first.defaultButton!!)) }
         .filter { it.first.screenKey in hiddenNow }.map { chip(it.first, it.second) }
     internal fun leanWordsForCheck() = if (teachFade > 0f && leanRow) leanChips().map { c -> c.joinToString(" ") { if (it is HintPart.Badge) badges.shownAs(it.button).name else (it as HintPart.Text).text } } else emptyList()
 

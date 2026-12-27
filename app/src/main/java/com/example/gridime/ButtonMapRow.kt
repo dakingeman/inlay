@@ -23,12 +23,14 @@ class ButtonMapRow(
     private val line: String?,
     /** True when the player moved the job off its own button (the mark shows). One that only stepped aside for two sticks has no mark. */
     val moved: Boolean = button != job,
+    /** False when [button] isn't on this controller: the row says so, and a button can be given to it all the same. */
+    private val there: Boolean = true,
     private val onPress: (ButtonMapRow) -> Unit
 ) : SettingRow(context, ButtonRemap.rowTitle(job), null) {
 
     /** The button it's on now, as a hint badge: the device picture lights it while this row has the focus. */
-    val buttons: String = ButtonRemap.badge(button)
-    override var onPicture: (() -> OnPicture)? = { OnPicture.hint(buttons) }
+    val buttons: String = if (there) ButtonRemap.badge(button) else ""
+    override var onPicture: (() -> OnPicture)? = { if (there) OnPicture.hint(buttons) else OnPicture.nothing("no button here does it") }
 
     init { if (line == null) minimumHeight = px(48f) else setLine(line); showButton() }
 
@@ -36,7 +38,7 @@ class ButtonMapRow(
     fun setLine(text: String) { if (line != null) setSubtitle(text) }
 
     private fun showButton() {
-        val badge = BadgeLineView(context, HintText.parse(buttons), buttonStyle,
+        val badge = BadgeLineView(context, HintText.parse(if (there) buttons else "No button"), buttonStyle,
             Design.TYPE_CAPTION, SettingsStyle.textSecondary, badgeScale = Design.BADGE_ROW)
         setControl(if (!moved) badge else LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL

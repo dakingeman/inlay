@@ -393,10 +393,11 @@ data class KeyboardSettings(
         val i = e.indexOf('='); if (i <= 0) null else e.substring(0, i) to e.substring(i + 1) }.toMap()
     /**
      * The job map for the controller with this lasting name: its own, or (none yet, or no name) the old global mapping.
-     * No job is ever on a button that controller doesn't have ([ButtonRoles.missing]), wherever the mapping came from.
+     * No job is ever on a button that controller doesn't have ([ButtonRoles.missing]), wherever the mapping came from; only Enter,
+     * when the player gave its button away on that very controller ([JobMap.canDoWithout]).
      */
-    fun jobMapFor(controller: String?): JobMap =
-        (controller?.let { jobMapByController[it] }?.let { JobMap.parse(it) } ?: remap.jobMap).without(ButtonRoles.missing(controller))
+    fun jobMapFor(controller: String?): JobMap = ButtonRoles.missing(controller).let { missing ->
+        controller?.let { jobMapByController[it] }?.let { JobMap.parse(it).ownWithout(missing) } ?: remap.jobMap.without(missing) }
     /** The map the keyboard uses while two-stick typing is at work: the chosen layout over this controller's own map. */
     fun twoStickMapFor(controller: String?): JobMap =
         jobMapFor(controller).forMode(Modes(split = true, twoStick = true, preset = twoStickPreset), ButtonRoles.missing(controller))
@@ -404,16 +405,20 @@ data class KeyboardSettings(
     fun screenMapFor(controller: String?, two: Boolean): JobMap = if (two) twoStickMapFor(controller) else jobMapFor(controller)
     /**
      * [job] and the job [button] does right now trade places. Null when that can't be done cleanly on this controller: a button it
-     * lacks would move a third job, or leave one without a button that had one, in this way of typing or in the others.
+     * lacks would move a third job, or leave one without a button that needs one, in this way of typing or in the others.
+     * [missing]: the buttons that aren't there (Settings adds the stick clicks of a handheld without sticks).
      */
-    fun withSwap(job: Job, button: Int, controller: String?, two: Boolean): KeyboardSettings? {
+    fun withSwap(job: Job, button: Int, controller: String?, two: Boolean, missing: Set<Int> = ButtonRoles.missing(controller)): KeyboardSettings? {
         val screen = screenMapFor(controller, two); val other = screen.jobFor(button) ?: return null
         val next = withJobMap(jobMapFor(controller).withIn(job, button, screen), controller)
-        val after = next.screenMapFor(controller, two); val missing = ButtonRoles.missing(controller)
+        val after = next.screenMapFor(controller, two)
+        fun JobMap.real(j: Job) = buttonFor(j)?.takeIf { it !in missing }
         fun lost(m: JobMap) = Job.MAPPABLE.filter { m.buttonFor(it) in missing }
-        return next.takeIf { after.buttonFor(job) == button && after.buttonFor(other) == screen.buttonFor(job) &&
-            (Job.MAPPABLE - job - other).all { after.buttonFor(it) == screen.buttonFor(it) } &&
-            listOf(false, true).all { lost(screenMapFor(controller, it)).containsAll(lost(next.screenMapFor(controller, it))) } }
+        // Only the job whose button this one takes may end up without, and only when it can
+        val gives = if (screen.real(job) == null && JobMap.canDoWithout(other, missing)) setOf(other) else emptySet()
+        return next.takeIf { after.buttonFor(job) == button && after.real(other) == screen.real(job) &&
+            (Job.MAPPABLE - job - other).all { after.real(it) == screen.real(it) } &&
+            listOf(false, true).all { way -> (lost(next.screenMapFor(controller, way)) - lost(screenMapFor(controller, way)).toSet() - gives).isEmpty() } }
     }
     /** Why two-stick typing can't work on this controller, or null when it can (one that can't be told is taken to have everything). */
     fun twoStickLacks(controller: String?): String? {

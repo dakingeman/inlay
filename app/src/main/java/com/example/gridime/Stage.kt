@@ -434,7 +434,7 @@ abstract class StageActivity : Activity() {
     internal lateinit var real: Context; private set
     override fun attachBaseContext(base: Context) { real = base; super.attachBaseContext(TourScale.wrap(base)) }
     override fun onCreate(saved: Bundle?) { setTheme(android.R.style.Theme_Material_NoActionBar_Fullscreen); super.onCreate(saved)
-        Palette.init(this); SettingsStyle.init(this); settings = KeyboardSettings.load(this); JobHints.apply(settings); ButtonRoles.apply(settings); SettingsStyle.accent = settings.activeAccent
+        Palette.init(this); SettingsStyle.init(this); settings = KeyboardSettings.load(this); JobHints.apply(settings); JobHints.sticks = Controls.of(this, settings).sticks; ButtonRoles.apply(settings); SettingsStyle.accent = settings.activeAccent
         volumeControlStream = android.media.AudioManager.STREAM_MUSIC; feedback = Feedback(this).apply { update(settings) }
         window.setBackgroundDrawable(ColorDrawable(SettingsStyle.background)); root = FrameLayout(this); if (whatsNew) root.descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS; setContentView(root); fullScreen(); root.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> root.post { if (!isFinishing) refit() } }
         at = saved?.getInt(KEY) ?: 0; pages = make(); at = at.coerceIn(0, pages.lastIndex); show(at, light = false)
