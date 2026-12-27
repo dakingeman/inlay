@@ -26,8 +26,7 @@ Free and open source. No ads, no tracking, no internet permission.
 
 **New in 1.4:** type with both sticks, choose what each button does, hold Enter to send, two new themes and much calmer Settings. [See everything that changed](CHANGELOG.md)
 
-<!-- PLACE 1 OF 1, launch video: swap the link below for the new video's own link (drag the video into any GitHub text box to get one) -->
-https://github.com/user-attachments/assets/723c8fae-523f-497d-ab7a-cccda66b2d7c
+https://github.com/user-attachments/assets/635a6442-8b1b-45bf-a97e-abd786b63c2c
 
 <p align="center">
   <picture>
