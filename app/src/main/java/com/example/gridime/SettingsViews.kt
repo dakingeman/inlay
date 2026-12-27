@@ -811,6 +811,13 @@ class ChevronView(context: Context) : View(context) {
     }
 }
 
+/** One combination (ButtonCombos.kt): its name and its buttons; [line] where there's no picture beside it to show the example. */
+class ComboRow(context: Context, val combo: ButtonCombo, line: String?) : SettingRow(context, combo.title, line, stacked = SettingsStyle.isNarrow(context)) {
+    override val interactive get() = false
+    override var onPicture: (() -> OnPicture)? = { OnPicture.hint(combo.buttons) }
+    init { minimumHeight = px(56f); setControl(BadgeLineView(context, HintText.parse(combo.buttons), buttonStyle, Design.TYPE_CAPTION, SettingsStyle.textSecondary, badgeScale = Design.BADGE_ROW)) }
+}
+
 class GuideRow(
     context: Context,
     val title: String,

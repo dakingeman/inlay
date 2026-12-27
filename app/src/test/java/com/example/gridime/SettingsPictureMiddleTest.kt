@@ -88,7 +88,7 @@ open class SettingsPictureMiddleTest {
     @Test fun nothingMoves() {
         for (kind in devices) {
             val a = open(kind); val seen = HashSet<Pair<Int, Int>>()
-            for (door in listOf(null, SettingsActivity.YOUR_CONTROLLER, "Sticks and D-pad", "What each button does", null)) {
+            for (door in listOf(null, SettingsActivity.YOUR_CONTROLLER, "Sticks and D-pad", "What each button does", "Combinations", null)) {
                 if (kind == PictureChoice.REMOTE && door != null && door != SettingsActivity.YOUR_CONTROLLER) continue
                 a.tabsForCheck(1, door); idle(700)
                 for (i in a.part<List<SettingRow>>("focusableRows").indices) {

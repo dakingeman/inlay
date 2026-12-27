@@ -306,11 +306,8 @@ class SettingsActivity : Activity() {
     }
 
     // ---- Your buttons (1.3): the button setup (ButtonSetup.kt) ---------------------------------------------------
-    // One row: a small picture of what each button does now, and A to set up again. The setup covers the whole page:
-    // left, top, right, bottom, then Select and Close. Hold Start leaves it; nothing changes until it finishes.
-    private var setup: ButtonSetupView? = null
-    private var setupDevice = -1
-    internal val setupForCheck get() = setup
+    // One row, and A opens the button questions of the welcome (WelcomeActivity.SETUP_ONLY): one setup, in one place.
+    private var settingUp = false
 
     private fun yourButtonsRow(): SettingRow {
         val newOne = lastFaceDevice >= 0 && ButtonRoles.isNewController(lastFaceDevice)
@@ -332,7 +329,7 @@ class SettingsActivity : Activity() {
      */
     private val mapInHandChanged: () -> Unit = {
         // (While Try your buttons runs the page stays put; each press reads the guide's rows afresh, so its words follow anyway)
-        if (setup == null && !testing && !rebuilding && !isDestroyed && ::tabs.isInitialized && focusableRows.isNotEmpty()) {
+        if (!testing && !rebuilding && !isDestroyed && ::tabs.isInitialized && focusableRows.isNotEmpty()) {
             val waiting = mapping?.rowTitle                      // a row waiting for its button keeps waiting, on the new page
             showPage(currentPage, focusIndex = focusableRows.indexOfFirst { it.hasFocus() }.coerceAtLeast(0), animate = false)
             if (waiting != null) {
@@ -448,46 +445,10 @@ class SettingsActivity : Activity() {
     private var lastFaceDevice = -1
 
     private fun startSetup() {
-        if (setup != null || controls.remote) return
-        keyboardWasUp = settings.showPreview
-        if (keyboardWasUp) togglePreview(heard = true)
-        val v = ButtonSetupView(this, settings.face).apply { accent = settings.activeAccent }
-        v.onDone = { result -> finishSetup(result) }; v.hold = leaveSetup
-        setup = v
-        // The whole screen, over the bottom bar too (its Select and Close would only confuse while you choose them)
-        (findViewById<View>(android.R.id.content) as ViewGroup).addView(v, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-        v.alpha = 0f; v.animate().alpha(1f).setDuration(Design.MOTION_FADE).start()
-        refreshControlBar()
+        if (settingUp || controls.remote) return
+        settingUp = true
+        startActivity(Intent(this, WelcomeActivity::class.java).putExtra(WelcomeActivity.SETUP_ONLY, true))
     }
-
-    private fun finishSetup(result: FaceSetup?) {
-        val v = setup ?: return
-        setup = null
-        if (result != null) { feedback.confirm(); update(settings.withFace(result, ButtonRoles.descriptor(setupDevice)).copy(buttonsRowNew = false)) } else feedback.back()
-        v.animate().alpha(0f).setDuration(Design.MOTION_FADE).withEndAction { (v.parent as? ViewGroup)?.removeView(v) }.start()
-        val bringBack = keyboardWasUp; keyboardWasUp = false
-        if (bringBack && !settings.showPreview) togglePreview(heard = true)
-        showRowAgain(ButtonRoles.SETUP, flash = result != null)
-        refreshControlBar()
-    }
-
-    /** A press while the setup shows: raw, as the device sent it. Hold Start leaves (never a face button: they're answers). */
-    private fun setupKey(raw: KeyEvent): Boolean {
-        val v = setup ?: return false
-        if (raw.keyCode == KeyEvent.KEYCODE_BUTTON_START) {
-            if (raw.action == KeyEvent.ACTION_DOWN && raw.repeatCount == 0) {
-                leaveSetup.press()
-            } else if (raw.action == KeyEvent.ACTION_UP) leaveSetup.letGo()
-            return true
-        }
-        if (raw.action == KeyEvent.ACTION_DOWN && raw.repeatCount == 0) {
-            if (FaceSetup.isFace(raw.keyCode)) setupDevice = raw.deviceId
-            v.press(raw.keyCode)
-            feedback.move()
-        }
-        return true
-    }
-    private val leaveSetup by lazy { HoldMark(scroll, Design.SETUP_LEAVE_HOLD_MS, { setup?.invalidate() }) { setup?.leave() } }
 
     /** The page again with the highlight on [title] (its answer and sentence just changed). */
     private fun showRowAgain(title: String, flash: Boolean) {
@@ -535,27 +496,20 @@ class SettingsActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        // The tour saves "seen" itself; take that on board so our next save keeps it
-        val saved = KeyboardSettings.load(this)
-        val changedElsewhere = saved.sizeLevel != settings.sizeLevel || saved.activeLanguage != settings.activeLanguage ||
-            saved.split != settings.split || saved.twoStick != settings.twoStick
-        settings = settings.copy(tutorialDone = saved.tutorialDone, whatsNewSeen = saved.whatsNewSeen, sizeLevel = saved.sizeLevel,
-            activeLanguage = saved.activeLanguage, split = saved.split, twoStick = saved.twoStick)
+        // The welcome, What's new and the keyboard save too (the buttons, how you type, the size, the language): all of it is
+        // taken on board, or the next change made here would put the old ones back
+        val saved = KeyboardSettings.load(this).copy(showPreview = settings.showPreview)
+        val changedElsewhere = saved != settings
+        if (changedElsewhere) update(saved)
         JobHints.twoStick = twoStickHere()        // put away while the tour was in front
-        if (changedElsewhere) {
-            // The size, the language or the way to type was changed on the keyboard meanwhile: show it here too
-            preview.applySettings(previewSettings().forControls(controls))
-            if (currentPage == keyboardIndex) {
-                val focused = focusableRows.indexOfFirst { it.hasFocus() }.coerceAtLeast(0)
-                showPage(currentPage, focusIndex = focused, animate = false)
-            }
-        }
+        if (settingUp) { settingUp = false; showRowAgain(ButtonRoles.SETUP, flash = changedElsewhere) }
+        else if (changedElsewhere) showPage(currentPage, focusIndex = focusableRows.indexOfFirst { it.hasFocus() }.coerceAtLeast(0), animate = false)
         refreshSetup()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (!hasFocus) { leaveSetup.letGo(); stopHold.letGo() }          // the let-go goes to someone else
+        if (!hasFocus) stopHold.letGo()          // the let-go goes to someone else
         if (hasFocus) {
             refreshSetup()                     // the keyboard picker is a pop-up, so there's no onResume
             scroll.postDelayed({ refreshSetup() }, 300)    // Android can take a moment to note the new keyboard
@@ -884,7 +838,7 @@ class SettingsActivity : Activity() {
             listOfNotNull(
                 if (up) "{L1} {R1} Sections" else null,
                 if (sectionStarts.size > 1) "{L2} {R2} Jump" else null,      // up and down one group on the page
-                "{A} Select",
+                if (focusableRows.any { it is ComboRow && it.hasFocus() }) null else "{A} Select",           // read, never picked
                 if (up) "{START} Find" else null,
                 if (movedRow() != null) (if (swapOn(movedRow()?.job) != null) "{X} Undo" else "{X} Put back") else if (up) "{Y} Hide keyboard" else "{Y} Show keyboard",
                 backTo()?.let { "{B} Back to $it" } ?: "{B} Close"
@@ -1337,8 +1291,6 @@ class SettingsActivity : Activity() {
         else if (raw.keyCode == KeyEvent.KEYCODE_BUTTON_L2) keyLt = false
         else if (raw.keyCode == KeyEvent.KEYCODE_BUTTON_R2) keyRt = false
         // Face buttons by position, before anything else sees them (FaceButtons)
-        // The button setup reads every press as it arrives, before anything turns it into a job
-        if (setup != null) return setupKey(raw)
         mappingKey(raw)?.let { return it }
         if (FaceSetup.isFace(raw.keyCode) && raw.action == KeyEvent.ACTION_DOWN) lastFaceDevice = raw.deviceId
         val event = FaceButtons.event(raw)
@@ -1394,7 +1346,7 @@ class SettingsActivity : Activity() {
         fun entries(sections: List<Section>, door: DoorRow?) = sections.flatMap { s -> s.rows.map { it to s.title } }.mapIndexedNotNull { at, (row, group) ->
             if (!SettingsFind.searchable(row)) null
             else SettingsFind.Entry(i, at, row.rowTitle, listOfNotNull(pages[i].title, door?.rowTitle).joinToString(" › "),
-                "${row.rowHint} ${row.findText} $group".trim(), guide = row is GuideRow, door = door?.rowTitle, isDoor = row is DoorRow,
+                "${row.rowHint} ${row.findText} $group".trim(), guide = row is GuideRow || row is ComboRow, door = door?.rowTitle, isDoor = row is DoorRow,
                 sign = row.sign ?: door?.sign ?: pages[i].sign)
         }
         val tab = sectionsOf(i)!!
@@ -2001,15 +1953,12 @@ class SettingsActivity : Activity() {
      * map ([JobHints]), so nothing here says which button does what.
      *
      * - [all]: every row, in the old Button guide's order, for Try your buttons ([guideCheck]) to read what a press does.
-     * - [combos] and [sticks]: the rows the Buttons tab shows. A single button's row is the job's own row there, so
-     *   it isn't shown twice.
+     * - [sticks]: the rows Sticks and D-pad shows. The combinations have a page of their own (ButtonCombos.kt).
      */
-    private class GuideRows(val all: List<GuideRow>, val combos: List<SettingRow>, val sticks: List<SettingRow>)
+    private class GuideRows(val all: List<GuideRow>, val sticks: List<SettingRow>)
 
     private fun typingGuide(): GuideRows {
-        // [combos] and [sticks] are what the Buttons tab shows: a combination that waits for a setting stays, as a quiet row
-        val combos = mutableListOf<SettingRow>(); val sticks = mutableListOf<SettingRow>()
-        fun combo(row: GuideRow) = row.also { combos += it }
+        val sticks = mutableListOf<SettingRow>()
         fun stick(row: GuideRow) = row.also { sticks += it }
         val basics = listOf(
             GuideRow(this, "${Job.TYPE.label} · the highlighted key", t(Job.TYPE)),
@@ -2021,20 +1970,19 @@ class SettingsActivity : Activity() {
             GuideRow(this, "${Job.CLOSE.label} · the keyboard, select mode or the clipboard", t(Job.CLOSE))
         )
         val halves = if (!JobHints.twoStick) emptyList() else listOf(Job.TYPE_LEFT_HALF, Job.TYPE_RIGHT_HALF).map { GuideRow(this, it.label, t(it)) }
-        val letters = mutableListOf(combo(GuideRow(this, Combo.CAPITAL.label, JobHints.t(Combo.CAPITAL))))
+        val letters = mutableListOf((GuideRow(this, Combo.CAPITAL.label, JobHints.t(Combo.CAPITAL))))
         if (settings.holdAccents) letters += GuideRow(this, "Accents · hold, then choose", "hold ${t(Job.TYPE)}")
-        letters += combo(GuideRow(this, "${Combo.NEXT_ACCENT.label} · press again for more", JobHints.t(Combo.NEXT_ACCENT)))
+        letters += (GuideRow(this, "${Combo.NEXT_ACCENT.label} · press again for more", JobHints.t(Combo.NEXT_ACCENT)))
         letters += GuideRow(this, if (settings.smartKeys) "${Job.SYMBOLS.label} · letters in number-only boxes" else "${Job.SYMBOLS.label} · numbers and punctuation", t(Job.SYMBOLS))
-        letters += combo(GuideRow(this, Combo.QUICK_SYMBOL.label, JobHints.t(Combo.QUICK_SYMBOL)))
+        letters += (GuideRow(this, Combo.QUICK_SYMBOL.label, JobHints.t(Combo.QUICK_SYMBOL)))
         if (settings.languages.size > 1)
-            letters += combo(GuideRow(this, "${Combo.NEXT_LANGUAGE.label} · ${settings.languages.joinToString(" → ") { it.label }}", JobHints.t(Combo.NEXT_LANGUAGE)))
-        else combos += locked(Combo.NEXT_LANGUAGE.label, "Switches to your next language", "Add a second language first", "Second language")
+            letters += (GuideRow(this, "${Combo.NEXT_LANGUAGE.label} · ${settings.languages.joinToString(" → ") { it.label }}", JobHints.t(Combo.NEXT_LANGUAGE)))
         val words = if (!settings.wordSuggestions) emptyList() else listOf(if (!controls.remote && JobHints.has(Job.TAKE_SUGGESTION))
             GuideRow(this, "${Job.TAKE_SUGGESTION.label} · the first suggested word", t(Job.TAKE_SUGGESTION))
             else GuideRow(this, Job.TAKE_SUGGESTION.label, "up, then ${t(Job.TYPE)}"))
         val typo = mutableListOf(
             GuideRow(this, "${Job.CURSOR_LEFT.label} and right", "${t(Job.CURSOR_LEFT)} ${t(Job.CURSOR_RIGHT)}"),
-            combo(GuideRow(this, "${Combo.JUMP_WORD_LEFT.label} and right", JobHints.t(Combo.JUMP_WORD_LEFT, Combo.JUMP_WORD_RIGHT)))
+            (GuideRow(this, "${Combo.JUMP_WORD_LEFT.label} and right", JobHints.t(Combo.JUMP_WORD_LEFT, Combo.JUMP_WORD_RIGHT)))
         )
         if (JobHints.twoStick) {
             // The right stick has its own half to move in, so the D-pad has the text cursor
@@ -2051,18 +1999,16 @@ class SettingsActivity : Activity() {
         }
         if (settings.rightStick && controls.sticks && !JobHints.twoStick) {
             typo.add(1, stick(GuideRow(this, "Move the cursor with the stick", "${JobHints.RIGHT_STICK} left or right") shows { OnPicture(lit = setOf("RS"), demo = demo(ScreenDemo.What.LETTERS, "RS")) }))
-            typo += stick(GuideRow(this, "Jump a word with the stick", "${t(Job.SHIFT)} + ${JobHints.RIGHT_STICK} left or right")
-                shows { DevicePicture.keysIn(t(Job.SHIFT)).let { OnPicture(lit = it + "RS", holding = it, demo = demo(ScreenDemo.What.WORDS, "RS")) } })
+            typo += GuideRow(this, "Jump a word with the stick", "${t(Job.SHIFT)} + ${JobHints.RIGHT_STICK} left or right")
             typo += stick(GuideRow(this, "Go to the start or end · a line in long text", "${JobHints.RIGHT_STICK} up or down") shows { OnPicture(lit = setOf("RS"), demo = demo(ScreenDemo.What.ENDS, "RS")) })
         }
-        if (settings.undoCombo) typo += combo(GuideRow(this, Combo.UNDO.label, JobHints.t(Combo.UNDO)))
-        else combos += locked(Combo.UNDO.label, "Undoes the last change", "Turn on Undo shortcut first", "Undo shortcut")
+        if (settings.undoCombo) typo += (GuideRow(this, Combo.UNDO.label, JobHints.t(Combo.UNDO)))
         val copy = listOf(
             GuideRow(this, Job.SELECT_TEXT.label, t(Job.SELECT_TEXT)),
             GuideRow(this, "Select everything", t(Job.SELECT_TEXT, 2))
         )
         val keyboard = if (!controls.remote && JobHints.has(Job.KEYBOARD_SIZE)) listOf(GuideRow(this, "${Job.KEYBOARD_SIZE.label} · Normal, Large, Largest", t(Job.KEYBOARD_SIZE))) else emptyList()
-        return GuideRows(basics + halves + letters + words + typo + copy + keyboard, combos, sticks)
+        return GuideRows(basics + halves + letters + words + typo + copy + keyboard, sticks)
     }
 
     /** A TV remote has a ring, OK and Back: the keyboard's own keys do the rest. Shown as it always was. */
@@ -2249,9 +2195,14 @@ class SettingsActivity : Activity() {
         } with Sign.HINTS shows this::hintsOnPicture
         return listOf(Section("", listOf(layout,
             DoorRow(WHAT_BUTTONS_DO, Sign.JOBS, "See them all, move any of them", if (moved == 0) "Standard" else "$moved moved", this::jobsPage) shows this::jobsOnPicture,
+            DoorRow(COMBINATIONS, Sign.COMBINATIONS, "Two at once, held, or pressed twice", "", this::combinationsPage) shows { OnPicture(lit = DevicePicture.keysIn(t(Job.SHIFT)), holding = DevicePicture.keysIn(t(Job.SHIFT))) },
             yours, tryRow, hints,
             DoorRow("Sticks and D-pad", Sign.STICKS, "How fast they move, and the text cursor", STICK_LABELS[if (c.sticks) settings.stickSpeed else settings.dpadSpeed], this::sticksPage) shows { OnPicture(lit = (if (c.sticks) OnPicture.STICKS else emptySet()) + OnPicture.ARROWS) })))
     }
+
+    /** Every combination that works right now (ButtonCombos.kt), by what you want to do. The picture lights its buttons, with an example under it. */
+    private fun combinationsPage(): List<Section> = combos().groupBy { it.group }.map { (g, rows) -> Section(g, rows.map { ComboRow(this, it, if (wideScreen) null else it.line) }) }
+    private fun combos() = ButtonCombos.of(settings, WayToType.usable(this, settings, JobHints.controller).let { w -> val at = w.indexOf(WayToType.now(this, settings, JobHints.controller)); w.drop(at) + w.take(at) }, settings.rightStick && controls.sticks)
 
     /** The buttons [controller] hasn't got: what Android says, and the stick clicks of a handheld without sticks, whatever its software says. */
     private fun gone(controller: String?) = ButtonRoles.missing(controller) + if (controls.sticks) emptySet() else STICK_CLICKS
@@ -2375,12 +2326,8 @@ class SettingsActivity : Activity() {
     private fun resetUndo() = putBack?.takeIf { it.first == JobHints.controller && settings.jobMapFor(it.first).isDefault }?.second
 
     /** The combinations [j]'s button is the second half of, that work with the settings as they are. */
-    private fun combosOf(j: Job) = Combo.values().filter { it.then == j && JobHints.has(it.held) && JobHints.has(j) && when (it) {
-        Combo.UNDO -> settings.undoCombo
-        Combo.NEXT_LANGUAGE -> settings.languages.size > 1
-        Combo.SWITCH_WAY -> WayToType.usable(this, settings, JobHints.controller).size > 1
-        else -> true
-    } }.map { "${JobHints.fill("hold ${JobHints.t(it)}")} ${it.label}" }
+    private fun combosOf(j: Job) = WayToType.usable(this, settings, JobHints.controller).size.let { ways -> Combo.values().filter { it.then == j && ButtonCombos.works(it, settings, ways) } }
+        .map { "${JobHints.fill("hold ${JobHints.t(it)}")} ${it.label}" }
 
     /** Where there's no room for the picture beside the list, the row says it itself: its combination, or its hint. */
     private fun jobLine(j: Job): String {
@@ -2405,8 +2352,10 @@ class SettingsActivity : Activity() {
     private fun tallestJob(width: Int): Int {
         if (controls.remote) return 0
         val probe = JobLines(wordsContext)
-        return Job.MAPPABLE.maxOf { j ->
-            linesOf(j).let { (quiet, main) -> probe.show(quiet, main, settings.shownButtonStyle) }
+        // (the combinations too, on every page: going from one to the other moves nothing)
+        val lines: List<() -> Unit> = combos().map { c -> { probe.show(c, settings.shownButtonStyle) } } + Job.MAPPABLE.map { j -> { linesOf(j).let { (quiet, main) -> probe.show(quiet, main, settings.shownButtonStyle) } } }
+        return lines.maxOf { show ->
+            show()
             probe.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
             probe.measuredHeight
         }
@@ -2417,6 +2366,10 @@ class SettingsActivity : Activity() {
         if (at is BorrowedRow && shown) {
             jobLines.visibility = View.VISIBLE; pictureWords.visibility = View.INVISIBLE
             return jobLines.show(null, at.says, settings.shownButtonStyle)
+        }
+        if (at is ComboRow && shown) {
+            jobLines.visibility = View.VISIBLE; pictureWords.visibility = View.INVISIBLE
+            return jobLines.show(at.combo, settings.shownButtonStyle)
         }
         val row = at as? ButtonMapRow
         val j = row?.let { Job.ofRole(it.job) }.takeIf { shown }
@@ -2988,7 +2941,7 @@ class SettingsActivity : Activity() {
         (if (controls.remote) remoteGuide().filterIsInstance<GuideRow>() else typingGuide().all).map { it.title to JobHints.fill(it.buttons) }
 
     /** For the checks: the Buttons tab's combination rows (what, buttons), as shown. */
-    internal fun combosCheck(): List<Pair<String, String>> = typingGuide().combos.filterIsInstance<GuideRow>().map { it.title to JobHints.fill(it.buttons) }
+    internal fun combosCheck(): List<Pair<String, String>> = combos().map { it.title to JobHints.fill(it.buttons) }
 
     /** Test builds only: the Konami Code's buzz, to compare by feel on the device. Folded at the end of About. */
     private fun labSection(): Section? {
@@ -3030,7 +2983,10 @@ class SettingsActivity : Activity() {
             // a button with no word, and someone looking here for "search" would find nothing: so the Help tab says it too
             if (controls.remote) null else ActionRow(this, "Search settings", "Press {START} on any tab, then type what you want") {
                 openFind(heard = true)
-            } with Sign.SEARCH
+            } with Sign.SEARCH,
+            if (controls.remote) null else ActionRow(this, HELP_COMBOS, "Undo, accents, jump a word, change how you type") {
+                jumpToRow(Combo.CAPITAL.label, Triple(helpIndex, null, HELP_COMBOS))
+            } with Sign.COMBINATIONS
         )),
         Section("", listOf(
             ActionRow(this, "Replay the tour", "A one-minute walkthrough, and the first tips again") {
@@ -3182,6 +3138,8 @@ class SettingsActivity : Activity() {
         const val FIX_ROW = "Something not right?"
         const val KEYBOARD_HELP = "Keyboard doesn't show up?"
         const val WHAT_BUTTONS_DO = "What each button does"
+        const val COMBINATIONS = "Combinations"
+        const val HELP_COMBOS = "Button combinations"
         const val HALVES_ROW = "Type each half"
         const val PICK_SECTION = "Pick one to change it"
         const val TEST_WHERE_ROW = "Where the test shows"

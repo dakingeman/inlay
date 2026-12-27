@@ -486,7 +486,7 @@ abstract class StageActivity : Activity() {
     /** A press before any setup has been applied to it (the welcome learns from it). */
     protected open fun raw(e: KeyEvent): Boolean = false
     protected val remote get() = Controls.of(this, settings).remote
-    protected val skip get() = if (remote) "Hold Back to skip" else "Hold {START} to skip"
+    protected open val skip get() = if (remote) "Hold Back to skip" else "Hold {START} to skip"
     private var held = false
     private val hold by lazy { HoldMark(window.decorView, Design.SETUP_LEAVE_HOLD_MS, { shown?.bar?.invalidate() }) { held = true; skipped() } }
     /** Held long enough: out, and it counts as seen. */

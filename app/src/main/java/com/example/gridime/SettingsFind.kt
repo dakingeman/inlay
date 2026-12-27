@@ -32,6 +32,7 @@ object SettingsFind {
         "Button icons" to "xbox playstation switch symbols badges labels nintendo",
         ButtonRoles.ROW to "nintendo layout abxy swap swapped a b x y wrong button retroid thor xbox playstation reversed reverse opposite invert inverted flip flipped wrong way round around confirm ok accept select close closes back cancel which button types right bottom typing japanese cross circle letters icons don't match backwards calibrate set up setup new controller",
         SettingsActivity.WHAT_BUTTONS_DO to "remap rebind reassign map mapping move jobs controls bindings",
+        SettingsActivity.COMBINATIONS to "combos combo combination shortcuts shortcut hold holds held twice double press two buttons at once",
         ButtonRoles.SETUP to "calibrate detect learn buttons set up setup again controller setup",
         "Try your buttons" to "test controller gamepad check buttons full screen what does button guide",
         "Stick speed" to "joystick fast slow move speed",
@@ -108,7 +109,7 @@ object SettingsFind {
     private val OLD_PLACES: Map<String, String> = mapOf(
         "Controller" to "device", "Buttons" to "button guide button mapping", "Help" to "about",
         "Sticks and D-pad" to "controls", "Keys and layout" to "size and keys", "Keys and highlight" to "style letters", "Your own colour" to "theme",
-        "Writing help" to "words help while typing", SettingsActivity.WHAT_BUTTONS_DO to "combinations combos", "Your controller" to "your device",
+        "Writing help" to "words help while typing", SettingsActivity.COMBINATIONS to "what each button does", "Your controller" to "your device",
         "Voice, copy and paste" to "languages shortcuts clipboard", "Fine-tune" to "vibration sound", "Back up and restore" to "setup and help backup your settings",
         "About Inlay" to "inlay updates",
     )
@@ -167,7 +168,7 @@ object SettingsFind {
         return emptyList()
     }
     /** Doors people look for by themselves: they rank like a setting. */
-    private val OWN_DOORS = setOf(ButtonRoles.ROW, SettingsActivity.WHAT_BUTTONS_DO)
+    private val OWN_DOORS = setOf(ButtonRoles.ROW, SettingsActivity.WHAT_BUTTONS_DO, SettingsActivity.COMBINATIONS)
     /** Longer questions than this are cut: every mix of words is tried. */
     private const val MOST_WORDS = 6
     private fun find(entries: List<Entry>, q: List<String>, max: Int): List<Entry> {

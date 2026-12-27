@@ -79,6 +79,7 @@ class TwoStickTest {
         override fun getTextBeforeCursor(n: Int, flags: Int): CharSequence = box.takeLast(n)
         override fun getTextAfterCursor(n: Int, flags: Int): CharSequence = "world".take(n)
         override fun getSelectedText(flags: Int): CharSequence? = null
+        override fun setSelection(start: Int, end: Int): Boolean { sent += "select $start $end"; return true }
         override fun deleteSurroundingText(before: Int, after: Int): Boolean { sent += "-$before"; box.setLength(maxOf(0, box.length - before)); return true }
     }
     private fun fieldOf(target: Any, name: String): java.lang.reflect.Field {
@@ -138,6 +139,54 @@ class TwoStickTest {
             val box = grid.keyBoxesForCheck().filter { it.first == r }[c].third
             assertTrue("$where: ${if (right) "right" else "left"} is inside its own window ($r, $c ${key.label})", panels[if (right) 1 else 0].contains(box.centerX(), box.centerY()))
         }
+    }
+
+    // ---- Every combination (Settings, Buttons, Combinations) --------------------------------------------------------
+
+    /** What pressing [what] does with [held] down (null: alone), on a fresh keyboard: the text, the cursor and what is saved. */
+    private fun does(s: KeyboardSettings, held: Int?, what: String): List<String> {
+        open(s); held?.let { down(it); idle(300) }; sent.clear()          // (longer than a tap of Shift)
+        fun way(right: Boolean, y: Boolean, n: Float) { val a = if (right) (if (y) MotionEvent.AXIS_RZ else MotionEvent.AXIS_Z) else if (y) MotionEvent.AXIS_HAT_Y else MotionEvent.AXIS_HAT_X; move(a to n); idle(30); move(a to 0f); idle(30) }
+        when (what) { "RS<" -> way(true, false, -1f); "RS>" -> way(true, false, 1f); "RS^" -> way(true, true, -1f); "RSv" -> way(true, true, 1f)
+            "D<" -> way(false, false, -1f); "D>" -> way(false, false, 1f); "D^" -> way(false, true, -1f); "Dv" -> way(false, true, 1f); else -> tap(what.toInt()) }
+        held?.let { up(it) }; idle(30)
+        val now = KeyboardSettings.load(context)
+        return sent.toList() + "${now.language} ${now.split} ${now.twoStick} ${now.sizeLevel}"
+    }
+    private fun listed(s: KeyboardSettings): List<ButtonCombo> { open(s); JobHints.twoStick = s.twoStick; return ButtonCombos.of(s, WayToType.usable(context, s, JobHints.controller), s.rightStick && !JobHints.twoStick) }
+
+    @Test fun everyCombinationIsOnThePage() {
+        val all = base.copy(language2 = Language.GERMAN, undoCombo = true, holdAccents = true, doubleSpacePeriod = true, rightStick = true)
+        val normal = all.copy(split = false, twoStick = false)
+        val moved = JobMap.DEFAULT.with(Job.DELETE, L1).with(Job.SHIFT, Y).with(Job.SYMBOLS, R1).with(Job.KEYBOARD_SIZE, R3)
+        val buttons = listOf(A, X, Y, L1, R1, L2, R2, L3, R3, KeyEvent.KEYCODE_BUTTON_SELECT, KeyEvent.KEYCODE_BUTTON_START)
+        for ((name, s) in listOf("normal" to normal, "moved" to normal.withJobMap(moved, "full"), "two sticks, triggers" to all, "two sticks, bumpers" to all.copy(twoStickPreset = TwoStickPreset.BUMPERS), "nothing extra" to normal.copy(language2 = null, undoCombo = false, rightStick = false))) {
+            val page = listed(s); val map = JobHints.map; val two = JobHints.twoStick
+            val directions = listOf("RS<", "RS>", "RS^", "RSv") + if (two) listOf("D<", "D>", "D^", "Dv") else emptyList()
+            // what the page says: the held button's name, then each one it goes with
+            val says = page.filter { " + " in it.buttons }.flatMap { c -> val (held, then) = JobHints.fill(c.buttons).split(" + ")
+                (if (JobHints.RIGHT_STICK in c.buttons && "left or right" in c.buttons) listOf("RS<", "RS>") else Regex("\\{\\w+\\}").findAll(then).map { it.value }.toList().map { when (it) { "{DLEFT}" -> "D<"; "{DRIGHT}" -> "D>"; else -> it } }).map { "$held $it" } }.toSet()
+            val works = listOf(Job.SHIFT, Job.SYMBOLS).flatMap { h -> val held = map.buttonFor(h)!!
+                (buttons.filter { it != held }.map { "$it" } + directions).filter { w ->
+                    val alone = does(s, null, w); val with = does(s, held, w)
+                    // Symbols held is its page: other letters there are the quick symbol, and the row the highlight is on
+                    alone != with }.map { "${ButtonRemap.badge(held)} ${it.toIntOrNull()?.let(ButtonRemap::badge) ?: it}" } }.toSet()
+            // Two sticks: the Type button still types, the half used last. The page names the two that type there
+            val typesToo = if (two) listOf(Job.SHIFT, Job.SYMBOLS).map { "${ButtonRemap.badge(map.buttonFor(it)!!)} ${ButtonRemap.badge(A)}" }.toSet() else emptySet()
+            assertEquals("$name: works, but isn't on the page", emptySet<String>(), works - says - typesToo)
+            assertEquals("$name: on the page, but does nothing", emptySet<String>(), says - works)
+        }
+    }
+
+    /** Held alone and pressed twice, too: every one there is has its line, and one that's switched off hasn't. */
+    @Test fun everyHoldIsOnThePage() {
+        val s = base.copy(split = false, twoStick = false, language2 = Language.GERMAN, undoCombo = true, holdAccents = true, doubleSpacePeriod = true)
+        val titles = listed(s).map { it.title }; assertEquals("each once", titles.distinct(), titles)
+        for (h in Hold.values()) assertTrue("${h.label} in $titles", h.label in titles)
+        for (c in Combo.values()) assertTrue("${c.label} in $titles", (if (c == Combo.JUMP_WORD_LEFT || c == Combo.JUMP_WORD_RIGHT) ButtonCombos.JUMP else c.label) in titles)
+        val off = listed(s.copy(language2 = null, undoCombo = false, holdAccents = false, doubleSpacePeriod = false)).map { it.title }
+        assertEquals(emptyList<String>(), off.filter { it in listOf("Undo", "Accents", "Next language", "Full stop and a space") })
+        for (l in Language.values()) listed(s.copy(language1 = l)).forEach { c -> if (c.title == "Next accent") { val (a, b) = c.example.split(" > ").map { it.trim('|').last() }; assertEquals("$l", Accents.next(a, l), "$b"); assertTrue("$l has $a", l.rows.any { a in it }) } }
     }
 
     // ---- The buttons ------------------------------------------------------------------------------------------------

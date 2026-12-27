@@ -39,40 +39,78 @@ class YourButtonsTest {
         val t = SystemClock.uptimeMillis()
         dispatchKeyEvent(KeyEvent(t, t, KeyEvent.ACTION_DOWN, k, 0)); dispatchKeyEvent(KeyEvent(t, t, KeyEvent.ACTION_UP, k, 0)); idle(wait)
     }
-    private fun openSettings(s: KeyboardSettings = KeyboardSettings(tutorialDone = true, whatsNewSeen = WhatsNew.VERSION)): SettingsActivity {
+    private val done = KeyboardSettings(tutorialDone = true, whatsNewSeen = "1.3", picture = PictureChoice.CONTROLLER)
+    private lateinit var settings: org.robolectric.android.controller.ActivityController<SettingsActivity>
+    @Suppress("UNCHECKED_CAST")
+    private fun rows(a: SettingsActivity) = SettingsActivity::class.java.getDeclaredField("focusableRows").apply { isAccessible = true }.get(a) as List<View>
+    /** Settings, A on Set up by pressing: what opens is the welcome's own pages, with only the button questions. */
+    private fun openSetup(s: KeyboardSettings = done): org.robolectric.android.controller.ActivityController<WelcomeActivity> {
         s.save(context)
-        val a = Robolectric.buildActivity(SettingsActivity::class.java).setup().get(); idle(600)
+        settings = Robolectric.buildActivity(SettingsActivity::class.java).setup(); val a = settings.get(); idle(600)
+        while (shadowOf(context).nextStartedActivity != null) Unit
         a.rowForCheck(ButtonRoles.SETUP); idle(600)
-        @Suppress("UNCHECKED_CAST")
-        val rows = SettingsActivity::class.java.getDeclaredField("focusableRows").apply { isAccessible = true }.get(a) as List<View>
-        rows.first { (it as? SettingRow)?.rowTitle == ButtonRoles.SETUP }.requestFocusFromTouch(); idle(200)
+        rows(a).first { (it as? SettingRow)?.rowTitle == ButtonRoles.SETUP }.requestFocusFromTouch(); idle(200)
+        a.press(if (s.face.select == FaceSetup.RIGHT) B else A, 400)
+        androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
+        val opened = shadowOf(context).nextStartedActivity
+        assertEquals("the new setup, never the old one", WelcomeActivity::class.java.name, opened?.component?.className)
+        settings.pause()
+        return Robolectric.buildActivity(WelcomeActivity::class.java, opened).setup().also { idle(300) }
+    }
+    /** Back to Settings in Android's own order: it comes to the front before the page behind it is gone. */
+    private fun back(w: org.robolectric.android.controller.ActivityController<WelcomeActivity>): SettingsActivity {
+        assertTrue("it closes by itself", w.get().isFinishing)
+        w.pause(); settings.resume(); w.stop().destroy(); idle(400)
+        val a = settings.get()
+        assertEquals("on the row it began on", ButtonRoles.SETUP, (rows(a).firstOrNull { it.hasFocus() } as? SettingRow)?.rowTitle)
+        assertEquals("What's new wasn't marked as seen", "1.3", KeyboardSettings.load(context).whatsNewSeen)
         return a
     }
 
-    @Test fun settingsSetsItUpAndEverythingFollows() {
-        val a = openSettings()
-        assertTrue("the old rows are gone", a.findIndex().none { it.title in listOf("Button check", "Typing button", "Your buttons") || it.title.startsWith("Swap A/B") })
-        a.press(A, 400)
-        assertTrue("A opens the setup", a.setupForCheck != null)
-        listOf(Y, X, A, B).forEach { a.press(it) }                      // a handheld that sends them swapped
-        a.press(A); a.press(B)                                           // right (sends A) selects, bottom (sends B) closes
-        a.press(A, 1200)                                                 // Select at the end: finished
-        assertNull("it closes", a.setupForCheck)
-        val saved = KeyboardSettings.load(context)
-        assertTrue("saved", saved.faceSetUp)
-        assertEquals("the right button selects on the keyboard", FaceSetup.SELECT, FaceButtons.code(A, deviceId = -1))
-        assertEquals("the bottom one closes", FaceSetup.CLOSE, FaceButtons.code(B, deviceId = -1))
-        assertEquals("{A} draws the right position", ControllerButton.B, ButtonRoles.position(ControllerButton.A))
+    private fun taught(presses: List<Int>, sends: List<Int>, s: KeyboardSettings = done): KeyboardSettings {
+        val w = openSetup(s)
+        presses.forEachIndexed { i, k -> assertTrue("press ${i + 1} is still asked for", !w.get().isFinishing); w.get().press(k, 500) }
+        val a = back(w); val saved = KeyboardSettings.load(context)
+        assertTrue("saved", saved.faceSetUp); assertEquals("each where it is", sends, saved.face.sends)
+        // The next change made in Settings keeps it (it used to put the old buttons back)
+        a.rowForCheck("Button hints"); idle(400); rows(a).first { (it as? SettingRow)?.rowTitle == "Button hints" }.requestFocusFromTouch(); idle(100); a.press(if (saved.face.select == FaceSetup.RIGHT) sends[FaceSetup.RIGHT] else sends[FaceSetup.BOTTOM], 200)
+        val after = KeyboardSettings.load(context)
+        assertTrue("a setting was changed", after.showHints != saved.showHints || after.comboHints != saved.comboHints)
+        assertEquals("and the buttons stay", sends, after.face.sends); assertEquals(saved.buttonStyle, after.buttonStyle)
+        return after
     }
 
+    @Test fun theUsualFourTakeTwoPresses() { taught(listOf(A, X), FaceSetup.STANDARD) }
+    @Test fun bothPairsSwapped() { taught(listOf(B, Y), listOf(Y, X, A, B)); assertEquals("the bottom one types", FaceSetup.SELECT, FaceButtons.code(B, deviceId = -1)) }
+    @Test fun onlyOnePairSwapped() { taught(listOf(A, Y), listOf(Y, X, B, A)); taught(listOf(B, X), listOf(X, Y, A, B)) }
+    @Test fun numberedButtonsAreAllAsked() { val n = KeyEvent.KEYCODE_BUTTON_1; taught(listOf(n, n + 1, n + 2, n + 3), listOf(n + 1, n + 2, n + 3, n)) }
+    @Test fun whichOneTypesStays() { val right = done.withFace(FaceSetup(select = FaceSetup.RIGHT, close = FaceSetup.BOTTOM), null)
+        assertEquals("still the right one", FaceSetup.RIGHT, taught(listOf(A, X), FaceSetup.STANDARD, right).face.select) }
+    @Test fun aNintendoPadIsAskedWhichTypes() { val w = openSetup(); repeat(2) { w.get().press(KeyEvent.KEYCODE_DPAD_DOWN) }
+        w.get().press(B, 500); w.get().press(Y, 500); assertTrue("the second question", !w.get().isFinishing && !KeyboardSettings.load(context).faceSetUp)
+        w.get().press(A, 1000); val a = back(w); val s = KeyboardSettings.load(context)
+        assertEquals(ButtonStyle.SWITCH, s.buttonStyle); assertEquals(FaceSetup.RIGHT, s.face.select); assertEquals("Settings shows them", ButtonStyle.SWITCH, SettingRow.buttonStyle); a.finish() }
+    @Test fun twoSticksStaysOnBehindIt() { RuntimeEnvironment.setQualifiers("w960dp-h540dp-land-xhdpi"); val w = openSetup(done.copy(split = true, twoStick = true)); w.get().press(A, 500); w.get().press(X, 500); back(w)
+        assertTrue("the rows still name the two-stick buttons", JobHints.twoStick) }
+
     @Test fun holdingStartLeavesNothingChanged() {
-        val a = openSettings()
-        a.press(A, 400); a.press(X); a.press(Y)
+        val w = openSetup(); w.get().press(A, 500); w.get().press(A, 100)          // (the same one twice counts once)
         val t = SystemClock.uptimeMillis()
-        a.dispatchKeyEvent(KeyEvent(t, t, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BUTTON_START, 0)); idle(1000)
-        a.dispatchKeyEvent(KeyEvent(t, t, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_BUTTON_START, 0)); idle(600)
-        assertNull("left", a.setupForCheck)
+        w.get().dispatchKeyEvent(KeyEvent(t, t, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BUTTON_START, 0)); idle(1000)
+        w.get().dispatchKeyEvent(KeyEvent(t, t, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_BUTTON_START, 0)); idle(100)
+        back(w)
         assertTrue("nothing saved", !KeyboardSettings.load(context).faceSetUp)
+    }
+
+    /** The screens 1.4 replaced are still in the code (their parts and checks are used), but nothing opens them. */
+    @Test fun nothingOpensAnOldScreen() {
+        val old = setOf("TutorialActivity.kt", "WhatsNewStage.kt", "ButtonSetupView.kt")
+        val ways = Regex("""TutorialActivity::class|\bTutorialActivity\(|\bButtonSetupView\(|\bWhatsNewStage\(|\"[^\"]*TutorialActivity""")
+        val main = java.io.File("src/main/java/com/example/gridime").listFiles()!!.filter { it.extension == "kt" }; assertTrue(main.size > 50)
+        val found = main.filter { it.name !in old }.flatMap { f -> f.readLines().filter { l -> !l.trim().startsWith("*") && !l.trim().startsWith("//") && ways.containsMatchIn(l) }.map { "${f.name}: ${it.trim()}" } }
+        assertEquals("opens a screen from before 1.4", emptyList<String>(), found)
+        val manifest = java.io.File("src/main/AndroidManifest.xml").readText(); val at = manifest.indexOf(".TutorialActivity")
+        assertTrue("and no other app can", at < 0 || "exported=\"false\"" in manifest.substring(at, manifest.indexOf("/>", at)))
     }
 
     @Test fun oldSettingsReadAcross() {

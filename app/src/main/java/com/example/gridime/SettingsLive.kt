@@ -93,6 +93,14 @@ class JobLines(context: Context) : LinearLayout(context) {
     var says: List<String> = emptyList()
         private set
 
+    /** A combination: its example, and what it does under it. */
+    fun show(c: ButtonCombo, style: ButtonStyle) {
+        if (listOf(c.plain, c.says) == says) return
+        show(c.says, emptyList(), style); says = listOf(c.plain, c.says)
+        addView(ExampleView(context).apply { show(c) }, 0, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+        contentDescription = says.joinToString(". ")
+    }
+
     fun show(quiet: String?, main: List<String>, style: ButtonStyle) {
         val now = listOfNotNull(quiet) + main
         if (now == says && childCount > 0) return

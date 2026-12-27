@@ -62,6 +62,10 @@ private fun waySigns(ways: List<WayToType>): Mark = { c, i, cx, cy, u, p -> WayS
 class WelcomeActivity : StageActivity() {
     override val whatsNew = false
     private var look = ButtonStyle.XBOX; private var code = 0; private var device = -1; private var choosing = false; private var way = WayToType.NORMAL; private var replay = false
+    /** Settings' "Set up by pressing": only the button questions, and back to its row. It counts as nothing seen. */
+    private val setup by lazy { intent.getBooleanExtra(SETUP_ONLY, false) }
+    /** Setup: what each of the four sent (0: not asked yet), by position. */
+    private val sent = IntArray(4)
     private val looks = listOf(ButtonStyle.XBOX, ButtonStyle.PLAYSTATION, ButtonStyle.SWITCH)
     private enum class Part { FIND, WHICH, WAY, BASICS, MORE, FASTER, FIXING, READY }
     private var parts = emptyList<Part>(); private val part get() = parts[at]
@@ -71,12 +75,14 @@ class WelcomeActivity : StageActivity() {
     private fun ways() = WayToType.usable(real, settings, JobHints.controller)
     override fun onCreate(saved: android.os.Bundle?) { val s = KeyboardSettings.load(this); replay = s.tutorialDone; look = s.shownButtonStyle; way = WayToType.now(real, s, JobHints.controller); super.onCreate(saved) }
     override fun make(): List<StagePage> { look = settings.shownButtonStyle; JobHints.twoStick = way == WayToType.TWO_STICKS
-        parts = listOfNotNull(Part.FIND.takeIf { !remote }, Part.WHICH.takeIf { !remote && look == ButtonStyle.SWITCH }, Part.WAY.takeIf { ways().size > 1 && !remote }, Part.BASICS, Part.MORE, Part.FASTER, Part.FIXING.takeIf { !remote }, Part.READY); return parts.map(::page) }
+        parts = if (setup) listOfNotNull(Part.FIND, Part.WHICH.takeIf { look == ButtonStyle.SWITCH && toAsk() == null }) else listOfNotNull(Part.FIND.takeIf { !remote }, Part.WHICH.takeIf { !remote && look == ButtonStyle.SWITCH }, Part.WAY.takeIf { ways().size > 1 && !remote }, Part.BASICS, Part.MORE, Part.FASTER, Part.FIXING.takeIf { !remote }, Part.READY); return parts.map(::page) }
     private val rounds get() = listOfNotNull(Round.BASICS, Round.FASTER, Round.FIXING.takeIf { !remote })
     private fun learn(r: Round) = StagePage(r.title, "", Look.HANDS, count = r.title, keys = listOf("{B} Back", skip)) { x, s -> LessonHero(x, s, way, r, ways()).apply { onDone = { next(heard = true) }; onBack = { back() } } }
+    override val skip get() = if (setup) "Hold {START} to go back" else super.skip
+    private val title get() = if (setup) ButtonRoles.SETUP else null
     private fun page(s: Part): StagePage = when (s) {
-        Part.FIND -> StagePage("Which buttons do you have?", "Find yours, then press the one that's lit.", names = listOf("Xbox", "PlayStation", "Nintendo"), keys = listOf("{DUP} {DDOWN} Find yours", skip)) { x, _ -> FacesHero(x, look) }
-        Part.WHICH -> StagePage("Which one should type?", "Press it. The other one goes back.", keys = listOf(skip)) { x, _ -> FacesHero(x, look, setOf(FaceSetup.RIGHT, FaceSetup.BOTTOM), quiet = true) }
+        Part.FIND -> StagePage("Which buttons do you have?", if (setup) "Find yours, then press each one that lights up." else "Find yours, then press the one that's lit.", count = title, names = listOf("Xbox", "PlayStation", "Nintendo"), keys = listOf("{DUP} {DDOWN} Find yours", skip)) { x, _ -> FacesHero(x, look) }
+        Part.WHICH -> StagePage("Which one should type?", "Press it. The other one goes back.", count = title, keys = listOf(skip)) { x, _ -> FacesHero(x, look, setOf(FaceSetup.RIGHT, FaceSetup.BOTTOM), quiet = true) }
         Part.WAY -> StagePage("Pick how you type", "You can switch any time, even mid-word.", Look.STAGE, names = ways().map { it.label }, sign = waySigns(ways()), keys = listOf("{DLEFT} {DRIGHT} Choose", "{A} Next", "{B} Back")) { x, st -> WaysHero(x, st, ways(), way, teaches = false) }
         Part.BASICS -> learn(Round.BASICS); Part.FASTER -> learn(Round.FASTER); Part.FIXING -> learn(Round.FIXING)
         Part.MORE -> StagePage("That's all you need", "You can type now. ${if (remote) "One more short round" else "Two more short rounds"} if you like.", keys = listOf("{A} Keep going", if (remote) "Hold Back to finish" else "{X} Finish here")) { x, _ -> RoundsHero(x, rounds, 1) }
@@ -92,16 +98,32 @@ class WelcomeActivity : StageActivity() {
         val hero = shown?.hero as? FacesHero ?: return false; if (choosing) return true
         // OK, and not the one Android makes up for a button nobody took: a remote (or a keyboard), so not one of these controllers.
         // It counts when it's let go, so a long press types nothing on the page that comes
-        if (part == Part.FIND && (c == KeyEvent.KEYCODE_DPAD_CENTER || c == KeyEvent.KEYCODE_ENTER) && e.flags and KeyEvent.FLAG_FALLBACK == 0 && mayBeRemote()) {
+        if (!setup && part == Part.FIND && (c == KeyEvent.KEYCODE_DPAD_CENTER || c == KeyEvent.KEYCODE_ENTER) && e.flags and KeyEvent.FLAG_FALLBACK == 0 && mayBeRemote()) {
             if (e.action == KeyEvent.ACTION_DOWN) { if (e.repeatCount == 0) { ok = true; hero.pressed(FaceSetup.BOTTOM); feedback.confirm() } } else if (ok) { ok = false; if (!e.isCanceled) { before = settings.picture; holding(PictureChoice.REMOTE) } }
             return true }
         if (part == Part.FIND && e.action == KeyEvent.ACTION_DOWN && c in listOf(KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT)) { val d = if (c == KeyEvent.KEYCODE_DPAD_UP || c == KeyEvent.KEYCODE_DPAD_LEFT) -1 else 1
             looks.getOrNull(looks.indexOf(look) + d)?.let { look = it; hero.look(it); shown?.names?.show(looks.indexOf(it)); feedback.move() }; return true }
         if (!FaceSetup.isFace(c)) return c != KeyEvent.KEYCODE_BACK
         if (e.action != KeyEvent.ACTION_DOWN || e.repeatCount > 0) return true
-        if (part == Part.FIND) { code = c; device = e.deviceId; choosing = true; hero.pressed(FaceSetup.BOTTOM); feedback.confirm(); hero.postDelayed({ choosing = false; found() }, 420) }
+        if (part == Part.FIND && setup) learn(c, e.deviceId, hero)
+        else if (part == Part.FIND) { code = c; device = e.deviceId; choosing = true; hero.pressed(FaceSetup.BOTTOM); feedback.confirm(); hero.postDelayed({ choosing = false; found() }, 420) }
         else { val f = sends(); val pos = f.positionOf(c); if (pos != FaceSetup.RIGHT && pos != FaceSetup.BOTTOM) return true; choosing = true; hero.pressed(pos); feedback.confirm(); shown?.say(null, "${name(pos)} types. ${name(FaceSetup.RIGHT + FaceSetup.BOTTOM - pos)} goes back."); keep(f.copy(select = pos, close = if (pos == FaceSetup.RIGHT) FaceSetup.BOTTOM else FaceSetup.RIGHT)); hero.postDelayed({ choosing = false; next(heard = true) }, 900) }
         return true }
+    /**
+     * Settings asks for as many as it needs: the bottom one and the left one tell every controller with the usual four letters,
+     * whichever pair it swaps. Numbered buttons, or anything else, and the other two light up as well.
+     */
+    private fun toAsk(): Int? = when { sent[FaceSetup.BOTTOM] == 0 -> FaceSetup.BOTTOM; sent[FaceSetup.LEFT] == 0 -> FaceSetup.LEFT; sent[FaceSetup.TOP] == 0 -> FaceSetup.TOP; sent[FaceSetup.RIGHT] == 0 -> FaceSetup.RIGHT; else -> null }
+    private fun learn(c: Int, id: Int, hero: FacesHero) { val at = toAsk() ?: return
+        if (c in sent) { feedback.back(); return }
+        sent[at] = c; device = id; hero.pressed(at); feedback.confirm()
+        val ab = setOf(KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_BUTTON_B); val xy = setOf(KeyEvent.KEYCODE_BUTTON_X, KeyEvent.KEYCODE_BUTTON_Y)
+        if (at == FaceSetup.LEFT && c in xy && sent[FaceSetup.BOTTOM] in ab) { sent[FaceSetup.TOP] = (xy - c).first(); sent[FaceSetup.RIGHT] = (ab - sent[FaceSetup.BOTTOM]).first() }
+        choosing = true; hero.postDelayed({ choosing = false; val more = toAsk(); if (more != null) hero.ask(more) else taught() }, 420) }
+    /** All four known. Which one types stays as it was; only a Nintendo pad prints it either way, so there it's asked. */
+    private fun taught() { if (look == ButtonStyle.SWITCH) { settings = worn(); pages = make(); show(1); return }
+        val was = settings.face; val usual = setOf(was.select, was.close) == setOf(FaceSetup.RIGHT, FaceSetup.BOTTOM); val f = sends()
+        keep(if (usual) f.copy(select = was.select, close = was.close) else f); done() }
     private var ok = false
     /** What was picked before OK said it's a remote. */
     private var before: PictureChoice? = null
@@ -110,10 +132,12 @@ class WelcomeActivity : StageActivity() {
     /** The welcome for what you're holding, from its first page. Kept, so Settings and the keyboard follow (Settings, Buttons, What you're holding). */
     private fun holding(p: PictureChoice) { settings = settings.copy(picture = p); settings.save(this); JobHints.sticks = Controls.of(this, settings).sticks; way = WayToType.now(real, settings, JobHints.controller); pages = make(); show(0) }
     /** The bottom button said A: Android's own order. It said B: the letters are swapped, both pairs. */
-    private fun sends() = FaceSetup(sends = if (code == KeyEvent.KEYCODE_BUTTON_B) listOf(KeyEvent.KEYCODE_BUTTON_Y, KeyEvent.KEYCODE_BUTTON_X, KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_BUTTON_B) else FaceSetup.STANDARD)
+    private fun sends() = FaceSetup(sends = if (setup) sent.toList() else if (code == KeyEvent.KEYCODE_BUTTON_B) listOf(KeyEvent.KEYCODE_BUTTON_Y, KeyEvent.KEYCODE_BUTTON_X, KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_BUTTON_B) else FaceSetup.STANDARD)
     private fun found() { val same = replay && look == settings.shownButtonStyle && sends().sends == settings.face.sends          // the same buttons as before: what you set in Settings stays
-        settings = settings.copy(buttonStyle = look); if (look != ButtonStyle.SWITCH && !same) keep(sends()); pages = make(); show(1) }
-    private fun keep(f: FaceSetup) { settings = settings.copy(buttonStyle = look).withFace(f, ButtonRoles.descriptor(device)); settings.save(this); ButtonRoles.apply(settings); JobHints.apply(settings); pages = make() }
+        settings = worn(); if (look != ButtonStyle.SWITCH && !same) keep(sends()); pages = make(); show(1) }
+    /** With the icons picked here. A theme's own icons give way to them, or picking would show nothing. */
+    private fun worn() = if (look == settings.shownButtonStyle) settings else settings.copy(buttonStyle = look, themeIcons = false)
+    private fun keep(f: FaceSetup) { settings = worn().withFace(f, ButtonRoles.descriptor(device)).copy(buttonsRowNew = false); settings.save(this); ButtonRoles.apply(settings); JobHints.apply(settings); pages = make() }
     override fun press(code: Int) { val h = shown?.hero
         when { h is WaysHero && code == KeyEvent.KEYCODE_DPAD_LEFT -> if (h.step(-1)) feedback.move()
             h is WaysHero && code == KeyEvent.KEYCODE_DPAD_RIGHT -> if (h.step(1)) feedback.move()
@@ -122,11 +146,13 @@ class WelcomeActivity : StageActivity() {
             part == Part.READY && code == KeyEvent.KEYCODE_BUTTON_X -> { seen(); startActivity(Intent(this, SettingsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_NO_USER_ACTION)); feedback.confirm(); finish() }
             part == Part.READY && code == KeyEvent.KEYCODE_BUTTON_A -> { if (!on()) startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NO_USER_ACTION)); done() }
             code == KeyEvent.KEYCODE_BUTTON_A && part == Part.MORE -> next()
-            code == KeyEvent.KEYCODE_BUTTON_B -> back() } }
+            code == KeyEvent.KEYCODE_BUTTON_B -> if (setup) skipped() else back() } }
     /** Held: a question leaves the welcome, as it always did; a round is skipped, and the ones after it are still offered. */
-    override fun skipped() { when (part) { Part.BASICS -> next(); Part.FASTER, Part.FIXING, Part.MORE -> { feedback.move(); show(parts.lastIndex) }; else -> done() } }
+    override fun skipped() { if (setup) { feedback.back(); finish(); return }; when (part) { Part.BASICS -> next(); Part.FASTER, Part.FIXING, Part.MORE -> { feedback.move(); show(parts.lastIndex) }; else -> done() } }
     private fun name(p: Int) = if (p == FaceSetup.RIGHT) "A" else "B"          // as a Nintendo pad prints them
     private fun seen() = KeyboardSettings.load(this).copy(tutorialDone = true, whatsNewSeen = WhatsNew.VERSION).save(this)
-    override fun done() { seen(); feedback.confirm(); finish() }
-    override fun onDestroy() { JobHints.twoStick = false; super.onDestroy() }
+    override fun done() { if (!setup) seen(); feedback.confirm(); finish() }
+    /** Put away before Settings comes back, which sets its own: onDestroy comes after that, and undid it. */
+    override fun onPause() { if (isFinishing) JobHints.twoStick = false; super.onPause() }
+    companion object { const val SETUP_ONLY = "setup_only" }
 }

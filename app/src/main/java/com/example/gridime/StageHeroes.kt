@@ -399,6 +399,8 @@ class FacesHero(context: Context, style: ButtonStyle, lit: Set<Int> = setOf(Face
     override val first get() = style.ordinal
     override fun start(still: Boolean) { this.still = still; invalidate() }
     fun look(s: ButtonStyle) { if (s == style) return; style = s; since = now; invalidate() }
+    /** On to the next one: it's lit, and nothing is kept. */
+    fun ask(i: Int) { kept = -1; lit = setOf(i) }
     fun pressed(i: Int) { hit = i; hitAt = now; kept = i; invalidate() }
     override fun onDraw(c: Canvas) { val r = min(min(width, height) / 10.5f, 40 * dp); val k = r * SPREAD; val cx = width / 2f; val cy = height / 2f; val b = listOf(ControllerButton.X, ControllerButton.Y, ControllerButton.B, ControllerButton.A)
         val f = if (since == 0L) 1f else ((now - since) / 110f).coerceIn(0f, 1f); val breath = if (still) 1f else .62f + .38f * cos((now % 1800) / 1800.0 * 2 * PI).toFloat()

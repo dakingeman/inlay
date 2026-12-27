@@ -54,6 +54,7 @@ class NoScreenNamesAButtonTest {
         "StagePages.kt" to listOf(
             "keys = listOf" to "the buttons at the foot of their pages: the pages' own (next, back, choose, skip, Change yours)",
             "val switch = " to "the same: the page's own L1 and R1",
+            "override val skip get()" to "the same, opened from Settings: holding Start goes back there",
         ),
         "ButtonSetupView.kt" to listOf(
             "Hold {START} Leave" to "the button setup's own Start: leaves it",
