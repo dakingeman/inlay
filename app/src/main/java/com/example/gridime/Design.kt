@@ -412,25 +412,18 @@ object Design {
     const val STAGE_TRACK = 30                       // the track behind a page's switch, in its quiet ink (of 255)
     /** Three wallpapers (sky from top to bottom, sun, the hills from far to near) and what Android makes of each: the theme's ground, its keys and its highlight. */
     val STAGE_WALLPAPERS = listOf("#3A2A5E #F19A72 #FFE3BD #B8606B #7A3F5E #3E2648 #140A06 #442A22 #FFB59B", "#17505C #C6E3A8 #FFF8D8 #6FAE8C #37776B #174848 #060E08 #223526 #9CD49F", "#161C50 #8B8FE8 #F4F1FF #5D62BC #3A3F8E #1E2360 #0A0C14 #2C2F42 #BAC3FF").map { it.split(' ').map(Color::parseColor) }
-    // The desktop on the Inlay for Windows page: the Windows app's own approved pictures (P18)
-    val PC_WALL = Color.parseColor("#0C111C")
-    val PC_WALL_TEAL = Color.argb(150, 38, 92, 110)
-    val PC_WALL_BLUE = Color.argb(150, 52, 74, 134)
-    val PC_EDGE = Color.parseColor("#33363E")
-    val PC_LINE = Color.argb(34, 255, 255, 255)
-    val PC_WINDOW = Color.parseColor("#181A1F")
+    // One last thing (StageNote.kt): a note in a window as Windows draws one, and the pointer of Inlay for Windows
+    val NOTE_GROUND = Color.parseColor("#1D1F25")
+    val NOTE_BAR = Color.parseColor("#2A2D35")
+    val NOTE_EDGE = Color.parseColor("#59616F")
+    val NOTE_NAME = Color.parseColor("#E6E8EC")
+    val NOTE_SIGNS = Color.parseColor("#D5D8DE")
+    val NOTE_TEXT = Color.parseColor("#C9CCD3")
+    val NOTE_PAPER = Color.parseColor("#E9ECF1")     // the notepad's own sign
+    val NOTE_BINDING = Color.parseColor("#5B8DEF")
+    val NOTE_LINES = Color.parseColor("#8E9BB3")
     const val PC_KEY_SIDE = 13f / 40                 // Inlay's key beside the pointer: its share of the pointer's box,
     const val PC_KEY_AT = 29f / 40                   //   and where its middle is, from the tip (the Windows app's own numbers)
     const val PC_KEY_ROUND = .26f
-    val PC_WINDOW_TOP = Color.parseColor("#111317")
-    val PC_WELL = Color.parseColor("#0C0D10")
-    val PC_BAR = Color.parseColor("#1A1D26")
-    val PC_PILL = Color.argb(26, 255, 255, 255)
-    val PC_FOCUS = Color.parseColor("#4C8DF0")
-    val PC_START = Color.parseColor("#78B4F5")
-    val PC_ORANGE = Color.parseColor("#E1713A")
-    val PC_CARDS = listOf(Color.parseColor("#22879B") to Color.parseColor("#45AFC4"), Color.parseColor("#AD4463") to Color.parseColor("#D46C8A"), Color.parseColor("#B88A20") to Color.parseColor("#DCB24B"), Color.parseColor("#3F62B8") to Color.parseColor("#628ADC"))
-    val PC_APPS = intArrayOf(Color.parseColor("#E8B24A"), Color.parseColor("#3B86E8"), Color.parseColor("#E1713A"), Color.parseColor("#5E6CE4"), Color.parseColor("#7B50BC"))
-    const val STROKE_PC = 1.7f                       // its thin signs, times the picture's scale
     const val STAGE_LETTER = 42L                     // one letter of a large word typing itself
 }

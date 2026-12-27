@@ -99,6 +99,13 @@ internal class InlayLight(accent: Int) {
     private fun mixed(l: Double, y: Double, much: Double, out: FloatArray) { val g = C0 * (1 - y); val c = much * y; val h = Math.toRadians(near + turn * (1 - y)); linear(l.toFloat(), (g * .17 + c * cos(h)).toFloat(), (-g * .985 + c * sin(h)).toFloat(), out) }
     /** The two colour parts of the ramp, by how much light there is. */
     private val rampA = FloatArray(RAMP + 1); private val rampB = FloatArray(RAMP + 1)
+    /** The same for the light of Inlay for Windows ([WindowsLight]): deeper in hue, and stronger where it's lit. */
+    private val dayStrong = if (VERSION == 1) 1.0 else (0 until 50).map { 1 - .01 * it }.firstOrNull { k -> val c = FloatArray(3); (6..20).all { val y = it / 20.0; day(L0 + (L1 - L0) * y - .030 * (1 - y * .6) + WindowsLight.LIFT * y * y, y, strength * k, c); c.min() >= FOUR } } ?: .5
+    private fun day(l: Double, y: Double, much: Double, out: FloatArray) { val g = C0 * (1 - y); val c = much * y * WindowsLight.STRONG; val h = Math.toRadians(near + turn * maxOf(1 - y, WindowsLight.LEAN)); linear(l.toFloat(), (g * .17 + c * cos(h)).toFloat(), (-g * .985 + c * sin(h)).toFloat(), out) }
+    private val dayA by lazy { ramp { g, c, h -> g * .17 + c * cos(h) } }; private val dayB by lazy { ramp { g, c, h -> -g * .985 + c * sin(h) } }
+    private fun ramp(of: (Double, Double, Double) -> Double) = FloatArray(RAMP + 1) { val y = it / RAMP.toDouble(); of(C0 * (1 - y), strength * dayStrong * y * WindowsLight.STRONG, Math.toRadians(near + turn * maxOf(1 - y, WindowsLight.LEAN))).toFloat() }
+    private fun dayColour(light: Float, py: Float, v: Float, under: Float, out: FloatArray) { val y = DEEP[(light * DEEP_STEPS + .5f).toInt()]
+        val l0 = min(L0 - under + (L1 - L0) * y - .030f * v * (1 - y * .6f) - .012f * (py + .5f) * (1 - y) + WindowsLight.LIFT * y * y, L1 + WindowsLight.LIFT); val i = (y * RAMP + .5f).toInt(); linear(l0, dayA[i], dayB[i], out) }
     init { for (i in 0..RAMP) { val y = i / RAMP.toDouble(); val g = C0 * (1 - y); val c = strong * y; val h = Math.toRadians(near + turn * (1 - y)); rampA[i] = (g * .17 + c * cos(h)).toFloat(); rampB[i] = (-g * .985 + c * sin(h)).toFloat() } }
 
     /** The colour at a point, as three parts of light (linear), into [out]. [light]: how much, 0 to 1; [v]: how much of a corner it is ([corner]); [under]: how much darker the ground is there. */
@@ -109,15 +116,17 @@ internal class InlayLight(accent: Int) {
         out[0] = 4.0767416621f * l - 3.3077115913f * m + .2309699292f * s; out[1] = -1.2684380046f * l + 2.6097574011f * m - .3413193965f * s; out[2] = -.0041960863f * l - .7034186147f * m + 1.707614701f * s
     }
 
-    /** A picture of it, [w] by [h] points, 16 bits a colour, for a page [wide] heights wide. [calm]: where words are; [corners]: see [corner]. */
-    fun paint(into: ShortArray, w: Int, h: Int, wide: Float, seconds: Double, calm: Calmed?, corners: FloatArray) {
-        val f = Folds(seconds); val xs = FloatArray(w) { ((it + .5f) / w - .5f) * wide }; val bend = FloatArray(w) { f.bendY(xs[it]) }; val rgb = FloatArray(3); var o = 0
+    /** A picture of it, [w] by [h] points, 16 bits a colour, for a page [wide] heights wide. [calm]: where words are; [corners]: see [corner]; [day]: how much of it is the light of Inlay for Windows. */
+    fun paint(into: ShortArray, w: Int, h: Int, wide: Float, seconds: Double, calm: Calmed?, corners: FloatArray, day: WindowsLight.Day? = null) {
+        val f = Folds(seconds); val xs = FloatArray(w) { ((it + .5f) / w - .5f) * wide }; val bend = FloatArray(w) { f.bendY(xs[it]) }; val rgb = FloatArray(3); var o = 0; val window = day?.let { WindowsLight(seconds) }; val other = FloatArray(3)
         for (j in 0 until h) { val py = (j + .5f) / h - .5f; val bx = f.bendX(py)
             for (i in 0 until w) { val px = xs[i]; val y = f.light(px + bx, py + bend[i]) * (calm?.left?.get(j * w + i) ?: 1f)
-                colour(y, py, corners[j * w + i], calm?.under?.get(j * w + i) ?: 0f, rgb); for (k in 0..2) into[o++] = SHADES[(rgb[k] * SHADE_STEPS).toInt().coerceIn(0, SHADES.size - 1)]; into[o++] = ONE } }
+                val under = calm?.under?.get(j * w + i) ?: 0f; if (day == null || day.all < 1f) colour(y, py, corners[j * w + i], under, rgb)
+                if (day != null) { dayColour(window!!.light(px, py, day) * (calm?.left?.get(j * w + i) ?: 1f), py, corners[j * w + i], under, other); for (k in 0..2) rgb[k] = rgb[k] * (1 - day.all) + other[k] * day.all }
+                for (k in 0..2) into[o++] = SHADES[(rgb[k] * SHADE_STEPS).toInt().coerceIn(0, SHADES.size - 1)]; into[o++] = ONE } }
     }
     /** For the check: the light at a point and its colour in shades (0 to 255), before the grain. */
-    internal fun at(px: Float, py: Float, seconds: Double, left: Float = 1f, under: Float = 0f): FloatArray { val f = Folds(seconds); val y = f.light(px + f.bendX(py), py + f.bendY(px)); val c = FloatArray(3); colour(y * left, py, corner(px, py), under, c)
+    internal fun at(px: Float, py: Float, seconds: Double, left: Float = 1f, under: Float = 0f, day: WindowsLight.Day? = null): FloatArray { if (day != null) { val y = WindowsLight(seconds).light(px, py, day); val c = FloatArray(3); dayColour(y * left, py, corner(px, py), under, c); return floatArrayOf(y) + FloatArray(3) { (gamma(c[it].toDouble()) * 255).toFloat() } }; val f = Folds(seconds); val y = f.light(px + f.bendX(py), py + f.bendY(px)); val c = FloatArray(3); colour(y * left, py, corner(px, py), under, c)
         return floatArrayOf(y) + FloatArray(3) { (gamma(c[it].toDouble()) * 255).toFloat() } }
     /** The brightest it can ever be, where [left] of it is left on ground [under] darker, with [more] shades of grain on top. */
     fun most(more: Float, left: Float = 1f, under: Float = 0f): Int { val c = FloatArray(3); colour(left, -.5f, 0f, under, c); val (r, g, b) = c.map { kotlin.math.ceil(gamma(it.toDouble()) * 255 + more).toInt() }; return Color.argb(255, r, g, b) }
@@ -168,16 +177,16 @@ internal class InlayLight(accent: Int) {
  * round each group, and a band along the top and the bottom edge ([top], [foot]: 1.6 times as high as what stands there). Both
  * run out by themselves, so there is no edge to see; where two meet the darker one counts. Keyboards and tiles bring their own ground.
  */
-internal class Calm(val groups: List<android.graphics.RectF>, val top: Float, val foot: Float) {
-    override fun equals(other: Any?) = other is Calm && other.groups == groups && other.top == top && other.foot == foot
+internal class Calm(val groups: List<android.graphics.RectF>, val top: Float, val foot: Float, /** How calm: the light of Inlay for Windows keeps more of its panes. */ val much: Float = MUCH) {
+    override fun equals(other: Any?) = other is Calm && other.groups == groups && other.top == top && other.foot == foot && other.much == much
     override fun hashCode() = groups.hashCode()
     /** How much of the light is left at a point, and how much darker the ground is, into [out]. */
     fun at(x: Float, y: Float, out: FloatArray) { var q = 1f; var s = 0f
-        for (g in groups) { val dx = (x - g.centerX()) / maxOf(g.width() * WIDER, LEAST); val dy = (y - g.centerY()) / maxOf(g.height() * WIDER, LEAST); val d = dx * dx + dy * dy; if (d > 6) continue; q = min(q, 1 - TELE * exp(-d.pow(1.6f))); s = maxOf(s, exp(-(d * .8f).pow(1.3f))) }
+        for (g in groups) { val dx = (x - g.centerX()) / maxOf(g.width() * WIDER, LEAST); val dy = (y - g.centerY()) / maxOf(g.height() * WIDER, LEAST); val d = dx * dx + dy * dy; if (d > 6) continue; q = min(q, 1 - much * exp(-d.pow(1.6f))); s = maxOf(s, much / MUCH * exp(-(d * .8f).pow(1.3f))) }
         if (InlayLight.VERSION > 1) { band(top, y, out); q = min(q, 1 - .60f * out[0]); s = maxOf(s, .5f * out[0]); band(foot, 1 - y, out); q = min(q, 1 - .60f * out[0]); s = maxOf(s, .5f * out[0]) }
         out[0] = .15f + .85f * q; out[1] = InlayLight.SHADE * s }
     private fun band(h: Float, d: Float, out: FloatArray) { out[0] = if (h <= 0f) 0f else exp(-(maxOf(d, 0f) / h).pow(2.6f)) }
-    companion object { private const val TELE = .85f; /** Half of a group, a quarter wider. */ private const val WIDER = .625f; private const val LEAST = .09f; /** A bar's height to its band's. */ const val BAND = 1.6f
+    companion object { const val MUCH = .85f; /** For [WindowsLight]. */ const val DAY = .6f; /** Half of a group, a quarter wider. */ private const val WIDER = .625f; private const val LEAST = .09f; /** A bar's height to its band's. */ const val BAND = 1.6f
         /** Words all over, a bar along the foot. */ val ALL = Calm(listOf(android.graphics.RectF(0f, 0f, 1f, 1f)), .16f, .16f)
         /** What is left at the very corner of a group: words are never on more light than that. */
         val MOST = if (InlayLight.VERSION == 1) floatArrayOf(1f, 0f) else FloatArray(2).also { Calm(listOf(android.graphics.RectF(0f, 0f, 1f, 1f)), 0f, 0f).at(0f, 0f, it) } }
@@ -206,22 +215,24 @@ class Backdrop(private val accent: Int) : Drawable() {
     internal var calm = Calm.ALL
     /** Still on its way to this page's words. */
     val settles get() = hardware && wanders && shown?.of != calm
+    /** Another light is coming or going: its next picture is wanted at once. */
+    val turns get() = WindowsLight.changes(SystemClock.uptimeMillis())
     private val blit = Paint(Paint.FILTER_BITMAP_FLAG); private val place = android.graphics.Matrix()
     private var hardware = false
     private fun step() = if (wanders) SystemClock.uptimeMillis() / Design.STAGE_DRIFT_STEP else HELD
 
     override fun draw(canvas: Canvas) {
         val b = bounds; if (b.width() <= 0 || b.height() <= 0) return
-        hardware = canvas.isHardwareAccelerated; val s = step(); val now = shown?.takeIf { it.fits(accent, b.width(), b.height()) && (it.step == s && it.of == calm || hardware && wanders && s != HELD && it.step != HELD && s - it.step in 0..LATE) } ?: Picture(accent, b.width(), b.height(), s, calm, null, if (hardware && wanders) FIRST else POINTS).also { shown = it; near = null }
+        hardware = canvas.isHardwareAccelerated; val s = step(); val day = WindowsLight.day(SystemClock.uptimeMillis()); val now = shown?.takeIf { it.fits(accent, b.width(), b.height()) && (it.step == s && it.of == calm && it.day == day || hardware && wanders && s != HELD && it.step != HELD && s - it.step in 0..LATE) } ?: Picture(accent, b.width(), b.height(), s, calm, null, if (hardware && wanders) FIRST else POINTS, day).also { shown = it; near = null }
         place.setScale(b.width() / (now.w * now.grown).toFloat(), b.height() / (now.h * now.grown).toFloat()); place.postTranslate(b.left.toFloat(), b.top.toFloat()); now.light.setLocalMatrix(place)
         blit.shader = android.graphics.ComposeShader(now.light, GRAIN, android.graphics.PorterDuff.Mode.ADD); canvas.drawRect(b, blit)
     }
     /** The next moment of it, painted beside everything else; [ready] when it can be shown. */
     fun onward(ready: () -> Unit) { val w = bounds.width(); val h = bounds.height(); if (!hardware || w <= 0 || h <= 0) return ready()
-        val s = step(); val to = calm; PAINTER.execute { val at = SystemClock.uptimeMillis(); val p = Picture(accent, w, h, s, to, near?.let { it to 1 - exp(-(at - nearAt) / EASE) }); near = p.calmed; nearAt = at; MAIN.post { shown = p; ready() } } }
+        val s = step(); val to = calm; PAINTER.execute { val at = SystemClock.uptimeMillis(); val p = Picture(accent, w, h, s, to, near?.let { it to 1 - exp(-(at - nearAt) / EASE) }, day = WindowsLight.day(at)); near = p.calmed; nearAt = at; MAIN.post { shown = p; ready() } } }
 
     /** One moment of the light, for a page of this size. */
-    private class Picture(val accent: Int, val wide: Int, val high: Int, val step: Long, calm: Calm, from: Pair<Calmed, Float>?, points: Float = POINTS) {
+    private class Picture(val accent: Int, val wide: Int, val high: Int, val step: Long, calm: Calm, from: Pair<Calmed, Float>?, points: Float = POINTS, val day: WindowsLight.Day? = null) {
         private val small = sqrt(wide * high / points); val w = (wide / small).roundToInt().coerceAtLeast(8); val h = (high / small).roundToInt().coerceAtLeast(8)
         val calmed: Calmed; val of get() = calmed.of
         fun fits(a: Int, w: Int, h: Int) = a == accent && w == wide && h == high
@@ -229,7 +240,7 @@ class Backdrop(private val accent: Int) : Drawable() {
         init { val across = maxOf(wide / high.toFloat(), NARROW); val k = "$w $h $across"; val dots = ShortArray(w * h * 4)
             val goal = goal.takeIf { it?.w == w && it.h == h && it.of == calm } ?: Calmed.of(calm, w, h).also { Backdrop.goal = it }; calmed = from?.let { (c, f) -> c.towards(goal, f) } ?: goal
             val q = corners.takeIf { it.first == k } ?: (k to FloatArray(w * h) { InlayLight.corner(((it % w + .5f) / w - .5f) * across, (it / w + .5f) / h - .5f) }).also { corners = it }
-            (lit.takeIf { it.first == accent } ?: (accent to InlayLight(accent)).also { lit = it }).second.paint(dots, w, h, across, if (step == HELD) InlayLight.STILL else step * Design.STAGE_DRIFT_STEP / 1000.0, calmed, q.second)
+            (lit.takeIf { it.first == accent } ?: (accent to InlayLight(accent)).also { lit = it }).second.paint(dots, w, h, across, if (step == HELD) InlayLight.STILL else step * Design.STAGE_DRIFT_STEP / 1000.0, calmed, q.second, day)
             // (a new picture each time: the screen may still be drawing the last one)
             val b = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.RGBA_F16); b.copyPixelsFromBuffer(java.nio.ShortBuffer.wrap(dots))
             val large = if (grown == 1) b else android.graphics.Bitmap.createBitmap(w * grown, h * grown, android.graphics.Bitmap.Config.RGBA_F16).also { Canvas(it).drawBitmap(b, null, android.graphics.Rect(0, 0, it.width, it.height), Paint(Paint.FILTER_BITMAP_FLAG)) }

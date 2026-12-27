@@ -33,18 +33,19 @@ import kotlin.math.roundToInt
  * The stage (1.4): the pages of the welcome and of What's new. Every page is words and ONE thing to look at.
  *
  * A page is only an entry in a list ([StagePage]): its words, its [Hero], and what the buttons do. Where everything
- * stands comes from [StageGrid], so a new update never lays out a page again. Four layouts, no more:
+ * stands comes from [StageGrid], so a new update never lays out a page again. Five layouts, no more:
  *  - [Look.SIDE]: the words on the left (with what you hold under them, if the page shows it), one large thing on the right
  *  - [Look.STAGE]: the words above, and below them the keyboard at the size you type on it, the tiles or the list
  *  - [Look.HANDS]: the words and what you type on the left, what you hold on the right, the keyboard across the bottom
  *  - [Look.COVER]: the version, set in keys, and the headlines. The first page of What's new
+ *  - [Look.LAST]: one last thing. A few words, and beside them (upright: under them) something that arrives, on one middle line
  * What you hold is always drawn clean: the text and the keyboard stand beside it, never inside its screen.
  */
-enum class Look { SIDE, STAGE, HANDS, COVER }
+enum class Look { SIDE, STAGE, HANDS, COVER, LAST }
 
 /** What kind of news a page is. The colour never stands alone: its word is always written. */
 enum class News(val word: String, val colour: Int) {
-    NEW("New", Design.NEWS_NEW), BETTER("Better", Design.NEWS_BETTER), FIXED("Fixed", Design.NEWS_FIXED)
+    NEW("New", Design.NEWS_NEW), BETTER("Better", Design.NEWS_BETTER), FIXED("Fixed", Design.NEWS_FIXED), SOON("Coming soon", Design.BRAND_ACCENT)
 }
 
 typealias Mark = (c: Canvas, i: Int, cx: Float, cy: Float, u: Float, paint: Paint) -> Unit
@@ -245,7 +246,7 @@ class StageGround(context: Context) : View(context) {
         if (t.look?.pattern == RetroLook.Pattern.GRID) { p.color = t.look.patternColour; val g = GRID * dp; var x = g / 2; while (x < width) { c.drawRect(x, 0f, x + dp, height.toFloat(), p); x += g }; var y = g / 2; while (y < height) { c.drawRect(0f, y, width.toFloat(), y + dp, p); y += g } }
     }
     override fun onDraw(c: Canvas) {
-        val f = part; if (f >= 1f) { fill(c, tone); if (tone == null && roams && drifts) { removeCallbacks(onward); postDelayed(onward, if (base.settles) Design.STAGE_DRIFT_STEP / 2 else Design.STAGE_DRIFT_STEP) }; return }
+        val f = part; if (f >= 1f) { fill(c, tone); if (tone == null && roams && drifts) { removeCallbacks(onward); postDelayed(onward, if (base.turns) 0L else if (base.settles) Design.STAGE_DRIFT_STEP / 2 else Design.STAGE_DRIFT_STEP) }; return }
         fill(c, was)
         val soft = SOFT * dp; val r = (hypot(maxOf(ox, width - ox), maxOf(oy, height - oy)) + soft) * f
         val s = c.saveLayer(0f, 0f, width.toFloat(), height.toFloat(), null); fill(c, tone)
@@ -309,7 +310,7 @@ class StageView(val host: Activity, val page: StagePage, at: Int, of: Int, val s
         val small = listOfNotNull(count, steps, kind); val hands = hero.hands; val words = android.graphics.RectF(); val groups = ArrayList<android.graphics.RectF>()
         for (i in 0 until childCount) { val v = getChildAt(i); if (v === ground || v === bar || v === hero && !hero.wordy || v === asks || v in small || v.visibility != VISIBLE || v.width == 0) continue; val q = android.graphics.RectF(v.left / w, v.top / h, (v.left + inked(v)) / w, v.bottom / h)
             if (v === hero) groups += q else if (v === hands) groups += hands.drawnRect()?.let { android.graphics.RectF((v.left + it.left) / w, (v.top + it.top) / h, (v.left + it.right) / w, (v.top + it.bottom) / h) } ?: q else words.union(q) }
-        if (!words.isEmpty) groups.add(0, words); ground.calm(Calm(groups, (small.maxOfOrNull { it.bottom } ?: 0) / h * Calm.BAND, bar.height / h * Calm.BAND)) }
+        if (!words.isEmpty) groups.add(0, words); ground.calm(Calm(groups, (small.maxOfOrNull { it.bottom } ?: 0) / h * Calm.BAND, bar.height / h * Calm.BAND, if (page.look == Look.LAST) Calm.DAY else Calm.MUCH)) }
     /** How far its words really go: a line of them is as wide as its room. */
     private fun inked(v: View) = (v as? TextView)?.layout?.let { l -> (0 until l.lineCount).maxOf { l.getLineRight(it) } } ?: v.width.toFloat()
     private var kind: View? = null; /** Large buttons bring their own ground: a dark place round them only looks like a smudge. */ internal var asks: View? = null; private set
@@ -367,6 +368,13 @@ class StageView(val host: Activity, val page: StagePage, at: Int, of: Int, val s
                 put(hero, g.edge, g.foot - hh, g.inner, hh)
                 val mid = if (g.tall) g.foot - hh - 26 - rh / 2 else y + (g.foot - hh - y) * .5f; if (g.tall && cue != null) put(cue, (g.w - cw) / 2, mid - rh / 2 - ch, -1f, -1f)
                 row?.let { put(it, if (g.tall) (g.w - wide(it)) / 2 else g.edge, mid - tall(it, 999f) / 2, -1f, -1f) }; if (!g.tall && cue != null) put(cue, g.w - g.edge - cw, mid - tall(cue, 999f) / 2, -1f, -1f) }
+            Look.LAST -> { var size = g.title * (if (g.low) 1.1f else 1.2f); title.maxLines = 2; title.textSize = size; while (size > g.title * .8f) { tall(title, g.column); if (title.lineCount == 1) break; size -= .5f; title.textSize = size }
+                val l = page.line?.let { sentence(it, g.text * (if (g.low) 1f else 1.06f), g.column, 4) }?.also { (it as? TextView)?.setLineSpacing(0f, 1.1f) }; val f = page.foot?.let { text(it, if (g.low) 13f else g.small, true, false, 3) }; line = l; lineSize = g.text; lineRoom = g.column
+                val gap = if (g.low) 6f else 9f; val th = tall(title, g.column); val lh = l?.let { tall(it, g.column) + gap } ?: 0f; val fh = f?.let { tall(it, g.column) + gap } ?: 0f; val high = th + lh + fh
+                // side by side both stand on the middle of the free room; upright the words come first, and the two of them stand there as one group
+                val from = maxOf(g.head, g.top + 1 + (count?.let { tall(it, 999f) } ?: 0f) + 6); val area = g.foot - from; val under = if (g.tall) area - high - 30 else area; val want = if (g.tall) minOf(hero.wants(g.inner), under) else under; var y = from + (if (g.tall) (area - high - 30 - want) * .42f else (area - high) / 2)
+                val x = g.edge + g.column + (if (g.low) 16 else 32); if (g.tall) put(hero, g.edge, y + high + 30, g.inner, want) else put(hero, x, from, g.w - g.edge - x, area)
+                put(title, g.edge, y, g.column, -1f); y += th; l?.let { put(it, g.edge, y + gap, g.column, -1f); y += lh }; f?.let { put(it, g.edge, y + gap, g.column, -1f) } }
             Look.SIDE -> { while (hero.sign == null && title.textSize > px(g.title * .74f)) { tall(title, g.column); if (title.lineCount <= 2) break; title.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, title.textSize - dp / 2) }
                 put(top, g.edge, g.head, g.column, -1f); var y = g.head + tall(top, g.column); lineSize = g.text; lineRoom = g.column
                 page.line?.let { val l = sentence(it, g.text, g.column, 4); line = l; y += if (g.low) 6 else 12; put(l, g.edge, y, g.column, -1f); y += tall(l, g.column) }

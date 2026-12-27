@@ -36,6 +36,8 @@ object WhatsNew {
      * StagePagesTest can check that nothing is left when it's off; the app itself never changes it.
      */
     var WINDOWS = true
+    /** Only while [WINDOWS] is off: the last page stays, as a promise ("Coming soon") without a link. Nothing else speaks of it then. */
+    var WINDOWS_SOON = false
 
     fun shouldShow(settings: KeyboardSettings) = settings.tutorialDone && settings.whatsNewSeen != VERSION
     /** [seen] (a What's new version, like "1.2.0") is older than [major].[minor]. Empty (never seen) counts as older. */
