@@ -180,7 +180,7 @@ internal class Calm(val groups: List<android.graphics.RectF>, val top: Float, va
     companion object { private const val TELE = .85f; /** Half of a group, a quarter wider. */ private const val WIDER = .625f; private const val LEAST = .09f; /** A bar's height to its band's. */ const val BAND = 1.6f
         /** Words all over, a bar along the foot. */ val ALL = Calm(listOf(android.graphics.RectF(0f, 0f, 1f, 1f)), .16f, .16f)
         /** What is left at the very corner of a group: words are never on more light than that. */
-        val MOST = FloatArray(2).also { Calm(listOf(android.graphics.RectF(0f, 0f, 1f, 1f)), 0f, 0f).at(0f, 0f, it) } }
+        val MOST = if (InlayLight.VERSION == 1) floatArrayOf(1f, 0f) else FloatArray(2).also { Calm(listOf(android.graphics.RectF(0f, 0f, 1f, 1f)), 0f, 0f).at(0f, 0f, it) } }
 }
 /** [Calm], worked out for every point of a picture. */
 internal class Calmed(val w: Int, val h: Int, val of: Calm?, val left: FloatArray, val under: FloatArray) {

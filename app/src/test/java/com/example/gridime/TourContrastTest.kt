@@ -51,11 +51,14 @@ class TourContrastTest {
             worst[what] = minOf(worst[what] ?: 99.0, r)
             if (r < min) problems += "$where$what: ${"%.2f".format(r)} (needs $min)"
         }
-        for ((name, accent) in accents()) { val top = Backdrop.peak(accent); val all = top; val open = Backdrop.open(accent)
-            assertTrue("$name: words are measured on the brightest there is behind them", Color.luminance(top) >= Color.luminance(brightest(accent, false)))
+        for ((name, accent) in accents()) { val top = if (InlayLight.VERSION == 1) brightest(accent, true) else Backdrop.peak(accent) /* version 1 has no band along the edges: its words are measured on its real pictures, as in lab 31 */; val all = top; val open = Backdrop.open(accent)
+            if (InlayLight.VERSION > 1) assertTrue("$name: words are measured on the brightest there is behind them", Color.luminance(top) >= Color.luminance(brightest(accent, false)))
             assertTrue("$name: and out in the open", Color.luminance(open) >= Color.luminance(brightest(accent, true))); for (wn in listOf(false, true)) {
             where = (if (wn) "What's new" else "tour") + ", $name: "
             check("title, even out in the open", Design.TEXT_PRIMARY, open, 4.5)
+            // the large buttons a page asks for stand on the open light: the plus is the page's grey, a button's ring is seen against its own black plate
+            check("plus between large buttons, in the open", Design.LIGHT_TEXT_SECONDARY, open, 3.0)
+            check("ring of a button that's down, on its plate", accent, Contrast.over(Contrast.withAlpha(accent, Design.STAGE_CUE_LIT), Contrast.over(BadgePainter.PLATE, open)), 3.0)
             check("body and row words", Design.LIGHT_TEXT_SECONDARY, top, 4.5)
             val label = TutorialActivity.labelColor(accent, wn)
             if (wn) check("NEW IN tag word on its tint", label, Contrast.over(Contrast.withAlpha(accent, Design.ALPHA_TINT_TAG), top), 4.5)

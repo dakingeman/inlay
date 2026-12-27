@@ -17,6 +17,18 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34])
 class InlayLightTest {
+    /** Version 1, for the switch: second, x, y; how much light; red, green, blue in shades, before the grain. For the highlight #72D6E8. */
+    private val locked = listOf(
+        floatArrayOf(0f, -0.6f, -0.3f, 0.33606f, 21.54f, 31.48f, 41.34f),
+        floatArrayOf(0f, 0f, 0f, 0.24653f, 20.77f, 27.69f, 36.08f),
+        floatArrayOf(0f, 0.5f, 0.25f, 0.91258f, 16.51f, 58.56f, 74.6f),
+        floatArrayOf(7f, -0.6f, -0.3f, 0.24907f, 20.78f, 27.79f, 36.22f),
+        floatArrayOf(7f, 0f, 0f, 0.27605f, 21.07f, 28.95f, 37.83f),
+        floatArrayOf(7f, 0.5f, 0.25f, 0.92437f, 16.11f, 59.17f, 75.27f),
+        floatArrayOf(16f, -0.6f, -0.3f, 0.33289f, 21.52f, 31.35f, 41.16f),
+        floatArrayOf(16f, 0f, 0f, 0.3445f, 21.65f, 31.9f, 41.9f),
+        floatArrayOf(16f, 0.5f, 0.25f, 0.77836f, 19.72f, 51.69f, 66.9f))
+
     /**
      * Version 2's own numbers, for the highlight #72D6E8: second, x, y; with an oval round (0, 0), .62 by .28; with bands of .12 and .167;
      * then how much light, how much of it is left, how much darker the ground is; and red, green, blue in shades, before the grain.
@@ -71,7 +83,8 @@ class InlayLightTest {
         16 0.4 0.45 1 0 0.66212 0.99781 0.00097 20.83 47.6 63.62
         16 0.4 0.45 1 1 0.66212 0.5117 0.01053 15.38 24.24 33.86""".trimIndent().lines().map { l -> l.trim().split(" ").map { it.toFloat() } }
 
-    @Test fun itIsTheRecipesLight() { assertEquals("version 2 is on", 2, InlayLight.VERSION); val l = InlayLight(Design.BRAND_ACCENT); val c = FloatArray(2); val wide = 1920f / 1080
+    @Test fun itIsTheRecipesLight() { val l = InlayLight(Design.BRAND_ACCENT); if (InlayLight.VERSION == 1) { for (v in locked) { val at = l.at(v[1], v[2], v[0].toDouble()); assertEquals("light at ${v.toList()}", v[3], at[0], .01f); for (i in 0..2) assertEquals("colour $i at ${v.toList()}", v[4 + i], at[1 + i], 1f) }; return }
+        val c = FloatArray(2); val wide = 1920f / 1080
         for (v in recipe) { val oval = if (v[3] == 1f) listOf(android.graphics.RectF(.5f - .62f / 1.25f / wide, .5f - .28f / 1.25f, .5f + .62f / 1.25f / wide, .5f + .28f / 1.25f)) else emptyList(); Calm(oval, v[4] * .12f, v[4] * .167f).at(v[1] / wide + .5f, v[2] + .5f, c)
             assertEquals("left at $v", v[6], c[0], .002f); assertEquals("ground at $v", v[7], c[1], .0003f); val at = l.at(v[1], v[2], v[0].toDouble(), c[0], c[1]); assertEquals("light at $v", v[5], at[0], .01f); for (i in 0..2) assertEquals("colour $i at $v", v[8 + i], at[1 + i], 1f) } }
 
