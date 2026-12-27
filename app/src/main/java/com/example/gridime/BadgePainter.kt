@@ -23,6 +23,8 @@ sealed class HintPart {
  * so they stay readable on any key colour. Shared by the keyboard and the Settings app.
  */
 class BadgePainter(private val dp: Float) {
+    /** How far the button in a HOLD capsule has been held ([HoldMark.level]). */
+    var hold = 0f
 
     var style = ButtonStyle.XBOX
     /** Draw A, B, X, Y as positions (bottom, right, left, top), not jobs: the Typing button choice shows the buttons themselves. */
@@ -104,9 +106,10 @@ class BadgePainter(private val dp: Float) {
     fun drawHeldWord(canvas: Canvas, word: String, left: Float, centerY: Float): Float {
         val w = heldWordWidth(word)
         val right = holdCapsule(canvas, left, w, centerY)
-        val p = wordPaint().apply { color = Design.BADGE_INK; textAlign = Paint.Align.RIGHT }
-        canvas.drawText(word, right - holdPad - 3f * dp * scale, centerY - (p.descent() + p.ascent()) / 2f, p)
-        p.textAlign = Paint.Align.CENTER
+        inked(canvas, left, w, Design.BADGE_INK) { ink ->
+            val p = wordPaint().apply { color = ink; textAlign = Paint.Align.RIGHT }
+            canvas.drawText(word, right - holdPad - 3f * dp * scale, centerY - (p.descent() + p.ascent()) / 2f, p)
+            p.textAlign = Paint.Align.CENTER }
         return left + w
     }
 
@@ -121,21 +124,31 @@ class BadgePainter(private val dp: Float) {
     /**
      * The capsule itself: dark plate, the badges' own edge, and HOLD in your colour. No accent ring:
      * rings mean "you are here" (audit + Emre, 28 Oct 2026). The word says what it is.
+     * While the button is held it fills with your colour from the left, and is full when it happens: the Send pill's own look.
      */
     private fun holdCapsule(canvas: Canvas, left: Float, w: Float, centerY: Float): Float {
         val h = height + 2 * holdPad
         val box = RectF(left + holdHalo, centerY - h / 2, left + w - holdHalo, centerY + h / 2)
         fill.color = plate
         canvas.drawRoundRect(box, h / 2, h / 2, fill)
+        if (hold > 0f) { capsule.rewind(); capsule.addRoundRect(box, h / 2, h / 2, Path.Direction.CW); val s = canvas.save(); canvas.clipPath(capsule)
+            fill.color = SettingsStyle.accent; canvas.drawRect(box.left, box.top, box.left + box.width() * hold, box.bottom, fill); canvas.restoreToCount(s) }
         ring.strokeWidth = Design.STROKE_HAIRLINE * dp * scale
         ring.color = edge
         val e = ring.strokeWidth / 2f
         canvas.drawRoundRect(box.left + e, box.top + e, box.right - e, box.bottom - e, h / 2 - e, h / 2 - e, ring)
-        val p = holdPaint().apply { color = holdWordColor(SettingsStyle.accent); textAlign = Paint.Align.LEFT }
-        canvas.drawText("HOLD", box.left + holdPad + 5f * dp * scale, centerY - (p.descent() + p.ascent()) / 2f, p)
-        p.textAlign = Paint.Align.CENTER
-        p.letterSpacing = 0f
+        inked(canvas, left, w, holdWordColor(SettingsStyle.accent)) { ink ->
+            val p = holdPaint().apply { color = ink; textAlign = Paint.Align.LEFT }
+            canvas.drawText("HOLD", box.left + holdPad + 5f * dp * scale, centerY - (p.descent() + p.ascent()) / 2f, p)
+            p.textAlign = Paint.Align.CENTER
+            p.letterSpacing = 0f }
         return box.right
+    }
+    private val capsule = Path()
+    /** Words on a capsule change their colour exactly where the fill passes, so they can be read at every moment. */
+    private inline fun inked(canvas: Canvas, left: Float, w: Float, quiet: Int, words: (Int) -> Unit) {
+        words(quiet); if (hold <= 0f) return
+        val s = canvas.save(); canvas.clipRect(left, 0f, left + w * hold, canvas.height.toFloat()); words(Contrast.inkFor(SettingsStyle.accent)); canvas.restoreToCount(s)
     }
 
     /** How strongly badges and chips show: the keyboard's letters lighting up (null: full). */

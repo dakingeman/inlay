@@ -17,6 +17,9 @@ class LiveCaption(context: Context, private val quiet: Int = SettingsStyle.textS
         textSize = Design.TYPE_ROW; typeface = SettingsStyle.medium; setTextColor(SettingsStyle.textPrimary); gravity = Gravity.CENTER
     }
     private var detail: android.view.View? = null
+    /** The hold its line asks for. */
+    var hold: HoldMark? = null
+    fun holdMoved() { detail?.invalidate() }
 
     init {
         orientation = VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
@@ -32,7 +35,7 @@ class LiveCaption(context: Context, private val quiet: Int = SettingsStyle.textS
         val v = if (parts.none { it is HintPart.Badge || it is HintPart.Dpad }) TextView(context).apply {
             text = line; textSize = Design.TYPE_CAPTION; setTextColor(quiet); gravity = Gravity.CENTER
         } else BadgeLineView(context, parts, style, Design.TYPE_CAPTION, quiet, badgeScale = Design.BADGE_INLINE, wrap = true)
-            .apply { alignCentre = true }
+            .apply { alignCentre = true; hold = this@LiveCaption.hold }
         addView(v, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
             topMargin = (Design.SPACE_XS * dp).toInt() })
         detail = v

@@ -1346,8 +1346,11 @@ class BadgeLineView(
     var alignEnd = false
     /** Every line centred (a caption under a picture), wrapped lines too. */
     var alignCentre = false
+    /** The hold this line asks for: its HOLD fills. */
+    var hold: HoldMark? = null
 
     override fun onDraw(canvas: Canvas) {
+        painter.hold = hold?.level() ?: 0f; if (hold?.moves == true) postInvalidateOnAnimation()
         fun x(line: List<HintPart>) = when {
             alignCentre -> (width - painter.measureLine(line, text)) / 2f
             alignEnd -> width - dp - painter.measureLine(line, text)

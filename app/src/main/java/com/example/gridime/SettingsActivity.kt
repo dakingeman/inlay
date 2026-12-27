@@ -451,7 +451,7 @@ class SettingsActivity : Activity() {
         keyboardWasUp = settings.showPreview
         if (keyboardWasUp) togglePreview(heard = true)
         val v = ButtonSetupView(this, settings.face).apply { accent = settings.activeAccent }
-        v.onDone = { result -> finishSetup(result) }
+        v.onDone = { result -> finishSetup(result) }; v.hold = leaveSetup
         setup = v
         // The whole screen, over the bottom bar too (its Select and Close would only confuse while you choose them)
         (findViewById<View>(android.R.id.content) as ViewGroup).addView(v, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
@@ -475,8 +475,8 @@ class SettingsActivity : Activity() {
         val v = setup ?: return false
         if (raw.keyCode == KeyEvent.KEYCODE_BUTTON_START) {
             if (raw.action == KeyEvent.ACTION_DOWN && raw.repeatCount == 0) {
-                scroll.postDelayed(leaveSetup, Design.SETUP_LEAVE_HOLD_MS)
-            } else if (raw.action == KeyEvent.ACTION_UP) scroll.removeCallbacks(leaveSetup)
+                leaveSetup.press()
+            } else if (raw.action == KeyEvent.ACTION_UP) leaveSetup.letGo()
             return true
         }
         if (raw.action == KeyEvent.ACTION_DOWN && raw.repeatCount == 0) {
@@ -486,7 +486,7 @@ class SettingsActivity : Activity() {
         }
         return true
     }
-    private val leaveSetup = Runnable { setup?.leave() }
+    private val leaveSetup by lazy { HoldMark(scroll, Design.SETUP_LEAVE_HOLD_MS, { setup?.invalidate() }) { setup?.leave() } }
 
     /** The page again with the highlight on [title] (its answer and sentence just changed). */
     private fun showRowAgain(title: String, flash: Boolean) {
@@ -554,6 +554,7 @@ class SettingsActivity : Activity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
+        if (!hasFocus) { leaveSetup.letGo(); stopHold.letGo() }          // the let-go goes to someone else
         if (hasFocus) {
             refreshSetup()                     // the keyboard picker is a pop-up, so there's no onResume
             scroll.postDelayed({ refreshSetup() }, 300)    // Android can take a moment to note the new keyboard
@@ -2458,7 +2459,8 @@ class SettingsActivity : Activity() {
 
     private var testing = false
     private var guideShown: Set<String> = emptySet()
-    private var backDownAt = 0L
+    /** Hold B (Back on a remote) to stop. */
+    private val stopHold by lazy { HoldMark(scroll, BUTTON_TEST_STOP_MS, { controlBar.invalidate(); liveCaption.holdMoved(); fullCaption.holdMoved() }) { endButtonTest() } }
     private val stopTest = Runnable { endButtonTest() }
 
     private fun howToStop() = if (controls.remote) "Hold Back to stop" else "Hold {B} to stop"
@@ -2471,7 +2473,8 @@ class SettingsActivity : Activity() {
         guideShown = emptySet()
         // Full screen: nothing under the small picture changes, so it's exactly where it was when the big one comes back
         if (!fullTest) { pictureWords.visibility = View.INVISIBLE; jobLines.visibility = View.GONE }
-        listOf(liveCaption, fullCaption).forEach { it.show("Press any button", howToStop(), settings.shownButtonStyle) }
+        controlBar.hold = stopHold
+        listOf(liveCaption, fullCaption).forEach { it.hold = stopHold; it.show("Press any button", howToStop(), settings.shownButtonStyle) }
         (if (fullTest) fullCaption else liveCaption).visibility = View.VISIBLE
         guidePicture.held = emptySet(); guidePicture.holding = emptySet(); guidePicture.stickSway = emptyMap(); guidePicture.stickPush = emptyMap(); guidePicture.answer(OnPicture())
         followLights.accent = settings.activeAccent; followLights.clear()
@@ -2489,7 +2492,7 @@ class SettingsActivity : Activity() {
 
     private fun endButtonTest() {
         if (!testing) return
-        testing = false
+        testing = false; stopHold.letGo()
         // (the full-screen words keep their room until the big picture has landed: closeFull)
         refreshPictureCaption(); refreshJobLines(currentFocus as? ButtonMapRow)
         guidePicture.stickPush = emptyMap(); answerOnPicture(currentFocus as? SettingRow)          // the picture answers to the row again
@@ -2889,18 +2892,17 @@ class SettingsActivity : Activity() {
             if (event.repeatCount == 0) {
                 guidePicture.held = guidePicture.held + key
                 guidePicture.holding = guidePicture.holding + key
-                if (back) backDownAt = event.eventTime
+                if (back) stopHold.press()
                 konami.press(ButtonRoles.position(key))      // the code is a sequence of positions
                 showWhatItDoes(key)
             }
             mirrorPicture()
-            if (back && event.eventTime - backDownAt >= BUTTON_TEST_STOP_MS) endButtonTest()
         } else if (event.action == KeyEvent.ACTION_UP) {
+            if (back) stopHold.letGo()
             guidePicture.held = guidePicture.held - key
             guidePicture.holding = guidePicture.holding - key
             konami.release(ButtonRoles.position(key))
             mirrorPicture()
-            if (back && event.eventTime - backDownAt >= BUTTON_TEST_STOP_MS) endButtonTest()
         }
         return true
     }

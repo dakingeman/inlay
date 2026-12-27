@@ -74,7 +74,7 @@ class KeyGridView(context: Context) : View(context) {
      * Shrinks the keyboard on short screens (small 4:3 handhelds, split screen) so it
      * never covers more than [MAX_SCREEN_SHARE] of the height. 1 = no shrinking needed.
      */
-    private var fit = 1f
+    internal var fit = 1f; private set
     /** Previews (the tour): when the view is narrower than the real keyboard, scale everything down with it. */
     var keepProportions = false
         set(v) { field = v; requestLayout() }
@@ -2617,6 +2617,7 @@ class KeyGridView(context: Context) : View(context) {
         } }
 
         drawEnterHold(canvas, rows, if (highlightHidden) emptyList() else drawn)
+        drawToolHold(canvas, rows, if (highlightHidden) emptyList() else drawn)
 
         // 3. Labels, icons, badges
         iconPaint.strokeWidth = u(Design.STROKE_ICON)
@@ -3695,8 +3696,16 @@ class KeyGridView(context: Context) : View(context) {
         val hold = enterHold?.takeIf { hasEnterKey } ?: return       // Fewer keys: the pill shows it, and the keyboard has nothing to redraw
         when (val wait = hold.nextIn()) { -1L -> return; 0L -> postInvalidateOnAnimation(); else -> postInvalidateDelayed(wait) }
         val m = hold.mark()?.takeIf { it.fill > 0f } ?: return
+        fillKey(canvas, rows, lit, m.fill, m.strength, "enterfill") { it.type == KeyType.ENTER }
+    }
+    /** The settings key, held for Android's keyboard picker: the same fill, once it's more than a tap. */
+    private fun drawToolHold(canvas: Canvas, rows: List<List<Key>>, lit: List<Focus>) {
+        if (toolMark.moves) postInvalidateOnAnimation()
+        val f = (toolMark.level() - TOOL_TAP) / (1 - TOOL_TAP); if (f > 0f) fillKey(canvas, rows, lit, f, 1f, "toolfill", ::holdsTool)
+    }
+    private fun fillKey(canvas: Canvas, rows: List<List<Key>>, lit: List<Focus>, fill: Float, strength: Float, name: String, which: (Key) -> Boolean) {
         rows.forEachIndexed { r, row -> row.forEachIndexed { c, key ->
-            if (key.type != KeyType.ENTER) return@forEachIndexed
+            if (!which(key)) return@forEachIndexed
             val f = lit.firstOrNull { it.row == r && it.col == c }
             var radius = corner; val down = downAt(r, c)
             val shape = if (f == null) RectF(keyRect(r, row, c)).apply { top += down; bottom -= lipHeight - down } else on(f) { highlightRect() }
@@ -3708,9 +3717,9 @@ class KeyGridView(context: Context) : View(context) {
                 shape.inset(ring, ring); radius = max(0f, radius - ring)
             }
             val bg = visibleBg(key, f != null)
-            fillPaint.color = fade(EnterHold.fill(bg, colAccent, inkOn(key, bg, f != null)), m.strength)
-            val x = shape.left + shape.width() * m.fill
-            logRect(canvas, "enterfill", RectF(shape).apply { right = x })
+            fillPaint.color = fade(EnterHold.fill(bg, colAccent, inkOn(key, bg, f != null)), strength)
+            val x = shape.left + shape.width() * fill
+            logRect(canvas, name, RectF(shape).apply { right = x })
             canvas.save(); canvas.clipRect(shape.left, shape.top, x, shape.bottom)
             canvas.drawRoundRect(shape, radius, radius, fillPaint)
             canvas.restore()
@@ -3743,7 +3752,9 @@ class KeyGridView(context: Context) : View(context) {
 
     // The settings key's hold (1.3): a tap opens Settings as before, holding it opens Android's keyboard picker (the
     // switcher the full screen height takes away from the system strip). It waits for the let-go to tell the two apart.
+    private val toolMark = HoldMark(this, TOOL_HOLD_MS, ::invalidate) {}
     private var heldTool: Key? = null
+        set(v) { field = v; if (v != null) toolMark.press() else toolMark.letGo() }
     private var toolHoldFired = false
     private val toolHold = Runnable { toolHoldFired = true; feedback?.confirm(); heldTool?.tool?.let { listener?.onToolHold(it) } }
     private fun holdsTool(key: Key) = key.type == KeyType.TOOL && key.tool == Tool.SETTINGS
@@ -3832,6 +3843,8 @@ private const val AIM_KEEP = 0.18f
 private const val TOUCH_REPEAT_START_MS = 420L
 /** Holding the settings key this long opens the keyboard picker instead of Settings. */
 private const val TOOL_HOLD_MS = 500L
+/** Up to here (about 120 ms) it may still be a tap, and nothing shows. */
+private const val TOOL_TAP = 0.34f
 private const val TOUCH_REPEAT_MS = 75L
 private const val TOUCH_REPEAT_FAST_MS = 40L
 private const val TOUCH_REPEAT_FAST_AFTER = 12

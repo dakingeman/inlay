@@ -46,6 +46,8 @@ class ButtonSetupView(context: Context, before: FaceSetup = FaceSetup()) : View(
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val text = TextPaint(Paint.ANTI_ALIAS_FLAG)
+    /** Hold Start to leave: how far it is. */
+    var hold: HoldMark? = null
     private val badges = BadgePainter(dp).apply { scale = Design.BADGE_INLINE }
 
     private var backdrop: Backdrop? = null
@@ -448,6 +450,7 @@ class ButtonSetupView(context: Context, before: FaceSetup = FaceSetup()) : View(
         text.color = Design.LIGHT_TEXT_SECONDARY
         badges.gapBadgeToText = Design.BADGE_TEXT_GAP
         val leave = HintText.parse(if (w / dp < 420) "Hold {START} Leave" else "Hold {START} Leave without changes")
+        badges.hold = hold?.level() ?: 0f; if (hold?.moves == true) postInvalidateOnAnimation()
         val cy = h - barH / 2
         val parts = mutableListOf<Pair<Int, String>>()
         if (flow.step == SetupFlow.Step.DONE) { parts += Design.SETUP_SELECT to "Finish"; parts += Design.SETUP_CLOSE to "Start again" }

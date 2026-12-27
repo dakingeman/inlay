@@ -114,8 +114,8 @@ class HoldEnterLookTest : RealKeyboard() {
         for (held in listOf(1500L, 1200L, 720L, 650L, 400L, 260L, 210L)) { val s = run(held); val a = s.map { it.first }; val top = a.indices.maxBy { a[it] }
             assertTrue("$held ms: comes in once", a.take(top + 1).zipWithNext().all { (x, y) -> y >= x }); assertTrue("$held ms: goes once, and stays gone", a.drop(top).zipWithNext().all { (x, y) -> y <= x + 0.001f })
             assertTrue("$held ms: no jump", a.zipWithNext().all { (x, y) -> kotlin.math.abs(x - y) < 0.3f }); assertEquals("$held ms: gone", 0f, a.last(), 0f)
-            val fill = s.filter { it.first > 0f }.map { it.second }; assertTrue("$held ms: the fill never goes back", fill.zipWithNext().all { (x, y) -> y >= x })
-            assertTrue("$held ms: the fill is even", fill.zipWithNext().all { (x, y) -> y - x < 0.08f }); assertEquals("$held ms: full only when sent", held > 700, fill.last() == 1f) }
+            val fill = s.filter { it.first > 0f }.map { it.second }; val high = fill.indices.maxBy { fill[it] }; assertTrue("$held ms: the fill never goes back on its way", fill.take(high + 1).zipWithNext().all { (x, y) -> y >= x }); assertTrue("$held ms: let go early it runs back once", fill.drop(high).zipWithNext().all { (x, y) -> y <= x })
+            assertTrue("$held ms: the fill is even", fill.zipWithNext().all { (x, y) -> y - x < 0.08f && x - y < 0.18f }); assertEquals("$held ms: full only when sent", held > 700, fill.last() == 1f); if (held in 261..699) assertTrue("$held ms: all the way back", fill.last() < .1f) }
         for (held in listOf(40L, 100L, 160L)) assertEquals("a $held ms tap", 0f, run(held).maxOf { it.first }, 0f)
     }
 }

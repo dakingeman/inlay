@@ -75,17 +75,19 @@ class CoverKeys(context: Context, private val version: String) : Hero(context) {
 
 /** The keyboard itself, at the size you type on it. */
 open class BoardHero(context: Context, protected var s: KeyboardSettings) : Hero(context) {
-    val kb = KeyGridView(context).apply { followsRemap = true; clearsBehind = false }
+    val kb = board()
+    protected fun board() = KeyGridView(context).apply { followsRemap = true; clearsBehind = false; pivotX = 0f; pivotY = 0f }
     private val full = resources.configuration.screenWidthDp.toFloat()
     init { kb.listener = object : KeyGridView.Listener { override fun onText(text: String) = typed(text); override fun onDelete() = typed(null); override fun onEnter() = entered(); override fun onTool(tool: Tool) = used(tool); override fun onClip(index: Int) {}; override fun onWord(word: String) = took(word); override fun onReplaceLast(expected: String, replacement: String) = swapped(expected, replacement) }
-        dress(s); kb.setField(FieldKind.TEXT); addView(kb); kb.pivotX = 0f; kb.pivotY = 0f }
+        dress(s); kb.setField(FieldKind.TEXT); addView(kb) }
     /** What the keyboard sends: letters (null: delete), Enter, a tool, a suggested word, and an accent for the letter before it. */
     open fun typed(text: String?) {}
     open fun entered() {}
     open fun used(tool: Tool) {}
     open fun took(word: String) {}
     open fun swapped(expected: String, replacement: String) = true
-    fun dress(s: KeyboardSettings) { this.s = s; kb.applySettings(s.forControls(Controls.of(context, s))) }
+    fun dress(s: KeyboardSettings) { this.s = s; kb.wears(s) }
+    protected fun KeyGridView.wears(s: KeyboardSettings) = applySettings(s.forControls(Controls.of(context, s)))
     private fun size(wider: Float = 1f) { fun lay(px: Int) = kb.measure(MeasureSpec.makeMeasureSpec(px, MeasureSpec.EXACTLY), MeasureSpec.UNSPECIFIED)
         // (halves need their room where the screen has it: a page drawn bigger makes it look narrower than it is)
         lay(max((full * wider * dp).roundToInt(), if (s.split && SplitRoom.splitPossible((context as? StageActivity)?.real ?: context, s.language)) kotlin.math.ceil(SplitRoom.need(Layouts.splitHalfUnits(s.language)) * dp).toInt() else 0))
@@ -100,8 +102,11 @@ open class BoardHero(context: Context, protected var s: KeyboardSettings) : Hero
     private val out get() = if (edged) 0f else HALVES_IN
     override fun onLayout(ch: Boolean, l: Int, t: Int, r: Int, b: Int) { k = min((width + 2 * out * dp) / kb.measuredWidth, height / kb.measuredHeight.toFloat()); kb.scaleX = k; kb.scaleY = k; val x = ((width - kb.measuredWidth * k) / 2).roundToInt(); val y = (height - kb.measuredHeight * k).roundToInt(); kb.layout(x, y, x + kb.measuredWidth, y + kb.measuredHeight) }
     private val round = Path()
-    override fun drawChild(c: Canvas, v: View, t: Long): Boolean { if (inPanel) return super.drawChild(c, v, t); val r = 14 * dp; val b = RectF(v.left.toFloat(), v.top.toFloat(), v.left + v.width * k, v.top + v.height * k); round.reset(); round.addRoundRect(b, r, r, Path.Direction.CW); val s0 = c.save(); c.clipPath(round); val m = super.drawChild(c, v, t); c.restoreToCount(s0)
-        if (edged && v.alpha > 0f) { p.style = Paint.Style.STROKE; p.strokeWidth = dp; p.color = mix(edgeWas, edge, page.ground.part).let { e -> if (v.alpha < 1f) Contrast.withAlpha(e, (android.graphics.Color.alpha(e) * v.alpha).roundToInt()) else e }; b.inset(dp / 2, dp / 2); c.drawRoundRect(b, r, r, p) }; return m }
+    override fun drawChild(c: Canvas, v: View, t: Long): Boolean { if (inPanel) return keys(c, v, t); return framed(c, RectF(v.left.toFloat(), v.top.toFloat(), v.left + v.width * k, v.top + v.height * k), v.alpha) { keys(c, v, t) } }
+    protected fun keys(c: Canvas, v: View, t: Long) = super.drawChild(c, v, t)
+    /** Round corners and one edge round whatever [draw] puts in [b]. */
+    protected fun framed(c: Canvas, b: RectF, alpha: Float, draw: () -> Boolean): Boolean { val r = 14 * dp; round.reset(); round.addRoundRect(b, r, r, Path.Direction.CW); val s0 = c.save(); c.clipPath(round); val m = draw(); c.restoreToCount(s0)
+        if (edged && alpha > 0f) { p.style = Paint.Style.STROKE; p.strokeWidth = dp; p.color = mix(edgeWas, edge, page.ground.part).let { e -> if (alpha < 1f) Contrast.withAlpha(e, (android.graphics.Color.alpha(e) * alpha).roundToInt()) else e }; b.inset(dp / 2, dp / 2); c.drawRoundRect(b, r, r, p) }; return m }
     /** It stands in a panel someone else draws (the PC's keyboard window): no corners or edge of its own. */
     var inPanel = false
     var edged = true; protected set
@@ -279,19 +284,47 @@ class JobHero(context: Context, s: KeyboardSettings, private val style: ButtonSt
 @SuppressLint("ViewConstructor")
 class JobRow(context: Context, jobs: List<Job>, style: ButtonStyle, size: Float) : View(context) {
     private val dp = resources.displayMetrics.density; private val pen = BadgePainter(dp).apply { this.style = style; scale = size }; private val p = Paint(Paint.ANTI_ALIAS_FLAG); private val gap = 7 * dp * size
-    private val buttons = jobs.mapNotNull { JobHints.button(it) }; var lit = false; set(v) { field = v; since = android.os.SystemClock.uptimeMillis(); invalidate() }; private var since = 0L
+    private val buttons = jobs.mapNotNull { JobHints.button(it) }; /** How far they have taken over: they light one after the other, and go out the same way back. */ var part = 0f; set(v) { if (field != v) { field = v; invalidate() } }
     override fun onMeasure(w: Int, h: Int) = setMeasuredDimension((buttons.sumOf { pen.width(it, real = true).toDouble() }.toFloat() + gap * (buttons.size - 1) + 4 * dp).roundToInt(), (pen.height + 6 * dp).roundToInt())
-    override fun onDraw(c: Canvas) { var x = 2 * dp; val y = height / 2f; val age = android.os.SystemClock.uptimeMillis() - since; buttons.forEachIndexed { i, b -> val w = pen.width(b, real = true); pen.draw(c, b, x, y, real = true); val f = ((age - i * 60) / 140f).coerceIn(0f, 1f).let { if (lit) it else 1 - it }
-            if (f > 0 && since > 0) { val q = RectF(x, y - pen.height / 2, x + w, y + pen.height / 2); p.style = Paint.Style.STROKE; p.strokeWidth = Design.STROKE_FOCUS * dp; p.color = Contrast.withAlpha(SettingsStyle.accent, (255 * f).roundToInt()); c.drawRoundRect(q, q.height() / 2, q.height() / 2, p) }; x += w + gap }; if (age < 600) postInvalidateOnAnimation() }
+    override fun onDraw(c: Canvas) { var x = 2 * dp; val y = height / 2f; buttons.forEachIndexed { i, b -> val w = pen.width(b, real = true); pen.draw(c, b, x, y, real = true); val f = (part * (1 + .15f * (buttons.size - 1)) - .15f * i).coerceIn(0f, 1f)
+            if (f > 0) { val q = RectF(x, y - pen.height / 2, x + w, y + pen.height / 2); p.style = Paint.Style.STROKE; p.strokeWidth = Design.STROKE_FOCUS * dp; p.color = Contrast.withAlpha(SettingsStyle.accent, (255 * f).roundToInt()); c.drawRoundRect(q, q.height() / 2, q.height() / 2, p) }; x += w + gap } }
 }
 
 /** Fewer keys: the keys whose job a button already does leave, and come back. */
-class FewerHero(context: Context, s: KeyboardSettings) : BoardHero(context, s.copy(leanKeys = false)), Asks {
-    private var row: JobRow? = null; private var few = false
+class FewerHero(context: Context, s: KeyboardSettings) : BoardHero(context, s.copy(leanKeys = false, split = false, twoStick = false)), Asks {
+    private var row: JobRow? = null; internal var few = false; private set
+    /**
+     * The same keyboard with fewer keys. The keys that stay have the same places on both, so with their tops together one turns into the
+     * other: the keys move down as one, the last row goes out under the edge, and only what changes dissolves. Neither is laid out or
+     * drawn again on the way, and the frame round them is one.
+     */
+    internal val lean = board().apply { keepProportions = true; wears(this@FewerHero.s.copy(leanKeys = true)); setField(FieldKind.TEXT); this@FewerHero.addView(this) }
+    /** Where it is, 0 every key to 1 fewer keys. A press only changes where it is going: on from here, quick at first, never past the end. */
+    internal var part = 0f; private set
+    private var from = 0f; private var push = 0f; private var t0 = 0L; private var still = false
+    private val end get() = if (few) 1f else 0f
+    private val rate = Design.MOTION_FOLD
+    private fun move() { val t = (now - t0) / 1000f; val a = from - end; val e = kotlin.math.exp(-rate * t); part = if (still) end else (end + (a + (push + rate * a) * t) * e).let { if (kotlin.math.abs(it - end) < NEAR) end else it.coerceIn(0f, 1f) }
+        row?.part = part; page.names?.slide(part); invalidate(); if (part != end) postOnAnimation(step) }
+    private val step = Runnable { move() }
+    /** How fast it is going now, in whole ways per second. */
+    private fun speed(): Float { val t = (now - t0) / 1000f; val a = from - end; val b = push + rate * a; return if (part == end) 0f else (b - rate * (a + b * t)) * kotlin.math.exp(-rate * t) }
     override fun asks(g: StageGrid, style: ButtonStyle): View = JobRow(context, listOf(Job.SHIFT, Job.DELETE, Job.SYMBOLS, Job.SPACE, Job.ENTER), style, if (g.low) 1.35f else 1.7f).also { row = it }
-    fun use(on: Boolean) { if (on == few) return; few = on; dress(s.copy(leanKeys = on)); relight(); row?.lit = on; page.names?.show(if (on) 1 else 0); toLetter("g") }
-    override fun start(still: Boolean) { toLetter("g"); if (still) return use(true); loop(1500L to { use(true) }, 3200L to { use(false) }, 700L to {}) }
+    fun use(on: Boolean) { if (on == few) return; val going = speed(); few = on; from = part; val far = end - from; val way = if (on) 1f else -1f
+        push = way * (going * way).coerceIn(rate * .5f * kotlin.math.abs(far), rate * kotlin.math.abs(far)); t0 = now - FIRST; removeCallbacks(step); move() }
+    override fun onMeasure(w: Int, h: Int) { super.onMeasure(w, h); lean.previewFit = kb.fit; lean.measure(MeasureSpec.makeMeasureSpec(kb.measuredWidth, MeasureSpec.EXACTLY), MeasureSpec.UNSPECIFIED) }
+    override fun onLayout(ch: Boolean, l: Int, t: Int, r: Int, b: Int) { super.onLayout(ch, l, t, r, b); lean.scaleX = k; lean.scaleY = k; lean.layout(kb.left, kb.top, kb.left + lean.measuredWidth, kb.top + lean.measuredHeight) }
+    private val over = Paint()
+    override fun drawChild(c: Canvas, v: View, t: Long): Boolean { if (v === lean) return false; if (part == 0f) return super.drawChild(c, v, t)
+        val less = ((kb.height - lean.height) * k).roundToInt(); val low = less * part; val x = kb.left.toFloat(); val y = kb.top.toFloat(); val w = kb.width * k; val h = kb.height * k
+        return framed(c, RectF(x, y + low, x + w, y + h + (less + lean.height * k - h) * part), 1f) { c.translate(0f, low); if (part == 1f) return@framed keys(c, lean, t)
+            // see-through keys: laid on top of each other they would be darker on the way, so each gives exactly its share (over black, as they stand on these pages)
+            val shared = s.tone.clear; val a = (255 * part).roundToInt(); if (shared) c.drawColor(Color.BLACK); val all = if (shared) c.saveLayer(x, y, x + w, y + h, null) else c.save()
+            if (shared) { over.alpha = 255 - a; val n = c.saveLayer(x, y, x + w, y + h, over); keys(c, kb, t); c.restoreToCount(n) } else keys(c, kb, t)
+            over.alpha = a; over.xfermode = if (shared) android.graphics.PorterDuffXfermode(PorterDuff.Mode.ADD) else null; val n = c.saveLayer(x, y, x + w, y + h, over); val m = keys(c, lean, t); c.restoreToCount(n); over.xfermode = null; c.restoreToCount(all); m } }
+    override fun start(still: Boolean) { this.still = still; toLetter("g"); for (i in 0 until 60) if (lean.stepTowards("g") != false) break; if (still) return use(true); loop(1500L to { use(true) }, 3200L to { use(false) }, 700L to {}) }
     override fun button(code: Int, down: Boolean): Boolean { if (code != KeyEvent.KEYCODE_BUTTON_L1 && code != KeyEvent.KEYCODE_BUTTON_R1) return false; if (down) { stop(); use(!few) }; return true }
+    private companion object { /** Close enough to be there. */ const val NEAR = .002f; /** The frame after a press is already on its way (ms). */ const val FIRST = 8L }
 }
 
 /** One small thing: a sign that shows it, its name, and what you'll notice. */

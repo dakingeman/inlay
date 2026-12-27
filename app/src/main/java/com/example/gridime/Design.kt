@@ -315,6 +315,7 @@ object Design {
     const val MOTION_GLIDE = 560L      // the two-screen handheld: from the whole device to its buttons, or back (EASE_GLIDE)
     const val MOTION_MORPH = 420L      // the vertical handheld changing into its stick version (under 500: no drag)
     const val MOTION_HOLD_WAIT = 120L  // a held button: a tap is over before the hold mark starts
+    const val MOTION_HOLD_BACK = 260L  // held to do something and let go early: a full mark runs back in this long
     const val MOTION_HOLD = 380L       //   then it sweeps round in this long (EASE_STANDARD)
     // Hold Enter to send (U33). Sending can't be taken back, so it asks for more than any other hold: a relaxed press is over
     // before anything shows, and the fill leaves half a second to change your mind
@@ -384,6 +385,7 @@ object Design {
     const val STAGE_WORD_OFF = 62                    // the letters still to type
     const val STROKE_STAGE = 3f                      // the ring round a button that just got a new job
     const val STROKE_STAGE_TICK = 2.2f               // the ticks and plus signs
+    const val MOTION_FOLD = 24f                      // Fewer keys, one keyboard turning into the other: how eagerly (per second); all but there after a fifth of a second
     const val MOTION_STAGE = 150L                    // a new page: there at once at half light, full in this long
     const val STAGE_FIRST = 0.5f
     val STAGE_TILE = Color.parseColor("#131419")     // a tile, waiting its turn

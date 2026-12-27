@@ -598,6 +598,23 @@ class TabBar(
     }
 }
 
+/**
+ * A button held to do something (1.4): the clock of its fill, and of what happens at the end, so full is exactly the moment it happens.
+ * It shows in the very first frame ([FIRST]), and let go early it runs back from where it was. Pressed again on the way back it goes on from there.
+ */
+class HoldMark(private val host: View, private val ms: Long, private val changed: () -> Unit, private val done: () -> Unit) {
+    private var from = 0f; private var at = 0L
+    var down = false; private set
+    private val full = Runnable { done() }
+    private val now get() = android.os.SystemClock.uptimeMillis()
+    fun press() { from = max(level(), FIRST); at = now; down = true; host.removeCallbacks(full); host.postDelayed(full, ms); changed() }
+    fun letGo() { if (!down) return; from = level(); at = now; down = false; host.removeCallbacks(full); changed() }
+    /** 0 nothing, 1 it happens. */
+    fun level(): Float { val t = (now - at).toFloat(); return if (down) (from + (1 - from) * t / ms).coerceAtMost(1f) else (from - t / Design.MOTION_HOLD_BACK).coerceAtLeast(0f) }
+    val moves get() = level().let { if (down) it < 1f else it > 0f }
+    companion object { /** The rounded end of the capsule: enough to see that it's heard. */ const val FIRST = .14f }
+}
+
 /** The control guide along the bottom, like a console: [A] Select  [B] Close ... */
 class ControlBar(context: Context) : View(context) {
 
@@ -611,6 +628,9 @@ class ControlBar(context: Context) : View(context) {
     }
     /** The words' colour: lighter where the bar stands on Inlay's light. */
     var ink: Int get() = text.color; set(v) { text.color = v; invalidate() }
+    /** The hold this bar shows: its HOLD fills. Where no hint names it, [holdLine] comes up in the hints' place once it's more than a tap. */
+    var hold: HoldMark? = null
+    var holdLine: String? = null
     private var groups: List<List<HintPart>> = emptyList()
     private var shortLast: List<HintPart>? = null
     private val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -638,6 +658,15 @@ class ControlBar(context: Context) : View(context) {
 
     override fun onDraw(canvas: Canvas) {
         canvas.drawRect(0f, 0f, width.toFloat(), max(1f, Design.STROKE_HAIRLINE * dp), hairline)
+        val held = hold?.level() ?: 0f; painter.hold = held; if (hold?.moves == true) postInvalidateOnAnimation()
+        // one leaves before the other comes: never two lines on top of each other
+        val other = holdLine?.takeIf { held > TAP && groups.none { g -> g.any { it is HintPart.HeldWord || it is HintPart.Badge && it.held } } }?.let { ((held - TAP) / (.3f)).coerceAtMost(1f) } ?: 0f
+        if (other > 0f) { val out = other < .5f; val s = canvas.saveLayerAlpha(0f, 0f, width.toFloat(), height.toFloat(), (255 * kotlin.math.abs(1 - 2 * other)).roundToInt())
+            if (out) hints(canvas) else HintText.parse(holdLine!!).let { painter.drawLine(canvas, it, (width - painter.measureLine(it, text)) / 2f, height / 2f, text) }
+            canvas.restoreToCount(s) } else hints(canvas)
+    }
+
+    private fun hints(canvas: Canvas) {
         // On narrow screens: first tighten the gaps, then leave out the least needed hints
         // (the one just before "Close" goes first; "Close" always stays).
         var shown = groups
@@ -666,6 +695,7 @@ class ControlBar(context: Context) : View(context) {
             x += painter.measureLine(parts, text) + gap
         }
     }
+    private companion object { /** Held this far it's no tap any more. */ const val TAP = .27f }
 }
 
 

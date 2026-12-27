@@ -6,6 +6,7 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
 import android.graphics.RadialGradient
@@ -161,18 +162,29 @@ class StageNames(context: Context, val names: List<String>, size: Float, val acr
     init { if (across) while (wide() > room * dp && t.textSize > 10 * dp) t.textSize -= dp / 2 }
     private fun part(n: String) = t.measureText(n) + lead + 2 * pad
     private fun wide() = names.sumOf { part(it).toDouble() }.toFloat() + 2 * edge
+    /** Where the filled shape is between two names, when what they stand for moves too ([FewerHero]); below 0 it goes from one to the next by itself. */
+    private var place = -1f
+    fun slide(to: Float) { if (to == place) return; place = to; on = to.roundToInt(); was = -1; since = 0L; invalidate() }
     /** The name that is lit. [now]: it was so from the start, so nothing changes in front of you. */
-    fun show(i: Int, now: Boolean = false) { if (i == on) return; was = if (now) -1 else on; on = i; since = if (now) 0L else SystemClock.uptimeMillis(); invalidate() }
+    fun show(i: Int, now: Boolean = false) { if (i == on) return; place = -1f; was = if (now) -1 else on; on = i; since = if (now) 0L else SystemClock.uptimeMillis(); invalidate() }
     override fun onMeasure(w: Int, h: Int) = setMeasuredDimension((if (across) wide() else names.maxOf(::part)).roundToInt() + 2, ((high + 2 * edge) * (if (across) 1 else names.size)).roundToInt() + 2)
     override fun onDraw(c: Canvas) { val f = ((SystemClock.uptimeMillis() - since) / 110f).coerceIn(0f, 1f); var x = edge; val h = height - 2f
         p.style = Paint.Style.FILL
         if (across) { p.color = Contrast.withAlpha(quiet, Design.STAGE_TRACK); c.drawRoundRect(0f, 0f, width - 1f, h, h / 2, h / 2, p) }
+        if (place >= 0f) { val i = place.toInt().coerceAtMost(names.size - 2); val f1 = place - i; val a = if (across) edge + names.take(i).sumOf { part(it).toDouble() }.toFloat() else 0f; val wide = part(names[i])
+            val l = if (across) a + wide * f1 else 0f; val r = if (across) a + wide + part(names[i + 1]) * f1 else wide + (part(names[i + 1]) - wide) * f1; val y = if (across) edge else (i + f1) * high
+            p.color = lit; c.drawRoundRect(l, y, r, y + high, high / 2, high / 2, p)
+            // the words change colour exactly where the shape is, so they can be read at every moment
+            write(c) { quiet }; shape.rewind(); shape.addRoundRect(l, y, r, y + high, high / 2, high / 2, Path.Direction.CW); val s = c.save(); c.clipPath(shape); write(c) { Contrast.inkFor(lit) }; c.restoreToCount(s); return }
         names.forEachIndexed { i, n -> val w = part(n); val a = if (i == on) .55f + .45f * f else if (i == was) .45f * (1 - f) else 0f          // the new one is there in the very first frame
-            val top = if (across) edge else i * high; val y = top + high / 2
+            val top = if (across) edge else i * high
             if (a > 0) { p.color = Contrast.withAlpha(lit, (255 * a).roundToInt()); c.drawRoundRect(x, top, x + w, top + high, high / 2, high / 2, p) }
-            t.color = if (i == on) Contrast.inkFor(lit) else quiet
-            sign?.invoke(c, i, x + pad + WaySign.WIDTH / 2 * u, y, u, t); c.drawText(n, x + pad + lead, y - (t.ascent() + t.descent()) / 2, t); if (across) x += w }
+            if (across) x += w }
+        write(c) { if (it == on) Contrast.inkFor(lit) else quiet }
         if (f < 1) postInvalidateOnAnimation() }
+    private val shape = Path()
+    private fun write(c: Canvas, ink: (Int) -> Int) { var x = edge; names.forEachIndexed { i, n -> val y = (if (across) edge else i * high) + high / 2; t.color = ink(i)
+        sign?.invoke(c, i, x + pad + WaySign.WIDTH / 2 * u, y, u, t); c.drawText(n, x + pad + lead, y - (t.ascent() + t.descent()) / 2, t); if (across) x += part(n) } }
     companion object { /** The names that aren't lit, on their track: it is a little lighter than the light it lies on, so they are too. */
         fun quietInk(accent: Int): Int = Contrast.accentOn(Design.LIGHT_TEXT_SECONDARY, Contrast.over(Contrast.withAlpha(Design.LIGHT_TEXT_SECONDARY, Design.STAGE_TRACK + 6), Backdrop.peak(accent)), min = 4.6) }
 }
@@ -421,7 +433,7 @@ abstract class StageActivity : Activity() {
 
     /** The next page is there in the first frame and lights up ([StageView.light]); two pages are never on top of each other. */
     protected fun show(i: Int, light: Boolean = true) { at = i; val old = shown; old?.hero?.stop()
-        val v = StageView(this, pages[i], counts(i), counted, settings, whatsNew, room()); shown = v; v.names?.show(v.hero.first, now = true)
+        val v = StageView(this, pages[i], counts(i), counted, settings, whatsNew, room()); shown = v; v.bar.hold = hold; v.bar.holdLine = skip.replace("skip", "close"); v.names?.show(v.hero.first, now = true)
         val still = !WhatsNew.motionAllowed(); if (light && old != null && !still) v.light(old)
         // The first page with your buttons shows the whole two-screen handheld for a moment and goes in to them, once; from then on it's there already
         v.hero.hands?.takeIf { it.kind == DeviceKind.DUAL }?.let { if (it.close && !near && !still) { it.goClose(false); it.goClose(true, glide = true, rest = LOOK); v.hero.lead = it.glideLeft + 200 }; near = it.close }
@@ -462,13 +474,13 @@ abstract class StageActivity : Activity() {
     protected val remote get() = Controls.of(this, settings).remote
     protected val skip get() = if (remote) "Hold Back to skip" else "Hold {START} to skip"
     private var held = false
-    private val leave = Runnable { held = true; skipped() }
+    private val hold by lazy { HoldMark(window.decorView, Design.SETUP_LEAVE_HOLD_MS, { shown?.bar?.invalidate() }) { held = true; skipped() } }
     /** Held long enough: out, and it counts as seen. */
     protected open fun skipped() = done()
     /** Skipping: hold Start, or Back on a remote. A tap still does what it always does. */
-    private fun skips(e: KeyEvent): Boolean { val c = e.keyCode; if (c != (if (remote) KeyEvent.KEYCODE_BACK else KeyEvent.KEYCODE_BUTTON_START)) return false; val root = window.decorView
-        if (e.action == KeyEvent.ACTION_DOWN) { if (e.repeatCount == 0) { held = false; root.postDelayed(leave, Design.SETUP_LEAVE_HOLD_MS) }; return true }
-        root.removeCallbacks(leave); if (!held && shown?.hero !is FacesHero) tap(if (remote) KeyEvent.KEYCODE_BUTTON_B else c); return true }
+    private fun skips(e: KeyEvent): Boolean { val c = e.keyCode; if (c != (if (remote) KeyEvent.KEYCODE_BACK else KeyEvent.KEYCODE_BUTTON_START)) return false
+        if (e.action == KeyEvent.ACTION_DOWN) { if (e.repeatCount == 0) { held = false; hold.press() }; return true }
+        if (!hold.down) return true; hold.letGo(); if (!held && !e.isCanceled && shown?.hero !is FacesHero) tap(if (remote) KeyEvent.KEYCODE_BUTTON_B else c); return true }
     private fun tap(code: Int) { val hero = shown?.hero; if (hero?.button(code, true) == true) { when (hero.sound(code)) { Hero.Sound.KEY -> feedback.key(); Hero.Sound.MOVE -> feedback.move(); else -> Unit }; hero.button(code, false) } else press(code) }
     override fun dispatchKeyEvent(e: KeyEvent): Boolean { if (skips(e) || raw(e)) return true
         val k = FaceButtons.event(e); val code = when (k.keyCode) { KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> KeyEvent.KEYCODE_BUTTON_A; KeyEvent.KEYCODE_BACK -> KeyEvent.KEYCODE_BUTTON_B; else -> k.keyCode }
@@ -479,12 +491,12 @@ abstract class StageActivity : Activity() {
     protected open fun press(code: Int) { when (code) { KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_DPAD_RIGHT -> next(); KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_DPAD_LEFT -> back() } }
 
     override fun onSaveInstanceState(o: Bundle) { super.onSaveInstanceState(o); o.putInt(KEY, at) }
-    override fun onStop() { shown?.hero?.stop(); super.onStop() }
+    override fun onStop() { hold.letGo(); shown?.hero?.stop(); super.onStop() }
     override fun onRestart() { super.onRestart(); shown?.hero?.start(!WhatsNew.motionAllowed()) }
-    override fun onDestroy() { window.decorView.removeCallbacks(leave); shown?.hero?.stop(); feedback.release(); super.onDestroy() }
+    override fun onDestroy() { hold.letGo(); shown?.hero?.stop(); feedback.release(); super.onDestroy() }
     override fun onUserLeaveHint() { super.onUserLeaveHint(); if (leaveCloses) finishAndRemoveTask() }
     protected var leaveCloses = true
-    override fun onWindowFocusChanged(has: Boolean) { super.onWindowFocusChanged(has); if (has) hideBars() }
+    override fun onWindowFocusChanged(has: Boolean) { super.onWindowFocusChanged(has); if (has) hideBars() else hold.letGo() }
     private fun fullScreen() { window.attributes = window.attributes.apply { layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES }; hideBars()
         root.setOnApplyWindowInsetsListener { v, i -> val cut = i.displayCutout; v.setPadding(cut?.safeInsetLeft ?: 0, cut?.safeInsetTop ?: 0, cut?.safeInsetRight ?: 0, cut?.safeInsetBottom ?: 0); i } }
     @Suppress("DEPRECATION") private fun hideBars() { if (Build.VERSION.SDK_INT >= 30) { window.setDecorFitsSystemWindows(false); window.insetsController?.let { it.hide(WindowInsets.Type.systemBars()); it.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE } }

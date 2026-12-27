@@ -67,14 +67,15 @@ class EnterHold(private val handler: Handler, private val newLine: () -> Unit, p
         if (!moves) return Mark(0f, 0f, 0f, 1f)
         // One icon leaves before the other comes, on the way in and on the way back: never two on top of each other
         val back = leaving.coerceAtLeast(0f)
+        // let go early the fill runs back as it goes
         val line = 1f - ((f - 0.35f) / 0.15f).coerceIn(0f, 1f); val send = ((f - 0.5f) / 0.15f).coerceIn(0f, 1f)
-        return Mark(f, 1f - back, line + (1f - line) * (2 * back - 1f).coerceAtLeast(0f), send * (1f - 2 * back).coerceAtLeast(0f))
+        return Mark(if (sent) f else f * (1f - back), 1f - back, line + (1f - line) * (2 * back - 1f).coerceAtLeast(0f), send * (1f - 2 * back).coerceAtLeast(0f))
     }
 
     /** The pill (Fewer keys), from the same clock: how much of it is there, how full. */
     class PillMark(val alpha: Float, val fill: Float)
 
-    /** Null when it is over. One curve in, one out, and nothing on the way back but the whole pill leaving. */
+    /** Null when it is over. One curve in, one out; let go early the fill runs back as the pill leaves. */
     fun pillMark(now: Long = SystemClock.uptimeMillis()): PillMark? {
         if (downAt == 0L) return null
         val moves = ValueAnimator.areAnimatorsEnabled()
@@ -85,7 +86,8 @@ class EnterHold(private val handler: Handler, private val newLine: () -> Unit, p
         if (!moves) return PillMark(if (until - downAt < Design.MOTION_SEND_WAIT) 0f else 1f, if (sent) 1f else 0f)
         val there = ((until - downAt - Design.MOTION_PILL_IN).toFloat() / Design.MOTION_FADE).coerceIn(0f, 1f)
         fun soft(x: Float) = x * x * (3 - 2 * x)
-        return PillMark(soft(there) * (1f - soft(out.coerceAtLeast(0f))), fill)
+        val gone = soft(out.coerceAtLeast(0f))
+        return PillMark(soft(there) * (1f - gone), if (sent) fill else fill * (1f - gone))
     }
 
     /** How long until [mark] has something new, in ms: 0 the very next frame, -1 never. */
