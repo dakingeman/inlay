@@ -40,6 +40,11 @@ class TilesHero(context: Context, private val tiles: List<Tile>, private val sty
     private val line = Paint(Paint.ANTI_ALIAS_FLAG); private val solid = Paint(Paint.ANTI_ALIAS_FLAG)
     private val round = tiles.sumOf { it.act + REST }
     override fun start(still: Boolean) { this.still = still; t0 = now + LEAD; invalidate() }
+    // A finger on a tile: its turn begins now, and the round goes on from there. The one it interrupts goes to rest, it doesn't snap there.
+    private var cut = -1; private var cutAt = 0L; private var cutTurn = 0L
+    override fun touched(x: Float, y: Float): Boolean { val i = places().indexOfFirst { it.contains(x, y) }; if (still || i < 0 || turn(i) >= 0) return false
+        cut = tiles.indices.firstOrNull { turn(it) >= 0 } ?: -1; if (cut >= 0) { cutTurn = turn(cut); cutAt = now }; t0 = now - tiles.take(i).sumOf { it.act + REST }; invalidate(); return true }
+    private fun glow(i: Int, e: Long) = if (e < 0) 0f else min(e / 160f, (tiles[i].act - e) / 260f).coerceIn(0f, 1f)
     /** How far into its turn a tile is, or -1 while it rests. */
     private fun turn(i: Int): Long { val e = now - t0; if (still || e < 0) return -1; val from = tiles.take(i).sumOf { it.act + REST }; return (e % round - from).takeIf { it in 0 until tiles[i].act } ?: -1 }
 
@@ -57,12 +62,12 @@ class TilesHero(context: Context, private val tiles: List<Tile>, private val sty
     override fun dispatchDraw(c: Canvas) { super.dispatchDraw(c); if (device != null) screens(turn(tiles.indexOf(Tile.SCREENS))) }
 
     override fun onDraw(c: Canvas) { val all = places(); low = all.minOf { it.height() }; val (size, more, quiet) = words(all); val hair = StageInk.line(dp, Design.STROKE_HAIRLINE)
-        all.forEachIndexed { i, q -> val tile = tiles[i]; val e = turn(i); val on = if (e < 0) 0f else min(e / 160f, (tile.act - e) / 260f).coerceIn(0f, 1f); val r = min(16 * dp, low * .12f)
+        all.forEachIndexed { i, q -> val tile = tiles[i]; val e = turn(i); val gone = if (i == cut && e < 0) ((now - cutAt) / 260f).coerceAtMost(1f) else 1f; val on = if (gone < 1f) glow(i, cutTurn) * (1 - gone) else glow(i, e); val r = min(16 * dp, low * .12f)
             StageInk.card(c, p, q, r, mix(Design.STAGE_TILE, Design.STAGE_TILE_ON, on), mix(Design.STAGE_TILE_EDGE, SettingsStyle.accent, on * .5f), hair)
             val pad = pad(q); var y = q.bottom - pad
             if (quiet) { t.typeface = SettingsStyle.regular; t.textSize = more; t.color = Design.TEXT_SECONDARY; c.drawText(tile.detail, q.left + pad, y - more * .2f, t); y -= more * 1.45f }
             t.typeface = SettingsStyle.medium; t.textSize = size; t.color = Design.TEXT_PRIMARY; c.drawText(tile.title, q.left + pad, y - size * .2f, t)
-            if (tile != Tile.SCREENS) { val s = c.save(); paint(c, tile, pictureBox(q, size, more, quiet), e); c.restoreToCount(s) } }
+            if (tile != Tile.SCREENS) { val s = if (gone < 1f) c.saveLayerAlpha(q, (255 * kotlin.math.abs(1 - 2 * gone)).roundToInt()) else c.save(); paint(c, tile, pictureBox(q, size, more, quiet), if (gone < .5f) cutTurn else e); c.restoreToCount(s) } }
         if (!still) again() }
     private fun pad(q: RectF) = min(18 * dp, low * .115f).roundToInt().toFloat()
     private fun sizeFor(tile: Tile, q: RectF, most: Float): Float { val pad = pad(q); var size = min(most, low.let { if (it > 0) it else q.height() } * .16f); t.typeface = SettingsStyle.medium; t.textSize = size; while (t.measureText(tile.title) > q.width() - 2 * pad - 2 * dp && size > 8 * dp) { size -= dp / 4; t.textSize = size }; return size }

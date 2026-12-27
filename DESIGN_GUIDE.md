@@ -48,6 +48,16 @@ When adding anything new, check it against these rules first.
 - **Held:** a dark mark sweeps round **inside** the button (dark ink on the accent, like a lit label), then stays. It never gets thinner than 1.5 dp and keeps a lit rim of at least 0.75 dp; on a small button it grows inward until the button is hollow, so a hold reads from across the room at any picture size. Chosen with Emre, 29 Oct 2026, over an outer second ring (thin from a distance) and a darkening wipe (looked switched off).
 - A pushed stick tilts inside its well with an arrow on its cap; clicked in, it sinks (86 %) and gets the press ring.
 
+### Hold to do something: one look everywhere
+- Wherever holding a button does something (skip or close the welcome and What's new, leave the button setup, stop the button test, Send, the settings key's keyboard picker), **the thing that says HOLD fills from the left with your highlight colour**, and words change ink exactly where the fill passes. On a key or the Send pill, the key itself fills. Emre, 27 Dec 2026: "there should be feedback to show that the button is being held and its being rguistered".
+- It shows in the **first frame** of the press where a hold is the button's only job there. Where a tap means something else (Enter, the settings key), the fill waits until it's more than a tap, so ordinary typing never flashes.
+- Full is the moment it happens, never before or after. Let go early and it runs back in 260 ms; press again and it goes on from there.
+- `HoldMark` (SettingsChrome.kt) owns both the clock and the picture, so they can't disagree. A new hold uses it. `HoldMarkTest` checks each place.
+
+### A finger in What's new
+- Swipe for the next or last page, tap a name, a tile, the keyboard on Fewer keys, or a hint at the bottom. Touch is beside the buttons, never instead of them: nothing takes Android's focus, so nothing stays lit and the next press goes where it always went.
+- The screen's sides belong to Android's own back swipe (at least 32 dp, more where the device says so). A swipe never closes What's new. `NewsTouchTest`.
+
 ### Device pictures: they always answer
 - The picture beside a Settings page **always answers the row you're on** (Emre, 26 Dec 2026: "it should always correspond to something"): the button lights, the setting is acted out on the pictured screen, or the row says why there is nothing to show. A new row says it with `shows { OnPicture(…) }`; `PictureAnswersTest` walks every row and fails on one that doesn't.
 - Every device has the same answers: Xbox, PlayStation and Nintendo buttons, upright, wide, two screens, a controller and a remote. A device without a screen acts it out on a small TV beside it.
@@ -119,6 +129,8 @@ A new-spark on a tab takes the sign's place until the tab is visited, so no tab 
 | Welcome showcase | 160 ms out, 340 ms in, scale 0.94 | emphasized accelerate, then decelerate |
 | Vertical handheld morph | 560 ms | standard |
 | Held button (device pictures) | waits 120 ms, then sweeps round in 380 ms | standard |
+| Hold let go early | runs back in 260 ms from full | linear |
+| Fewer keys page, one keyboard turning into the other | a settling movement (`MOTION_FOLD`), about 0.2 s; a new press goes on from where it is, with its speed | critically damped |
 | Tour loop bar starting over | the full bar fades in 260 ms while the new one fills | linear |
 | Demo text box cursor | 530 ms on, 530 ms off; stays lit 400 ms after every change | — |
 | Stick showing its direction | one full sway in 1.8 s | sine |

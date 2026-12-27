@@ -666,7 +666,12 @@ class ControlBar(context: Context) : View(context) {
             canvas.restoreToCount(s) } else hints(canvas)
     }
 
+    private val spots = ArrayList<Pair<Float, List<HintPart>>>()
+    /** The hint at [x], for a finger. */
+    fun hintAt(x: Float): List<HintPart>? { val near = SPOT * dp; return spots.firstOrNull { (l, parts) -> x >= l - near && x <= l + painter.measureLine(parts, text) + near }?.second }
+
     private fun hints(canvas: Canvas) {
+        spots.clear()
         // On narrow screens: first tighten the gaps, then leave out the least needed hints
         // (the one just before "Close" goes first; "Close" always stays).
         var shown = groups
@@ -691,11 +696,12 @@ class ControlBar(context: Context) : View(context) {
             x = width - Design.SPACE_L * dp - total()
         }
         shown.forEach { parts ->
+            spots += x to parts
             painter.drawLine(canvas, parts, x, height / 2f, text)
             x += painter.measureLine(parts, text) + gap
         }
     }
-    private companion object { /** Held this far it's no tap any more. */ const val TAP = .27f }
+    private companion object { /** Held this far it's no tap any more. */ const val TAP = .27f; /** A finger may miss by this much (dp). */ const val SPOT = 7f }
 }
 
 

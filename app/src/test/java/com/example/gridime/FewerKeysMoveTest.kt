@@ -45,11 +45,13 @@ class FewerKeysMoveTest : StageRig() {
     /** With Android's animations off it is simply there. */
     @Test fun still() { val (a, h) = open(); h.stop(); h.start(true); assertEquals(1f, h.part, 0f); send(a, R1, true); assertEquals(0f, h.part, 0f) }
 
-    /** See-through keys never get darker or lighter on the way: what stays the same stays the same. */
-    @Test fun seeThrough() { val (a, h) = open(base.copy(toneIndex = Palette.tones.indexOfFirst { it.clear })); settle(a, h, false); val less = (h.kb.height - h.lean.height) * h.kb.scaleX
-        val x = h.width / 2; val y = h.kb.top + (h.lean.height * h.kb.scaleX * .5f).toInt(); fun shade(c: Int): Int = ((c shr 8) and 255) * (c ushr 24) / 255
-        val from = shade(picture(h).getPixel(x, y)); var ways = 0
-        send(a, R1, true); repeat(12) { idle(16); val low = (less * h.part).roundToInt(); val b = picture(h); val at = (-3..3).map { shade(b.getPixel(x, y + low + it)) }; assertTrue("${h.part}: $at instead of $from", at.any { abs(it - from) <= 2 }); if (h.part != 1f) ways++ }; assertTrue(ways > 5) }
+    /** See-through keys never get brighter or darker on the way: a band through the letters shows the same light at every moment. */
+    @Test fun seeThrough() { val (a, h) = open(base.copy(toneIndex = Palette.tones.indexOfFirst { it.clear })); settle(a, h, false); val less = (h.kb.height - h.lean.height) * h.kb.scaleX; val y = h.kb.top + (h.lean.height * h.kb.scaleX * .5f).toInt(); val from = 20; val to = h.width - 20
+        val band = (h.lean.height * h.kb.scaleX * .1f).toInt()
+        fun light(b: Bitmap, y: Int) = (y - band..y + band).sumOf { row -> (from until to).sumOf { x -> val c = b.getPixel(x, row); (((c shr 8) and 255) * (c ushr 24) / 255).toLong() } }
+        val rest = light(picture(h), y); assertTrue(rest > 0); var ways = 0
+        send(a, R1, true); repeat(12) { idle(16); val b = picture(h); val low = (less * h.part).roundToInt(); val off = (-2..2).minOf { abs(light(b, y + low + it) - rest) }; assertTrue("${h.part}: $off of $rest", off < rest * .012); if (h.part != 1f) ways++ }; assertTrue(ways > 5) }
+
     /** The way there, moment by moment, to look at. Touch build/light-shots. */
     @Test fun shots() { org.junit.Assume.assumeTrue(java.io.File("build/light-shots").exists()); val out = java.io.File("build/light-shots-out").apply { mkdirs() }
         for ((n, q) in listOf("odin" to "w833dp-h468dp-land-369dpi", "phone" to "w360dp-h740dp-port-xhdpi", "43" to "w480dp-h312dp-land-xhdpi")) for ((m, s) in listOf("own" to base, "clear" to base.copy(toneIndex = Palette.tones.indexOfFirst { it.clear }))) { RuntimeEnvironment.setQualifiers(q); val (a, h) = open(s); settle(a, h, false); val v = a.window.decorView

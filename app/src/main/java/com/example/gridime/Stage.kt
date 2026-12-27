@@ -109,6 +109,9 @@ abstract class Hero(context: Context) : FrameLayout(context) {
     /** What a press it took sounds like. One press, one sound; a page that plays by itself is silent. */
     enum class Sound { NONE, MOVE, KEY }
     open fun sound(code: Int) = Sound.MOVE
+    /** A finger on one of the page's names, or on the picture itself. True when that changed something. */
+    open fun pick(i: Int): Boolean = false
+    open fun touched(x: Float, y: Float): Boolean = false
     /** Height the picture wants at [w] dp, for [Look.STAGE] (0: whatever there is). */
     open fun wants(w: Float): Float = 0f
     /** What you hold, if the page shows it. Yours: your device, your buttons ([StageView] gives it its place). */
@@ -165,6 +168,7 @@ class StageNames(context: Context, val names: List<String>, size: Float, val acr
     /** Where the filled shape is between two names, when what they stand for moves too ([FewerHero]); below 0 it goes from one to the next by itself. */
     private var place = -1f
     fun slide(to: Float) { if (to == place) return; place = to; on = to.roundToInt(); was = -1; since = 0L; invalidate() }
+    fun nameAt(x: Float, y: Float): Int { if (!across) return (y / high).toInt().coerceIn(names.indices); var to = edge; names.forEachIndexed { i, n -> to += part(n); if (x < to) return i }; return names.lastIndex }
     /** The name that is lit. [now]: it was so from the start, so nothing changes in front of you. */
     fun show(i: Int, now: Boolean = false) { if (i == on) return; place = -1f; was = if (now) -1 else on; on = i; since = if (now) 0L else SystemClock.uptimeMillis(); invalidate() }
     override fun onMeasure(w: Int, h: Int) = setMeasuredDimension((if (across) wide() else names.maxOf(::part)).roundToInt() + 2, ((high + 2 * edge) * (if (across) 1 else names.size)).roundToInt() + 2)
@@ -424,8 +428,10 @@ abstract class StageActivity : Activity() {
     override fun onCreate(saved: Bundle?) { setTheme(android.R.style.Theme_Material_NoActionBar_Fullscreen); super.onCreate(saved)
         Palette.init(this); SettingsStyle.init(this); settings = KeyboardSettings.load(this); JobHints.apply(settings); ButtonRoles.apply(settings); SettingsStyle.accent = settings.activeAccent
         volumeControlStream = android.media.AudioManager.STREAM_MUSIC; feedback = Feedback(this).apply { update(settings) }
-        window.setBackgroundDrawable(ColorDrawable(SettingsStyle.background)); root = FrameLayout(this); setContentView(root); fullScreen(); root.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> root.post { if (!isFinishing) refit() } }
-        at = saved?.getInt(KEY) ?: 0; pages = make(); at = at.coerceIn(0, pages.lastIndex); show(at, light = false) }
+        window.setBackgroundDrawable(ColorDrawable(SettingsStyle.background)); root = FrameLayout(this); if (whatsNew) root.descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS; setContentView(root); fullScreen(); root.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> root.post { if (!isFinishing) refit() } }
+        at = saved?.getInt(KEY) ?: 0; pages = make(); at = at.coerceIn(0, pages.lastIndex); show(at, light = false)
+        // Android 16 no longer sends Back as a button, as in Settings (the manifest asks for the button as long as Android still lets it, so a remote can hold it)
+        if (Build.VERSION.SDK_INT >= 33) onBackInvokedDispatcher.registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT) { val t = SystemClock.uptimeMillis(); for (what in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) dispatchKeyEvent(KeyEvent(t, t, what, KeyEvent.KEYCODE_BACK, 0)) } }
     /** The pages for this device: nothing it can't do is ever shown. */
     protected abstract fun make(): List<StagePage>
     protected abstract fun done()
@@ -501,7 +507,30 @@ abstract class StageActivity : Activity() {
         root.setOnApplyWindowInsetsListener { v, i -> val cut = i.displayCutout; v.setPadding(cut?.safeInsetLeft ?: 0, cut?.safeInsetTop ?: 0, cut?.safeInsetRight ?: 0, cut?.safeInsetBottom ?: 0); i } }
     @Suppress("DEPRECATION") private fun hideBars() { if (Build.VERSION.SDK_INT >= 30) { window.setDecorFitsSystemWindows(false); window.insetsController?.let { it.hide(WindowInsets.Type.systemBars()); it.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE } }
         else window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_LAYOUT_STABLE or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION }
-    private companion object { const val KEY = "page"; const val LOOK = 350L
+
+    // ---- A finger (What's new) ------------------------------------------------------------------------------------
+    // Beside the buttons, never instead of them: nothing here takes Android's focus, so a finger leaves nothing lit behind and the next press
+    // goes where it always went. A swipe never closes the pages, and one from the screen's sides is Android's own.
+    private var touchX = 0f; private var touchY = 0f; private var taps = false; private var swipes = false
+    override fun dispatchTouchEvent(e: MotionEvent): Boolean { if (!whatsNew) return super.dispatchTouchEvent(e); val dp = resources.displayMetrics.density; val dx = e.x - touchX; val dy = e.y - touchY
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN -> { touchX = e.x; touchY = e.y; taps = true; val (l, r) = sides(); swipes = e.x > l && e.x < root.width - r }
+            MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_CANCEL -> { taps = false; swipes = false }
+            MotionEvent.ACTION_MOVE -> { if (kotlin.math.hypot(dx, dy) > android.view.ViewConfiguration.get(this).scaledTouchSlop) taps = false
+                if (swipes && kotlin.math.abs(dx) > SWIPE * dp && kotlin.math.abs(dx) > 1.5f * kotlin.math.abs(dy)) { swipes = false; if (dx < 0) { if (at < pages.lastIndex) next() } else if (at > 0) back() } }
+            MotionEvent.ACTION_UP -> { if (taps) touched(e.x, e.y); taps = false; swipes = false } }
+        return true }
+    /** How wide Android's own back swipe is on either side, hidden bars or not. */
+    private fun sides(): Pair<Float, Float> { val least = SIDE * resources.displayMetrics.density; val i = window.decorView.rootWindowInsets ?: return least to least
+        val (l, r) = if (Build.VERSION.SDK_INT >= 30) i.getInsetsIgnoringVisibility(WindowInsets.Type.systemGestures()).let { it.left to it.right } else @Suppress("DEPRECATION") i.systemGestureInsets.let { it.left to it.right }
+        return maxOf(least, l.toFloat()) to maxOf(least, r.toFloat()) }
+    private fun touched(x: Float, y: Float) { val v = shown ?: return; val o = IntArray(2); fun inside(w: View): Boolean { w.getLocationInWindow(o); return x >= o[0] && y >= o[1] && x < o[0] + w.width && y < o[1] + w.height }
+        val names = v.names
+        if (inside(v.bar)) { val b = v.bar.hintAt(x - o[0])?.lastOrNull { it is HintPart.Badge && !it.held } as? HintPart.Badge ?: return; when (b.button) { ControllerButton.A -> tap(KeyEvent.KEYCODE_BUTTON_A); ControllerButton.B -> tap(KeyEvent.KEYCODE_BUTTON_B); ControllerButton.Y -> tap(KeyEvent.KEYCODE_BUTTON_Y); ControllerButton.R1 -> tap(KeyEvent.KEYCODE_BUTTON_R1); else -> Unit } }
+        else if (names != null && inside(names)) { if (v.hero.pick(names.nameAt(x - o[0], y - o[1]))) feedback.move() }
+        else if (inside(v.hero) && v.hero.touched(x - o[0], y - o[1])) feedback.move() }
+
+    private companion object { const val KEY = "page"; const val LOOK = 350L; /** How far a finger goes for the next page, and how far from the sides it sets off at least (dp). */ const val SWIPE = 40f; const val SIDE = 32f
         val PAD = setOf(KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_BUTTON_X, KeyEvent.KEYCODE_BUTTON_Y, KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1,
             KeyEvent.KEYCODE_BUTTON_L2, KeyEvent.KEYCODE_BUTTON_R2, KeyEvent.KEYCODE_BUTTON_THUMBL, KeyEvent.KEYCODE_BUTTON_THUMBR, KeyEvent.KEYCODE_BUTTON_START, KeyEvent.KEYCODE_BUTTON_SELECT) }
 }

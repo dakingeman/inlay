@@ -14,6 +14,8 @@
 - **Ten little lights in Try your buttons.** They come on when you're on to something, and never say what's next.
 - **"? ? ?" at the end of the themes.** Press A on it for a clue to something hidden.
 - **Hold Enter to send.** In chats where Enter makes a new line, hold it: the key fills and turns into Send. A tap is still a new line. It works where the app offers Send to keyboards.
+- **You can see a hold.** Wherever you hold a button to skip, close, stop or send, it fills up while you hold and runs back if you let go early.
+- **What's new works with a finger too.** Swipe between the pages, and tap a tile to see it move. Your controller does everything it did.
 - **Send has a sound of its own.** Hold Enter until it sends and you hear it leave, in every sound pack.
 - **Enter shows what it will do.** In a search box it's a magnifying glass, and it changes for Go, Send, Next and Done. In a normal box it's still the new line arrow.
 - **Two screens is now a device of its own.** Settings → Buttons → Your controller can show a two-screen handheld, drawn for Xbox, PlayStation and Nintendo buttons, and Automatic finds one by itself: by name (AYN Thor, AYANEO Pocket DS, Retroid Pocket Duo, Anbernic RG DS) or because it has two built-in screens. Which screen the keyboard is on makes no difference: both sticks stay, so do Two sticks and your button mapping. Android and the handheld decide which screen the keyboard opens on. Its picture glides in to the buttons on the pages about buttons, with the upper screen fading out; where you choose what you're holding you see all of it. In Settings the picture and its words stand in the middle of their room, for every device.

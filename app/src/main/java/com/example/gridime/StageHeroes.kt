@@ -136,6 +136,7 @@ class WaysHero(context: Context, s: KeyboardSettings, private val ways: List<Way
     private fun round() = use(ways[(ways.indexOf(way) + 1) % ways.size])
     override fun start(still: Boolean) { toLetter("g"); use(way); if (still || !teaches) return
         loop(1300L to { cue?.down = setOf(ControllerButton.R2) }, 260L to { cue?.down = setOf(ControllerButton.R2, ControllerButton.L3); round() }, 220L to { cue?.down = emptySet() }, 380L to { live(0) }, 260L to { live(1) }, 260L to { live(2) }, 260L to { live(3) }) }
+    override fun pick(i: Int): Boolean { mine = true; stop(); cue?.down = emptySet(); if (ways[i] == way) return false; use(ways[i]); return true }
     /** A few steps, so you see how it's steered: one highlight, or one for each stick. */
     private fun live(i: Int) { if (way == WayToType.TWO_STICKS) kb.steer(i % 2 == 0, if (i < 2) 1 else -1, 0) else kb.moveFocus(listOf(1, 0, -1, 0)[i], listOf(0, 1, 0, -1)[i]) }
     override fun sound(code: Int) = if (code == KeyEvent.KEYCODE_BUTTON_THUMBL && held) Sound.MOVE else Sound.NONE          // RT is only held
@@ -324,6 +325,8 @@ class FewerHero(context: Context, s: KeyboardSettings) : BoardHero(context, s.co
             over.alpha = a; over.xfermode = if (shared) android.graphics.PorterDuffXfermode(PorterDuff.Mode.ADD) else null; val n = c.saveLayer(x, y, x + w, y + h, over); val m = keys(c, lean, t); c.restoreToCount(n); over.xfermode = null; c.restoreToCount(all); m } }
     override fun start(still: Boolean) { this.still = still; toLetter("g"); for (i in 0 until 60) if (lean.stepTowards("g") != false) break; if (still) return use(true); loop(1500L to { use(true) }, 3200L to { use(false) }, 700L to {}) }
     override fun button(code: Int, down: Boolean): Boolean { if (code != KeyEvent.KEYCODE_BUTTON_L1 && code != KeyEvent.KEYCODE_BUTTON_R1) return false; if (down) { stop(); use(!few) }; return true }
+    override fun pick(i: Int): Boolean { stop(); if (few == (i == 1)) return false; use(i == 1); return true }
+    override fun touched(x: Float, y: Float) = y >= kb.top && pick(if (few) 0 else 1)
     private companion object { /** Close enough to be there. */ const val NEAR = .002f; /** The frame after a press is already on its way (ms). */ const val FIRST = 8L }
 }
 
@@ -370,6 +373,7 @@ class ThemesHero(context: Context, private val own: KeyboardSettings, private va
     override fun start(still: Boolean) { motion = !still; toLetter("g"); if (still) return wear(0); after(500) { wear(0) }; after(500) { run() } }
     private fun run() { after(2100) { wear(i + 1); if (i < count - 1) run() } }          // it stops on the last: that one stays with you
     override fun button(code: Int, down: Boolean): Boolean { val d = when (code) { KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_DPAD_UP -> -1; KeyEvent.KEYCODE_BUTTON_R1, KeyEvent.KEYCODE_DPAD_DOWN -> 1; else -> return false }; if (down) { stop(); wear((i.coerceAtLeast(0) + d + count) % count) }; return true }
+    override fun pick(i: Int): Boolean { stop(); if (i == this.i) return false; wear(i); return true }
     companion object { /** How long the last keyboard takes to go. */ const val GONE = 260L
         /** Where to begin, and no more than that. */
         const val HINT = "Start where your buttons light up."

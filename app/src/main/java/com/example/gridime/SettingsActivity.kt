@@ -2460,7 +2460,7 @@ class SettingsActivity : Activity() {
     private var testing = false
     private var guideShown: Set<String> = emptySet()
     /** Hold B (Back on a remote) to stop. */
-    private val stopHold by lazy { HoldMark(scroll, BUTTON_TEST_STOP_MS, { controlBar.invalidate(); liveCaption.holdMoved(); fullCaption.holdMoved() }) { endButtonTest() } }
+    private val stopHold by lazy { HoldMark(scroll, BUTTON_TEST_STOP_MS, { controlBar.invalidate() }) { endButtonTest() } }
     private val stopTest = Runnable { endButtonTest() }
 
     private fun howToStop() = if (controls.remote) "Hold Back to stop" else "Hold {B} to stop"
@@ -2474,7 +2474,7 @@ class SettingsActivity : Activity() {
         // Full screen: nothing under the small picture changes, so it's exactly where it was when the big one comes back
         if (!fullTest) { pictureWords.visibility = View.INVISIBLE; jobLines.visibility = View.GONE }
         controlBar.hold = stopHold
-        listOf(liveCaption, fullCaption).forEach { it.hold = stopHold; it.show("Press any button", howToStop(), settings.shownButtonStyle) }
+        listOf(liveCaption, fullCaption).forEach { it.show("Press any button", howToStop(), settings.shownButtonStyle) }
         (if (fullTest) fullCaption else liveCaption).visibility = View.VISIBLE
         guidePicture.held = emptySet(); guidePicture.holding = emptySet(); guidePicture.stickSway = emptyMap(); guidePicture.stickPush = emptyMap(); guidePicture.answer(OnPicture())
         followLights.accent = settings.activeAccent; followLights.clear()
