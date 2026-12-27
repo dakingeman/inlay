@@ -341,7 +341,7 @@ class ThemesHero(context: Context, private val own: KeyboardSettings, private va
         /** Where to begin, and no more than that. */
         const val HINT = "Start where your buttons light up."
         /** For whoever found them already: thanks, and still not a name. */
-        const val THANKS = "30 lives not included. Thanks for playing."
+        const val THANKS = "Still works, 40 years later."
         /** Each name's own little key: its ground, its edge and its light. */
         fun swatch(names: List<String>): Mark { val p = Paint(Paint.ANTI_ALIAS_FLAG); return { c, i, cx, cy, u, _ -> val t = names.getOrNull(i)?.let { n -> (0..60).firstNotNullOf { k -> runCatching { Palette.toneAt(k) }.getOrNull()?.takeIf { it.name == n } } } ?: DARK; val q = RectF(cx - 12 * u, cy - 8 * u, cx + 12 * u, cy + 8 * u)
             p.style = Paint.Style.FILL; p.color = t.background; c.drawRoundRect(q, 5 * u, 5 * u, p); q.inset(.75f * u, .75f * u); p.style = Paint.Style.STROKE; p.strokeWidth = Design.STROKE_STAGE_SWATCH * u; p.color = if (t === DARK) Design.STAGE_FRAME else t.ownHighlight ?: t.edge; c.drawRoundRect(q, 4.3f * u, 4.3f * u, p)
