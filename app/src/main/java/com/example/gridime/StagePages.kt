@@ -87,7 +87,14 @@ class WelcomeActivity : StageActivity() {
     private fun on() = runCatching { getSystemService(InputMethodManager::class.java).enabledInputMethodList.any { it.packageName == packageName } }.getOrDefault(false)
     /** The two button questions hear a press as it was sent, before any setup turns it into a job. */
     override fun raw(e: KeyEvent): Boolean { val c = e.keyCode
+        // A controller after all, picked up later in the same welcome: its first press brings the question back
+        before?.let { if (FaceSetup.isFace(c)) { if (e.action == KeyEvent.ACTION_DOWN) { feedback.confirm(); before = null; holding(it) }; return true } }
         val hero = shown?.hero as? FacesHero ?: return false; if (choosing) return true
+        // OK, and not the one Android makes up for a button nobody took: a remote (or a keyboard), so not one of these controllers.
+        // It counts when it's let go, so a long press types nothing on the page that comes
+        if (part == Part.FIND && (c == KeyEvent.KEYCODE_DPAD_CENTER || c == KeyEvent.KEYCODE_ENTER) && e.flags and KeyEvent.FLAG_FALLBACK == 0 && mayBeRemote()) {
+            if (e.action == KeyEvent.ACTION_DOWN) { if (e.repeatCount == 0) { ok = true; hero.pressed(FaceSetup.BOTTOM); feedback.confirm() } } else if (ok) { ok = false; if (!e.isCanceled) { before = settings.picture; holding(PictureChoice.REMOTE) } }
+            return true }
         if (part == Part.FIND && e.action == KeyEvent.ACTION_DOWN && c in listOf(KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT)) { val d = if (c == KeyEvent.KEYCODE_DPAD_UP || c == KeyEvent.KEYCODE_DPAD_LEFT) -1 else 1
             looks.getOrNull(looks.indexOf(look) + d)?.let { look = it; hero.look(it); shown?.names?.show(looks.indexOf(it)); feedback.move() }; return true }
         if (!FaceSetup.isFace(c)) return c != KeyEvent.KEYCODE_BACK
@@ -95,6 +102,13 @@ class WelcomeActivity : StageActivity() {
         if (part == Part.FIND) { code = c; device = e.deviceId; choosing = true; hero.pressed(FaceSetup.BOTTOM); feedback.confirm(); hero.postDelayed({ choosing = false; found() }, 420) }
         else { val f = sends(); val pos = f.positionOf(c); if (pos != FaceSetup.RIGHT && pos != FaceSetup.BOTTOM) return true; choosing = true; hero.pressed(pos); feedback.confirm(); shown?.say(null, "${name(pos)} types. ${name(FaceSetup.RIGHT + FaceSetup.BOTTOM - pos)} goes back."); keep(f.copy(select = pos, close = if (pos == FaceSetup.RIGHT) FaceSetup.BOTTOM else FaceSetup.RIGHT)); hero.postDelayed({ choosing = false; next(heard = true) }, 900) }
         return true }
+    private var ok = false
+    /** What was picked before OK said it's a remote. */
+    private var before: PictureChoice? = null
+    /** Not on a handheld. A TV's own receiver may say it's a built-in controller, which makes a TV look like a handheld nobody knows. */
+    private fun mayBeRemote() = Controls.of(this, settings).kind == DeviceKind.CONTROLLER || settings.picture == PictureChoice.AUTO && TvDetect.isTelevision(this) && DevicePicture.knownHandheld(this) == null
+    /** The welcome for what you're holding, from its first page. Kept, so Settings and the keyboard follow (Settings, Buttons, What you're holding). */
+    private fun holding(p: PictureChoice) { settings = settings.copy(picture = p); settings.save(this); JobHints.sticks = Controls.of(this, settings).sticks; way = WayToType.now(real, settings, JobHints.controller); pages = make(); show(0) }
     /** The bottom button said A: Android's own order. It said B: the letters are swapped, both pairs. */
     private fun sends() = FaceSetup(sends = if (code == KeyEvent.KEYCODE_BUTTON_B) listOf(KeyEvent.KEYCODE_BUTTON_Y, KeyEvent.KEYCODE_BUTTON_X, KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_BUTTON_B) else FaceSetup.STANDARD)
     private fun found() { val same = replay && look == settings.shownButtonStyle && sends().sends == settings.face.sends          // the same buttons as before: what you set in Settings stays

@@ -56,6 +56,28 @@ class StageLessonsTest : StageRig() {
     @Test fun vertical() = all(fresh.copy(picture = PictureChoice.VERTICAL)).let { assertTrue("$it", it.size >= 12) }
     @Test fun remote() = all(fresh.copy(picture = PictureChoice.REMOTE)).let { assertEquals(8, it.size) }
 
+    /** Only a ring, OK and Back, and Inlay took it for a controller (one is paired, or the box doesn't say it's a TV): OK brings the remote's own welcome, to its end. */
+    @Test @org.robolectric.annotation.Config(sdk = [34], qualifiers = "w960dp-h540dp-land-television-xhdpi") fun aRemoteBesideAPairedController() { DevicePicture.padsForCheck = 1; try { remoteTakenForAController() } finally { DevicePicture.padsForCheck = null } }
+    @Test fun aRemoteOnABoxThatDoesNotSayItIsATv() = remoteTakenForAController()
+    /** The TV's own receiver says it's a built-in controller. */
+    @Test @org.robolectric.annotation.Config(sdk = [34], qualifiers = "w960dp-h540dp-land-television-xhdpi") fun aRemoteThatLooksBuiltIn() { DevicePicture.padsForCheck = 1; DevicePicture.builtInForCheck = true; try { remoteTakenForAController(DeviceKind.WIDE) } finally { DevicePicture.padsForCheck = null; DevicePicture.builtInForCheck = null } }
+    /** The remote was only what was in hand: a controller's first press brings its own question back, and nothing stays behind. */
+    @Test @org.robolectric.annotation.Config(sdk = [34], qualifiers = "w960dp-h540dp-land-television-xhdpi") fun aControllerPickedUpLater() { DevicePicture.padsForCheck = 1; try { fresh.copy(picture = PictureChoice.AUTO).save(context); val a = org.robolectric.Robolectric.buildActivity(WelcomeActivity::class.java).setup().get(); idle(400)
+        tap(a, KeyEvent.KEYCODE_DPAD_CENTER); idle(600); assertTrue(a.shown!!.hero is LessonHero); assertEquals(PictureChoice.REMOTE, KeyboardSettings.load(context).picture)
+        tap(a, KeyEvent.KEYCODE_BUTTON_A); idle(900); assertTrue("asked again, not answered by the same press", a.shown!!.hero is FacesHero); assertEquals(PictureChoice.AUTO, KeyboardSettings.load(context).picture)
+        tap(a, KeyEvent.KEYCODE_BUTTON_A); idle(900); assertFalse(a.shown!!.hero is FacesHero); assertEquals(PictureChoice.AUTO, KeyboardSettings.load(context).picture) } finally { DevicePicture.padsForCheck = null } }
+    private fun remoteTakenForAController(looks: DeviceKind = DeviceKind.CONTROLLER) { val auto = fresh.copy(picture = PictureChoice.AUTO); auto.save(context); val a = org.robolectric.Robolectric.buildActivity(WelcomeActivity::class.java).setup().get(); idle(400)
+        assertEquals(looks, Controls.of(a, auto).kind); assertTrue(a.shown!!.hero is FacesHero)
+        fun key(action: Int, repeat: Int = 0, flags: Int = 0) { val t = android.os.SystemClock.uptimeMillis(); a.dispatchKeyEvent(KeyEvent(t, t, action, KeyEvent.KEYCODE_DPAD_CENTER, repeat, 0, 7, 0, flags)) }
+        key(KeyEvent.ACTION_UP); key(KeyEvent.ACTION_DOWN, flags = KeyEvent.FLAG_FALLBACK); key(KeyEvent.ACTION_UP, flags = KeyEvent.FLAG_FALLBACK); idle(500); assertTrue("Android's own stand-in for a stick click is no remote", a.shown!!.hero is FacesHero)
+        key(KeyEvent.ACTION_DOWN); for (i in 1..9) { idle(60); key(KeyEvent.ACTION_DOWN, i) }; key(KeyEvent.ACTION_UP); idle(500); assertEquals(PictureChoice.REMOTE, KeyboardSettings.load(context).picture)
+        var turns = 0; for (guard in 0..6) { val h = a.shown!!.hero; if (h is LessonHero) { assertEquals("the long press typed nothing", "", h.textForCheck.takeIf { turns == 0 } ?: ""); turns += Learner(a, { c, d -> send(a, c, d) }, ::idle).round().size } else { tap(a, KeyEvent.KEYCODE_DPAD_CENTER); idle(700); if (h is YoursHero) break } }
+        assertEquals(8, turns); assertTrue(a.isFinishing); assertTrue(KeyboardSettings.load(context).tutorialDone) }
+    /** A TV with nothing but its remote is a remote from the start, however it says it's a TV; a handheld's OK changes nothing. */
+    @Test @org.robolectric.annotation.Config(sdk = [34], qualifiers = "w960dp-h540dp-land-television-xhdpi") fun aTvStartsWithARemote() = all(fresh.copy(picture = PictureChoice.AUTO)).let { assertEquals(8, it.size) }
+    @Test fun aBoxWithTheTvFeatureStartsWithARemote() { org.robolectric.Shadows.shadowOf(context.packageManager).setSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK, true); assertEquals(8, all(fresh.copy(picture = PictureChoice.AUTO)).size) }
+    @Test fun okOnAHandheldChangesNothing() { fresh.save(context); val a = org.robolectric.Robolectric.buildActivity(WelcomeActivity::class.java).setup().get(); idle(400); tap(a, KeyEvent.KEYCODE_DPAD_CENTER); idle(600); assertTrue(a.shown!!.hero is FacesHero); assertEquals(PictureChoice.HANDHELD, KeyboardSettings.load(context).picture) }
+
     /** Again from Settings: it starts from what you have, says your own buttons, and changes nothing you didn't choose. */
     @Test fun aReplayChangesNothing() { val moved = base.withJobMap(base.jobMapFor(null).with(Job.DELETE, KeyEvent.KEYCODE_BUTTON_L1), null); val face = FaceSetup(select = FaceSetup.RIGHT, close = FaceSetup.BOTTOM); val own = moved.copy(faceSetup = face.save(), buttonStyle = ButtonStyle.XBOX); own.save(context); val before = KeyboardSettings.load(context)
         val a = org.robolectric.Robolectric.buildActivity(WelcomeActivity::class.java).setup().get(); idle(300); assertEquals("your buttons are the first shown", ButtonStyle.XBOX, (a.shown!!.hero as FacesHero).style); tap(a, KeyEvent.KEYCODE_BUTTON_A); idle(900)

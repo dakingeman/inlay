@@ -191,6 +191,8 @@ object DevicePicture {
             InputDevice.getDevice(id)?.supportsSource(InputDevice.SOURCE_GAMEPAD) == true }) > 1) null else knownHandheld(context)?.third
     /** For a check: how many controllers Android lists. */
     internal var padsForCheck: Int? = null
+    /** For a check: whether one of them says it's built in. */
+    internal var builtInForCheck: Boolean? = null
 
     private fun twoScreens(context: Context, words: Set<String>) = DUALS.any { need -> need.all { it in words } } || TvDetect.secondInBody(context)
 
@@ -209,10 +211,8 @@ object DevicePicture {
                 val device: InputDevice = InputDevice.getDevice(id) ?: continue
                 if ((device.sources and InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD) pads += device
             }
-            val builtIn = pads.any { !it.isExternal }
-            val tv = (context.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_TYPE_MASK) ==
-                android.content.res.Configuration.UI_MODE_TYPE_TELEVISION
-            return if (tv && pads.isEmpty()) DeviceKind.REMOTE to "Android TV, and no controller connected"
+            val builtIn = builtInForCheck ?: pads.any { !it.isExternal }
+            return if (TvDetect.isTelevision(context) && (padsForCheck ?: pads.size) == 0) DeviceKind.REMOTE to "Android TV, and no controller connected"
             else if (!builtIn && pads.isNotEmpty()) DeviceKind.CONTROLLER to "a controller is connected"
             else if (!builtIn) DeviceKind.CONTROLLER to "no built-in controls found"   // a phone: show a controller
             else {
