@@ -89,6 +89,34 @@ class SettingsStepsTest {
         a.finish(); idle(200)
     }
 
+    /**
+     * One layer in there are no tabs, so nothing of them is ever drawn there: not while the keyboard comes or goes (Y), nor while it's up, nor
+     * around Find (Emre, 27 Dec 2026: "that kind of minimizing animation only works when you're actually seeing those setting tabs").
+     * Every deeper page, every frame. Back on the tab its line is there again, with the keyboard still up.
+     */
+    private fun noTabsOneLayerIn(s: KeyboardSettings) {
+        val a = open(s); val bar = field(a, "tabs") as TabBar; var pages = 0; val bad = LinkedHashSet<String>(); val looper = shadowOf(Looper.getMainLooper())
+        /** One task at a time: idleFor can run a whole movement at once. */
+        fun step(ms: Long) { val end = SystemClock.uptimeMillis() + ms; while (true) { val next = looper.nextScheduledTaskTime.toMillis(); if (next == 0L || next > end) break; looper.runOneTask() }
+            (end - SystemClock.uptimeMillis()).let { if (it > 0) org.robolectric.shadows.ShadowSystemClock.advanceBy(Duration.ofMillis(it)) } }
+        fun drawn(): List<String> { val b = android.graphics.Bitmap.createBitmap(bar.width, bar.height, android.graphics.Bitmap.Config.ARGB_8888); bar.draw(android.graphics.Canvas(b)); return bar.drawnForCheck.toList() }
+        fun watch(what: String, code: Int) { val t = SystemClock.uptimeMillis(); a.dispatchKeyEvent(KeyEvent(t, t, KeyEvent.ACTION_DOWN, code, 0))
+            var moved = 0; for (i in 0 until 50) { step(8); if (bar.collapse > .02f && bar.collapse < .98f) moved++; if (i == 6) a.dispatchKeyEvent(KeyEvent(t, t + 50, KeyEvent.ACTION_UP, code, 0)); if ("tabs" in drawn()) bad += what }
+            idle(200); if (code == KeyEvent.KEYCODE_BUTTON_Y) assertTrue("$what: seen on its way ($moved frames)", moved > 5) }
+        val y = KeyEvent.KEYCODE_BUTTON_Y; val start = KeyEvent.KEYCODE_BUTTON_START; val b = KeyEvent.KEYCODE_BUTTON_B
+        for (p in 0 until 6) for (d in a.doorsForCheck(p)) { pages++
+            a.tabsForCheck(p, d); idle(300); rows(a).first().requestFocusFromTouch(); idle(300); assertEquals("$d: the way back", listOf("step"), drawn())
+            watch("$d: the keyboard comes", y); assertEquals(1f, bar.collapse); assertEquals("$d: only the keyboard", emptyList<String>(), drawn())
+            watch("$d: the keyboard goes", y); assertEquals("$d: the way back is there again", listOf("step"), drawn())
+            watch("$d: Find opens", start); watch("$d: Find, matches", b); watch("$d: Find closes", b); assertEquals(false, field(a, "finding")); assertEquals(listOf("step"), drawn())
+            watch("$d: the keyboard comes again", y); press(a, b); idle(300); assertEquals("$d: back on the tab, keyboard up", null, field(a, "currentDoor")); assertEquals(listOf("tabs"), drawn())
+            press(a, y); idle(300); assertEquals(0f, bar.collapse) }
+        a.finish(); idle(200); assertTrue("deeper pages: $pages", pages >= 8); assertTrue(bad.joinToString("\n"), bad.isEmpty())
+    }
+    @Test fun noTabsOneLayerInOnTheOdin() = noTabsOneLayerIn(base)
+    @Test @Config(sdk = [34], qualifiers = "w480dp-h312dp-land-xhdpi") fun noTabsOneLayerInOnASmallScreen() = noTabsOneLayerIn(base.copy(picture = PictureChoice.VERTICAL))
+    @Test @Config(sdk = [34], qualifiers = "w411dp-h891dp-port-xxhdpi") fun noTabsOneLayerInOnAPhone() = noTabsOneLayerIn(base.copy(picture = PictureChoice.CONTROLLER))
+
     @Test fun backIsSteadyOnTheOdin() = backIsSteady(base, KeyEvent.KEYCODE_BUTTON_B)
     @Test fun backIsSteadyWithTheKeyboardUp() = backIsSteady(base.copy(showPreview = true), KeyEvent.KEYCODE_BUTTON_B)
     @Test @Config(sdk = [34], qualifiers = "w480dp-h312dp-land-xhdpi") fun backIsSteadyOnASmallScreen() = backIsSteady(base.copy(picture = PictureChoice.AUTO), KeyEvent.KEYCODE_BUTTON_B)

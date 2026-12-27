@@ -173,7 +173,8 @@ class TabBar(
 
     /**
      * One layer in: the tabs step aside for "‹ Buttons" (press it, or B) and the page's own name, and come back with you.
-     * It stays there however far the page scrolls, and with the keyboard up it folds away like the tabs.
+     * It stays there however far the page scrolls, and slides off the top while the keyboard is up. The tabs' slim line is the tabs'
+     * own: one layer in there are none on screen, so nothing of them is drawn there (Emre, 27 Dec 2026).
      */
     private var step: Pair<String, String>? = null
     private var shownStep: Pair<String, String>? = null
@@ -436,7 +437,7 @@ class TabBar(
         val chrome = (1f - c / 0.35f).coerceIn(0f, 1f)
         // How far the tabs have stepped aside. One goes before the other comes, so their words never lie over each other
         drawnForCheck.clear()
-        val aside = stepIn * chrome; val gone = (2f * aside).coerceAtMost(1f); val come = (2f * aside - 1f).coerceAtLeast(0f)
+        val gone = (2f * stepIn).coerceAtMost(1f); val come = (2f * stepIn - 1f).coerceAtLeast(0f) * chrome
         if (gone < 1f) drawTabs(canvas, c, chrome * (1f - stepIn), gone)
         if (come > 0f) drawStep(canvas, come)
         drawEnds(canvas, chrome)
@@ -590,7 +591,7 @@ class TabBar(
 
     override fun onTouchEvent(e: MotionEvent): Boolean {
         if (e.actionMasked == MotionEvent.ACTION_UP && findKey && !remote && findRect.contains(e.x, e.y)) { onFind(); return true }
-        if (e.actionMasked == MotionEvent.ACTION_UP && step != null && collapse < 0.5f) { if (backRect.contains(e.x, e.y)) onBack(); return true }
+        if (e.actionMasked == MotionEvent.ACTION_UP && step != null) { if (collapse < 0.5f && backRect.contains(e.x, e.y)) onBack(); return true }
         if (e.actionMasked == MotionEvent.ACTION_UP) {
             tabRects.indexOfFirst { it.contains(e.x, e.y) }.takeIf { it >= 0 }?.let { onTap(it) }
         }
