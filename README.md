@@ -8,16 +8,16 @@
 </p>
 
 <p align="center">
-  <a href="../../releases/latest"><img src="https://img.shields.io/badge/Download%20the%20APK-72D6E8?style=flat-square&logo=android&logoColor=0B0B0E&labelColor=72D6E8" alt="Download the APK" height="34"></a>
+  <a href="../../releases/latest"><img src="docs/images/badges/download.svg" alt="Download the APK" height="34"></a>
   &nbsp;
-  <a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/dakingeman/inlay"><img src="https://img.shields.io/badge/Get%20it%20with%20Obtainium-2A2C35?style=flat-square" alt="Get it with Obtainium" height="34"></a>
+  <a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/dakingeman/inlay"><img src="docs/images/badges/obtainium.svg" alt="Get it with Obtainium" height="34"></a>
 </p>
 
 <p align="center">
-  <a href="../../releases/latest"><img src="https://img.shields.io/github/v/release/dakingeman/inlay?style=flat-square&color=2A2C35&labelColor=16171D&label=release" alt="Latest release"></a>
-  <img src="https://img.shields.io/badge/Android-10%2B-2A2C35?style=flat-square&labelColor=16171D" alt="Android 10 or newer">
-  <a href="LICENSE"><img src="https://img.shields.io/github/license/dakingeman/inlay?style=flat-square&color=2A2C35&labelColor=16171D" alt="Licence: GPL-3.0"></a>
-  <img src="https://img.shields.io/badge/internet%20permission-none-2A2C35?style=flat-square&labelColor=16171D" alt="No internet permission">
+  <a href="../../releases/latest"><img src="docs/images/badges/release.svg" alt="Latest release"></a>
+  <img src="docs/images/badges/android.svg" alt="Android 10 or newer">
+  <a href="LICENSE"><img src="docs/images/badges/licence.svg" alt="Licence: GPL-3.0"></a>
+  <img src="docs/images/badges/internet.svg" alt="No internet permission">
 </p>
 
 **Type with your game controller on Android.** Made for handhelds like the AYN Odin, Retroid Pocket, Anbernic and AYANEO. Works with any connected gamepad, and on your TV with just the remote.
