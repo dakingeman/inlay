@@ -1323,7 +1323,7 @@ class GridKeyboardService : InputMethodService(), KeyGridView.Listener {
     private fun nextWay(): WayToType? {
         val pad = JobHints.controller
         val map = if (twoStick) settings.twoStickMapFor(pad) else settings.jobMapFor(pad)
-        if (map.buttonsFor(Combo.SWITCH_WAY).toList().any { it == null || it in ButtonRoles.missing(pad) }) return null
+        if (map.buttonsFor(Combo.SWITCH_WAY).toList().any { it == null || it in ButtonRoles.missing(pad) || it in STICK_CLICKS && !Controls.of(this, settings).sticks }) return null
         return WayToType.next(this, settings, pad).takeIf { it != WayToType.now(this, settings, pad) }
     }
 

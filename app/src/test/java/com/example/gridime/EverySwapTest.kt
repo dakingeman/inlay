@@ -49,9 +49,10 @@ class EverySwapTest {
     @Before fun pads() {
         ButtonRoles.setForCheck(false); JobHints.resetForCheck()
         ButtonRoles.descriptorOf = { mapOf(full to "full", small to "small")[it] }
-        ButtonRoles.missingFor = { if (it == "small") setOf(L3, R3) else emptySet() }
+        ButtonRoles.missingFor = { if (it == "small") setOf(L3, R3) else emptySet() }; ButtonRoles.hasRightStickFor = { true }
+        java.io.File(context.filesDir, FirstTips.TWO_STICKS).createNewFile()          // someone who knows it: the first lesson covers the words
     }
-    @After fun reset() { ButtonRoles.descriptorOf = null; ButtonRoles.missingFor = null; ButtonRoles.setForCheck(false); JobHints.resetForCheck() }
+    @After fun reset() { ButtonRoles.hasRightStickFor = null; ButtonRoles.descriptorOf = null; ButtonRoles.missingFor = null; ButtonRoles.setForCheck(false); JobHints.resetForCheck() }
 
     /** Every pick: a job, and another job's button. */
     private val picks = Job.MAPPABLE.flatMap { job -> JobMap.BUTTONS.filter { it != job.defaultButton }.map { job to it } }
@@ -237,6 +238,50 @@ class EverySwapTest {
         }
         println("EverySwapTest: ${maps.size} mappings, $presses presses")
     }
+
+    /**
+     * Every way of typing, every swap and a spread of whole reshuffles, with a full controller and one without stick clicks (Emre, 27 Dec 2026:
+     * "make sure that it has all these systems in place … set it up however they want"). Three things have to agree: what the hint on
+     * the keyboard says, what the press does, and that no job is lost. Nothing here asks the map what should happen.
+     */
+    private fun inAWindow() { val w = context.resources.displayMetrics.widthPixels
+        Robolectric.buildActivity(android.app.Activity::class.java).setup().get().setContentView(android.widget.FrameLayout(context).apply { addView(grid) })
+        grid.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)); grid.layout(0, 0, w, grid.measuredHeight); idle(100) }
+    private fun everyWay(way: WayToType, preset: TwoStickPreset = TwoStickPreset.BUMPERS) { val dice = java.util.Random(27); var presses = 0; val wrong = mutableListOf<String>()
+        val mixed = List(25) { JobMap.of(Job.MAPPABLE.zip(JobMap.BUTTONS.shuffled(dice)).toMap()) }
+        for (map in (picks.map { (j, b) -> swapOf(j, b) } + JobMap.DEFAULT + mixed).distinct()) for ((pad, name) in listOf(full to "full", small to "small")) {
+            startKeyboard(way.on(base.copy(twoStickPreset = preset)).withJobMap(map, name)); inAWindow(); effects(KeyEvent.KEYCODE_DPAD_UP, pad)
+            val two = way == WayToType.TWO_STICKS; assertEquals("two sticks is at work", two, grid.twoStickOn)
+            val halves = if (!two) emptyList() else if (preset == TwoStickPreset.BUMPERS) listOf(KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1) else listOf(L2, R2)
+            val real = JobMap.BUTTONS.filter { pad == full || it != L3 && it != R3 }; val shown = (get(grid, "badges") as BadgePainter).shownAs
+            val does = real.associateWith { presses++; effects(it, pad) }; val at = "$way $preset, $name, ${map.save()}"
+            for (b in halves) if (does.getValue(b).singleOrNull()?.startsWith("text ") != true) wrong += "$at: ${KeyEvent.keyCodeToString(b)} should type, did ${does[b]}"
+            for (job in Job.MAPPABLE) { if (two && (job == Job.CURSOR_LEFT || job == Job.CURSOR_RIGHT)) continue
+                val button = ButtonRemap.KEYS.getValue(shown(ButtonRemap.BUTTON_OF.getValue(job.defaultButton!!)))
+                if (button !in real) { if (job != Job.KEYBOARD_SIZE && job != Job.TAKE_SUGGESTION) wrong += "$at: ${job.label} is on a button that isn't there"; continue }
+                if (button in halves) wrong += "$at: the hint for ${job.label} names a button that types"
+                if (does.getValue(button) != setOf(effectOf.getValue(job))) wrong += "$at: ${job.label}'s hint says ${KeyEvent.keyCodeToString(button)}, which did ${does[button]}" }
+            if (two) for ((d, job) in listOf(KeyEvent.KEYCODE_DPAD_LEFT to Job.CURSOR_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT to Job.CURSOR_RIGHT)) if (effects(d, pad) != setOf(effectOf.getValue(job))) wrong += "$at: the D-pad moves the cursor"
+            service.onDestroy() }
+        println("EverySwapTest $way $preset: $presses presses, ${wrong.size} wrong"); assertTrue("${wrong.size}: " + wrong.take(12).joinToString("\n"), wrong.isEmpty()) }
+    @Test fun normalHintsAndPressesAgree() = everyWay(WayToType.NORMAL)
+    @Test fun splitHintsAndPressesAgree() = everyWay(WayToType.SPLIT)
+    @Test fun twoSticksWithBumpersHintsAndPressesAgree() = everyWay(WayToType.TWO_STICKS)
+    @Test fun twoSticksWithTriggersHintsAndPressesAgree() = everyWay(WayToType.TWO_STICKS, TwoStickPreset.TRIGGERS)
+
+    /** No stick clicks (a small controller, or an upright handheld whose software says it has them): the keyboard never names one. */
+    @Test fun noHintNamesAStickClickThatIsNotThere() { for ((s, pad, there) in listOf(Triple(base, full, true), Triple(base, small, false), Triple(base.copy(picture = PictureChoice.VERTICAL, verticalSticks = false), full, false))) {
+        startKeyboard(s); inAWindow(); effects(KeyEvent.KEYCODE_DPAD_UP, pad); val drawn = grid.badgeForCheck(ControllerButton.R3)
+        assertEquals("the first word's badge, ${s.picture}, pad $pad", there, drawn)
+        val tip = service.javaClass.getDeclaredMethod("nextWay").apply { isAccessible = true }.invoke(service); if (!there) assertEquals("no tip for a switch it can't press", null, tip)
+        // Take suggestion on a button that is there: the badge shows again, with that button
+        startKeyboard(s.withJobMap(swapOf(Job.TAKE_SUGGESTION, KeyEvent.KEYCODE_BUTTON_SELECT), if (pad == full) "full" else "small")); inAWindow(); effects(KeyEvent.KEYCODE_DPAD_UP, pad)
+        if (pad == full) assertTrue("on Select it is there", grid.badgeForCheck(ControllerButton.R3)); service.onDestroy() } }
+    /** A handheld known to have no sticks, and a controller with sticks plugged in: the switch in Settings has the last word. */
+    @Test fun theSticksSwitchIsNeverDead() { val was = android.os.Build.MODEL; org.robolectric.util.ReflectionHelpers.setStaticField(android.os.Build::class.java, "MANUFACTURER", "Retroid"); org.robolectric.util.ReflectionHelpers.setStaticField(android.os.Build::class.java, "MODEL", "Retroid Pocket Classic")
+        val s = base.copy(picture = PictureChoice.AUTO); assertEquals(DeviceKind.VERTICAL, Controls.of(context, s).kind)
+        assertFalse("none out of the box", Controls.of(context, s).sticks); assertTrue("turned on, they count", Controls.of(context, s.copy(verticalSticks = true)).sticks)
+        org.robolectric.util.ReflectionHelpers.setStaticField(android.os.Build::class.java, "MODEL", was) }
 
     // ---- The gap: a job on a button that isn't there -------------------------------------------------------------
 

@@ -158,6 +158,10 @@ class KeyGridView(context: Context) : View(context) {
         badges.shownAs = map.takeIf { followsRemap && !it.isDefault }?.let { m -> { b: ControllerButton -> m.shownButton(b) } } ?: { it }
     }
 
+    /** A stick click this controller or handheld hasn't got is never named; a job that moved to another button is. */
+    private fun there(b: ControllerButton) = badges.shownAs(b).let { !it.isStick || settings.hasSticks && ButtonRemap.KEYS[it] !in ButtonRoles.missing(JobHints.controller) }
+    internal fun badgeForCheck(b: ControllerButton) = there(b)
+
     override fun onAttachedToWindow() { super.onAttachedToWindow(); JobHints.listen(mapChanged) }
     override fun onDetachedFromWindow() { JobHints.unlisten(mapChanged); finishLight(); liftKeys(); super.onDetachedFromWindow() }
 
@@ -3086,7 +3090,7 @@ class KeyGridView(context: Context) : View(context) {
         // Two sticks: each highlight carries the button that types it, so "how do I press this?" is answered on the key itself
         // (not in the top bar, whose words fill their places)
         val types = focused && halves && key.type != KeyType.TOOL && settings.showHints && guide == null
-        val hint = if (types) halfButton(rect.centerX() > width / 2f) else if (settings.showHints && guide == null) key.hint?.takeIf { settings.hasSticks || !it.isStick } else null
+        val hint = if (types) halfButton(rect.centerX() > width / 2f) else if (settings.showHints && guide == null) key.hint?.takeIf(::there) else null
         val badgeW = hint?.let { badges.width(it, real = types) } ?: 0f
         var iconS = s
         var iconYields = false
@@ -3305,7 +3309,7 @@ class KeyGridView(context: Context) : View(context) {
                 applyFont(textPaint, weight)
                 // The word centres in the room the RS badge leaves (not the whole key), so a long first word
                 // keeps all its letters on narrow keyboards (4:3 screens, the tour); it only moves when the badge shows
-                var badgeRoom = if (key.best && settings.showHints && settings.hasSticks && guide == null) badges.width(ControllerButton.R3) + u(3f) else 0f
+                var badgeRoom = if (key.best && settings.showHints && there(ControllerButton.R3) && guide == null) badges.width(ControllerButton.R3) + u(3f) else 0f
                 // A word you'd take should be readable whole: first it gets a little smaller, then the RS badge steps
                 // aside, and only then is it cut ("re…" for "republic" on a phone; audit, 30 Oct 2026)
                 val w = textPaint.measureText(key.label)
